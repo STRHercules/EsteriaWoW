@@ -11,6 +11,7 @@
 #include "BattlemonWild.h"
 #include <ctime>
 #include "BattlemonOverworld.h"
+#include "BattlemonRaid.h"
 #include "Chat.h"
 #include "Config.h"
 #include "Creature.h"
@@ -2243,6 +2244,16 @@ void BattlemonBattles::ShowSceneN(Player* owner, std::array<BattlemonBattler con
     }
     if (!SceneValid(owner->GetGUID()))
         return;
+    // A raid's boss keeps its world size in battle (Battlemon.Raid.Scale times its true size); the raiders stand clear
+    // of it. Models are built one yard tall, so the scale is about its height in yards.
+    float bossScale = 1.0f;
+    if (layout == SceneLayout::Raid && battlers[4])
+    {
+        float bossHover = 0.0f;
+        sBattlemonOverworld->ComputeNudge(battlers[4]->formId, bossScale, bossHover,
+                                          BattlemonStats::HeightMul(battlers[4]->ind));
+        bossScale *= sBattlemonRaids->GetSettings().scale;
+    }
     for (uint8 side = 0; side < SceneActors; ++side)
     {
         if (!battlers[side])
@@ -2274,7 +2285,7 @@ void BattlemonBattles::ShowSceneN(Player* owner, std::array<BattlemonBattler con
         bool const raid = layout == SceneLayout::Raid;
         uint8 const teamSide = raid ? (side == 4 ? 1 : 0) : doubles ? side / 2 : side;
         float const lateral = raid ? (side == 4 ? 0.0f : -6.0f + 4.0f * side) : teamSide == 0 ? -7.0f : 7.0f;
-        float const depth = raid ? (side == 4 ? 0.0f : 12.0f)
+        float const depth = raid ? (side == 4 ? 0.0f : std::max(12.0f, bossScale * 0.6f + 6.0f))
             : 8.0f + (doubles ? (side % 2 == 0 ? -3.5f : 3.5f) : 0.0f);
         float const x = scene.origin.GetPositionX() + depth * std::cos(facing) - lateral * std::sin(facing);
         float const y = scene.origin.GetPositionY() + depth * std::sin(facing) + lateral * std::cos(facing);
@@ -2310,6 +2321,8 @@ void BattlemonBattles::ShowSceneN(Player* owner, std::array<BattlemonBattler con
         float scale = 1.0f;
         float hover = 0.0f;
         sBattlemonOverworld->ComputeNudge(battler.formId, scale, hover, BattlemonStats::HeightMul(battler.ind));
+        if (raid && side == 4)
+            scale = bossScale;
         actor->SetObjectScale(scale);
         actor->StopMoving();
         scene.actors[side] = actor->GetGUID();
