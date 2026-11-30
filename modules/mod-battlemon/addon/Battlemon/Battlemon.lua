@@ -161,6 +161,13 @@ eventFrame:SetScript("OnEvent", function(_, event, name)
     end
 end)
 
+-- The Battlemon button on the client's micro menu (wowdecomp Addons/EsteriaShell/esteria_microbuttons.lua calls it by
+-- name, so it works whichever add-on loads first).
+function Battlemon_MicroClick()
+    Battlemon.ClickSound()
+    Battlemon.ToggleHub()
+end
+
 SLASH_BATTLEMON1 = "/battlemon"
 SLASH_BATTLEMON2 = "/bm"
 SlashCmdList["BATTLEMON"] = slash
