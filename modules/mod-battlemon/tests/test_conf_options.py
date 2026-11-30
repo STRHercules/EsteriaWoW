@@ -10,7 +10,7 @@ conf = open(os.path.join(ROOT, 'conf', 'mod_battlemon.conf.dist'), encoding='utf
 pattern = r'Battlemon\.(?:Follower|Trade|Breeding|Raid)\.\w+'
 # The loaders read through BattlemonTuning::Option, which layers the GM panel's live overrides on the .conf.
 used = sorted(set(re.findall(r'(?:GetOption|BattlemonTuning::Option)<\w+>\("(' + pattern + r')"', code)))
-assert len(used) == 31, used
+assert len(used) == 34, used
 for name in used:
     assert re.search(r'^' + re.escape(name) + r' = ', conf, re.M), name + ' is read but not documented'
 documented = set(re.findall(r'^(' + pattern + r') = ', conf, re.M))

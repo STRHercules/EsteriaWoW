@@ -45,6 +45,9 @@ public:
         uint32 minLevel = 40;
         uint32 catchPercent = 20;
         float scale = 3.0f;
+        uint32 shieldPoints = 8;
+        uint32 shieldDamagePercent = 20;
+        uint32 shieldBreakPercent = 10;
     };
 
     void LoadConfig();
@@ -63,6 +66,10 @@ public:
 private:
     BattlemonRaids() = default;
     void Announce(std::string const& text) const;
+    // Caller holds _lock: a red tower on the map and minimap for every player in the boss's zone, taken away when
+    // they leave it or the boss goes. shortcut: it shares the client's one gossip POI with the DexNav flag; a DexNav
+    // search replaces it until the player re-enters the zone.
+    void UpdateMarkers();
     void BuildSpots();
     bool StartLocked(uint32 formId, uint32 spawnId, uint32 zoneId, uint32 now);
 
@@ -72,6 +79,7 @@ private:
     uint32 _nextId = 1;
     uint32 _nextAt = 0;
     std::set<uint32> _won; // guids that beat the current boss
+    std::set<ObjectGuid> _marked; // players shown the current boss's marker
     std::vector<uint32> _spots; // land spot spawn ids (entry 60002, no swim override)
     std::atomic<uint32> _spot{0};
     std::atomic<uint32> _form{0};

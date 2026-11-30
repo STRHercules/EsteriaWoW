@@ -480,8 +480,11 @@ A lead of level 40+ (`Battlemon.Raid.MinLevel`); for a quick solo run set `Battl
 
 - [ ] The legendary stands at three times its size on the spot, with the server-wide announcement; after
       `.battlemon raid stop` the spot turns back into an ordinary wild Pokemon within a few seconds.
-- [ ] Click it alone: "Raid on Mewtwo: 1/4 trainers. It starts in 20s"; then the battle HUD opens titled "Raid: Mewtwo"
-      with three NPC partners in the strip under the nameplate. In a WoW group, members within 40 yards join with you.
+- [ ] In the boss's zone a red tower marks it on the map and minimap within 15 s; it goes when you leave the zone or
+      the raid ends.
+- [ ] Click it alone: the lobby window lists your party (under-level ones greyed out); pick another Pokemon, press
+      Ready, and the battle starts at once ("Raid: Mewtwo", three NPC partners in the strip). In a WoW group, members
+      within 40 yards join with you and it starts when all are ready or the countdown ends.
 - [ ] Each round you pick a move (Pokemon and Bag are greyed out); partners and the boss act; the log reads well with
       four attackers. The boss acts twice a round below half HP; at half HP "aura flared" and your boosts are gone.
 - [ ] A fainted Pokemon shows "recovering" in the strip, sits out a round and comes back at full HP; the phase line's
@@ -490,7 +493,12 @@ A lead of level 40+ (`Battlemon.Raid.MinLevel`); for a quick solo run set `Battl
       that many Poke Balls added; a Master Ball always catches. Clicking the legendary again: "already beaten".
 - [ ] Leave raid asks first; leaving ends the battle for you and the others fight on. Walking 100+ yards away or WoW
       combat also takes you out.
-- [ ] Scenes: each player sees their own Pokemon against the boss (partners are not drawn in your scene).
+- [ ] Scene: everyone sees the same scene, the four raiders' Pokemon in a line facing the boss on its spot; each
+      move animates from the right Pokemon. A boss spread move (Earthquake, Hyper Voice) shows "used" once and hits all
+      four.
+- [ ] Shields: at 60% HP "raised a shield", the phase line shows Shield 8/8, hits do little and crack it (two points
+      when super effective); breaking it: "shattered the shield", a chunk of HP and no more boss moves that round.
+      Again at 30%. A Sheer Cold / Super Fang on the boss takes at most a normal Pokemon's HP.
 
 ## 12. Followers
 

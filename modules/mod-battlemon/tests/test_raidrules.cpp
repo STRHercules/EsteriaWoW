@@ -20,6 +20,11 @@ int main()
     assert(BossActions(100, 100) == 1 && BossActions(51, 100) == 1 && BossActions(50, 100) == 2);
     assert(!AuraDue(60, 100, false) && AuraDue(50, 100, false) && !AuraDue(40, 100, true) && !AuraDue(0, 100, false));
 
+    assert(!ShieldDue(61, 100, 0, false) && ShieldDue(60, 100, 0, false) && !ShieldDue(60, 100, 0, true));
+    assert(!ShieldDue(31, 100, 1, false) && ShieldDue(30, 100, 1, false) && !ShieldDue(10, 100, 2, false));
+    assert(!ShieldDue(0, 100, 0, false));
+    assert(ShieldHit(0.0f) == 0 && ShieldHit(0.5f) == 1 && ShieldHit(1.0f) == 1 && ShieldHit(2.0f) == 2);
+
     assert(Check(0, 3, 0, 10) == Outcome::Won);
     assert(Check(-5, 0, 99, 10) == Outcome::Won); // the knockout counts even on the last faint
     assert(Check(10, 0, 0, 10) == Outcome::Lost);

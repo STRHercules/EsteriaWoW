@@ -417,7 +417,7 @@ void BattlemonBattles::Process(Input const& input)
         if (auto it = _raidByPlayer.find(input.player); it != _raidByPlayer.end() && _raids.at(it->second).started)
         {
             Raid& raid = _raids.at(it->second);
-            Send(player, "START	DUEL	" + std::string(raid.shiny ? "Shiny " : "") + raid.boss[0].name + "	RAID");
+            Send(player, "START\tDUEL\t" + std::string(raid.shiny ? "Shiny " : "") + raid.boss[0].name + "\tRAID");
             PublishRaid(raid);
         }
         if (auto it = _byPlayer.find(input.player); it != _byPlayer.end())
@@ -540,6 +540,14 @@ void BattlemonBattles::Process(Input const& input)
             Send(challenger, "NOTICE\tYour duel invitation was declined or expired.");
         Send(player, "INVITECLOSE");
     }
+    else if (command == "RAIDPICK")
+    {
+        uint32 slot = 0;
+        if (stream >> slot)
+            RaidPick(player, slot);
+    }
+    else if (command == "RAIDREADY")
+        RaidReady(player);
     else if (command == "DACTION")
     {
         // DACTION <revision> <position 1-2> <MOVE|SWITCH|STRUGGLE|ITEM|BALL> <index> <target slot 0-3, or -1> [item]
@@ -600,7 +608,7 @@ void BattlemonBattles::Process(Input const& input)
             else if (kind == "STRUGGLE" && index == 0)
                 SubmitRaid(player, revision, {ActionKind::Struggle, 0});
             else
-                Send(player, "ERROR	In a raid your Pokemon can only fight: no switching or items.");
+                Send(player, "ERROR\tIn a raid your Pokemon can only fight: no switching or items.");
             return;
         }
         if ((kind == "MOVE" || kind == "MEGAMOVE") && index >= 1 && index <= 4)
@@ -2141,19 +2149,35 @@ void BattlemonBattles::ClearScene(ObjectGuid owner)
             if (Creature* effect = map->GetCreature(guid))
                 effect->DespawnOrUnsummon();
     }
-    for (uint8 side = 0; side < 2; ++side)
+    for (size_t side = 0; side < it->second.participants.size(); ++side)
         if (Player* player = ObjectAccessor::FindPlayer(it->second.participants[side]))
             if (it->second.phase && player->GetPhaseMask() == it->second.phase)
                 player->SetPhaseMask(it->second.previousPhases[side], true);
     _scenes.erase(it);
 }
 
-void BattlemonBattles::ShowScene(Player* owner, BattlemonBattler const& a, BattlemonBattler const& b)
+void BattlemonBattles::DropFromScene(ObjectGuid owner, ObjectGuid player)
 {
-    ShowSceneN(owner, {&a, &b, nullptr, nullptr}, false);
+    auto it = _scenes.find(owner);
+    if (it == _scenes.end())
+        return;
+    for (size_t i = 0; i < it->second.participants.size(); ++i)
+        if (it->second.participants[i] == player)
+        {
+            if (Player* who = ObjectAccessor::FindPlayer(player))
+                if (it->second.phase && who->GetPhaseMask() == it->second.phase)
+                    who->SetPhaseMask(it->second.previousPhases[i], true);
+            it->second.participants[i] = ObjectGuid::Empty;
+        }
 }
 
-void BattlemonBattles::ShowSceneN(Player* owner, std::array<BattlemonBattler const*, 4> const& battlers, bool doubles)
+void BattlemonBattles::ShowScene(Player* owner, BattlemonBattler const& a, BattlemonBattler const& b)
+{
+    ShowSceneN(owner, {&a, &b, nullptr, nullptr, nullptr}, SceneLayout::Singles);
+}
+
+void BattlemonBattles::ShowSceneN(Player* owner, std::array<BattlemonBattler const*, SceneActors> const& battlers,
+                                  SceneLayout layout, Position const* origin, float range)
 {
     if (!_worldActors || !owner || !sObjectMgr->GetCreatureTemplate(_actorEntry))
         return;
@@ -2164,12 +2188,21 @@ void BattlemonBattles::ShowSceneN(Player* owner, std::array<BattlemonBattler con
     Scene& scene = it->second;
     if (added)
     {
-        scene.origin = owner->GetPosition();
+        scene.origin = origin ? *origin : owner->GetPosition();
+        scene.range = range;
         scene.map = owner->GetMapId();
         scene.instance = owner->GetInstanceId();
         scene.participants[0] = owner->GetGUID();
         if (auto duel = _byPlayer.find(owner->GetGUID()); duel != _byPlayer.end())
-            scene.participants = _duels.at(duel->second).players;
+            std::copy(_duels.at(duel->second).players.begin(), _duels.at(duel->second).players.end(),
+                      scene.participants.begin());
+        if (auto raid = _raidByPlayer.find(owner->GetGUID()); raid != _raidByPlayer.end())
+        {
+            size_t n = 0;
+            for (RaidSeat const& seat : _raids.at(raid->second).seats)
+                if (!seat.player.IsEmpty() && n < scene.participants.size())
+                    scene.participants[n++] = seat.player;
+        }
         // ANYWHERE means visible in every phase, not ownership of every phase bit.
         // In particular, a GM observer must not exhaust the entire battle phase pool.
         uint32 occupied = PHASEMASK_NORMAL;
@@ -2201,7 +2234,7 @@ void BattlemonBattles::ShowSceneN(Player* owner, std::array<BattlemonBattler con
             Send(owner, "NOTICE\tNo private battle phase is available. Battle cancelled.");
             return;
         }
-        for (uint8 side = 0; side < 2; ++side)
+        for (size_t side = 0; side < scene.participants.size(); ++side)
             if (Player* player = ObjectAccessor::FindPlayer(scene.participants[side]))
             {
                 scene.previousPhases[side] = player->GetPhaseMask();
@@ -2210,7 +2243,7 @@ void BattlemonBattles::ShowSceneN(Player* owner, std::array<BattlemonBattler con
     }
     if (!SceneValid(owner->GetGUID()))
         return;
-    for (uint8 side = 0; side < 4; ++side)
+    for (uint8 side = 0; side < SceneActors; ++side)
     {
         if (!battlers[side])
         {
@@ -2235,10 +2268,14 @@ void BattlemonBattles::ShowSceneN(Player* owner, std::array<BattlemonBattler con
         if (actor)
             actor->DespawnOrUnsummon();
         float const facing = scene.origin.GetOrientation();
-        // Single battle: index = side. Double battle: index = side * 2 + position, the two of a side spread front to back.
-        uint8 const teamSide = doubles ? side / 2 : side;
-        float const lateral = teamSide == 0 ? -7.0f : 7.0f;
-        float const depth = 8.0f + (doubles ? (side % 2 == 0 ? -3.5f : 3.5f) : 0.0f);
+        // Single battle: index = side. Double battle: index = side * 2 + position, the two of a side spread front to
+        // back. Raid: the boss on its spot, the four raiders in a line 12 yards in front of it, facing it.
+        bool const doubles = layout == SceneLayout::Doubles;
+        bool const raid = layout == SceneLayout::Raid;
+        uint8 const teamSide = raid ? (side == 4 ? 1 : 0) : doubles ? side / 2 : side;
+        float const lateral = raid ? (side == 4 ? 0.0f : -6.0f + 4.0f * side) : teamSide == 0 ? -7.0f : 7.0f;
+        float const depth = raid ? (side == 4 ? 0.0f : 12.0f)
+            : 8.0f + (doubles ? (side % 2 == 0 ? -3.5f : 3.5f) : 0.0f);
         float const x = scene.origin.GetPositionX() + depth * std::cos(facing) - lateral * std::sin(facing);
         float const y = scene.origin.GetPositionY() + depth * std::sin(facing) + lateral * std::cos(facing);
         float z = scene.origin.GetPositionZ();
@@ -2255,8 +2292,8 @@ void BattlemonBattles::ShowSceneN(Player* owner, std::array<BattlemonBattler con
         if (liquid.Status != LIQUID_MAP_NO_WATER && (liquid.Flags & (MAP_LIQUID_TYPE_WATER | MAP_LIQUID_TYPE_OCEAN)) &&
             liquid.Level > ground + 1.0f && z < liquid.Level + 2.0f)
             z = liquid.Level;
-        actor = owner->SummonCreature(_actorEntry, x, y, z, facing + (teamSide == 0 ? Pi / 2 : -Pi / 2),
-            TEMPSUMMON_TIMED_DESPAWN, ActorLifetimeMs);
+        float const turn = raid ? (teamSide == 0 ? Pi : 0.0f) : teamSide == 0 ? Pi / 2 : -Pi / 2;
+        actor = owner->SummonCreature(_actorEntry, x, y, z, facing + turn, TEMPSUMMON_TIMED_DESPAWN, ActorLifetimeMs);
         if (!actor)
             continue;
         actor->SetPhaseMask(scene.phase, true);
@@ -2300,7 +2337,8 @@ bool BattlemonBattles::SceneValid(ObjectGuid owner) const
             continue;
         Player* player = ObjectAccessor::FindPlayer(guid);
         if (!player || player->GetMapId() != scene.map || player->GetInstanceId() != scene.instance
-            || player->GetPhaseMask() != scene.phase || player->GetDistance(scene.origin) > _distance)
+            || player->GetPhaseMask() != scene.phase
+            || player->GetDistance(scene.origin) > (scene.range > 0.0f ? scene.range : _distance))
             return false;
     }
     return true;
@@ -2321,7 +2359,7 @@ void BattlemonBattles::Animate(ObjectGuid owner, uint8 side, uint8 targetIndex, 
     if (_nativeSpellVisuals && AnimateNative(owner, side, targetIndex, move))
         return;
     auto it = _scenes.find(owner);
-    if (it == _scenes.end() || side > 3 || targetIndex > 3)
+    if (it == _scenes.end() || side >= SceneActors || targetIndex >= SceneActors)
         return;
     Scene& scene = it->second;
     uint64 const now = Now();
@@ -2415,7 +2453,7 @@ void BattlemonBattles::Animate(ObjectGuid owner, uint8 side, uint8 targetIndex, 
 bool BattlemonBattles::AnimateNative(ObjectGuid owner, uint8 side, uint8 targetIndex, std::string const& move)
 {
     auto it = _scenes.find(owner);
-    if (it == _scenes.end() || side > 3 || targetIndex > 3 || !SceneValid(owner))
+    if (it == _scenes.end() || side >= SceneActors || targetIndex >= SceneActors || !SceneValid(owner))
         return false;
     BattlemonMoveDef const* definition = sBattlemonMgr->GetMove(move);
     auto const profile = BattlemonNativeEffects::Select(move, definition ? definition->type : "NORMAL",

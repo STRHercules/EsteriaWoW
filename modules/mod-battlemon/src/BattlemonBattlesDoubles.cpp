@@ -678,10 +678,10 @@ void BattlemonBattles::PublishDoubles(Duel& duel)
     }
     if (Player* owner = ObjectAccessor::FindPlayer(duel.players[0]))
     {
-        std::array<BattlemonBattler const*, 4> shown = {};
+        std::array<BattlemonBattler const*, SceneActors> shown = {};
         for (int slot = 0; slot < 4; ++slot)
             shown[slot] = duel.field.actives[slot];
-        ShowSceneN(owner, shown, true);
+        ShowSceneN(owner, shown, SceneLayout::Doubles);
     }
 }
 

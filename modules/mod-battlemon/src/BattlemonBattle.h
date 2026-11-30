@@ -33,6 +33,9 @@ struct BmCtx
     // Each side's whole team when the engine has one (Beat Up, Assist, Healing Wish, Supreme Overlord); side 0 of a
     // wild battle falls back to enc->party. See BmTeam.
     std::vector<BattlemonBattler>* teams[2] = {};
+    // Raids: a spread move from the boss runs in waveCount waves; bindWave(w) puts wave w's raiders in slots 0 and 1.
+    int waveCount = 0;
+    std::function<void(int)> bindWave = {};
     std::function<void(std::string const&)> output = {};
     std::function<void(bool, std::string const&)> animation = {};
 };

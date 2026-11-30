@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -38,6 +39,21 @@ inline int BossActions(int32_t hp, int32_t maxHp)
 inline bool AuraDue(int32_t hp, int32_t maxHp, bool flared)
 {
     return !flared && hp > 0 && hp * 2 <= maxHp;
+}
+
+// Shields (Scarlet / Violet style): raised the first time the boss is at or below 60% HP and again at 30%.
+constexpr int ShieldThresholds[] = { 60, 30 };
+
+inline bool ShieldDue(int32_t hp, int32_t maxHp, uint32_t raised, bool up)
+{
+    return !up && hp > 0 && raised < std::size(ShieldThresholds)
+        && static_cast<int64_t>(hp) * 100 <= static_cast<int64_t>(maxHp) * ShieldThresholds[raised];
+}
+
+// Shield points a damaging hit breaks: two when super effective, none when it does not affect the boss.
+inline uint32_t ShieldHit(float effectiveness)
+{
+    return effectiveness <= 0.0f ? 0 : effectiveness > 1.0f ? 2 : 1;
 }
 
 enum class Outcome { Ongoing, Won, Lost };

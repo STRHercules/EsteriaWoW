@@ -7,16 +7,21 @@
 
 #include "Chat.h"
 #include "Containers.h"
+#include "GossipDef.h"
 #include "DBCStores.h"
 #include "GameTime.h"
 #include "MapMgr.h"
+#include "ObjectAccessor.h"
 #include "ObjectMgr.h"
 #include "Player.h"
 #include "Random.h"
 #include "StringFormat.h"
+#include "WorldPacket.h"
+#include "WorldSession.h"
 
 #include <algorithm>
 #include <cctype>
+#include <shared_mutex>
 
 namespace
 {
@@ -35,6 +40,18 @@ std::vector<std::string> ZoneTypes(uint32 zoneId)
             if (type.second > 0.0f)
                 out.push_back(type.first);
     return out;
+}
+
+void SendMarker(Player* player, float x, float y, uint32 icon, std::string const& name)
+{
+    WorldPacket data(SMSG_GOSSIP_POI, 4 + 4 + 4 + 4 + 4 + name.size() + 1);
+    data << uint32(6); // the DexNav's flags: shown on the map and minimap
+    data << float(x);
+    data << float(y);
+    data << uint32(icon);
+    data << uint32(0);
+    data << name;
+    player->GetSession()->SendPacket(&data);
 }
 
 // Every legendary and mythical in the catalog, as its base form.
@@ -68,6 +85,11 @@ void BattlemonRaids::LoadConfig()
     s.minLevel = std::clamp(BattlemonTuning::Option<uint32>("Battlemon.Raid.MinLevel", 40), 1u, 100u);
     s.catchPercent = std::clamp(BattlemonTuning::Option<uint32>("Battlemon.Raid.CatchPercent", 20), 1u, 100u);
     s.scale = std::clamp(BattlemonTuning::Option<float>("Battlemon.Raid.Scale", 3.0f), 1.0f, 6.0f);
+    s.shieldPoints = std::clamp(BattlemonTuning::Option<uint32>("Battlemon.Raid.ShieldPoints", 8), 0u, 60u);
+    s.shieldDamagePercent = std::clamp(BattlemonTuning::Option<uint32>("Battlemon.Raid.ShieldDamagePercent", 20),
+                                       1u, 100u);
+    s.shieldBreakPercent = std::clamp(BattlemonTuning::Option<uint32>("Battlemon.Raid.ShieldBreakPercent", 10),
+                                      0u, 50u);
     std::lock_guard<std::mutex> guard(_lock);
     _settings = s;
 }
@@ -111,14 +133,45 @@ bool BattlemonRaids::StartLocked(uint32 formId, uint32 spawnId, uint32 zoneId, u
     _levelShiny = _boss.level | (_boss.shiny ? 1u << 16 : 0u);
     _spot = spawnId; // last: a map thread that sees the spot sees its look
     Announce(Acore::StringFormat("A legendary {}{} has appeared in {}! Gather up to four trainers and face it "
-                                 "together within {} minutes.", _boss.shiny ? "shiny " : "", _boss.name, _boss.zone,
-                                 _settings.minutes));
+                                 "together within {} minutes; a red tower marks it on your map there.",
+                                 _boss.shiny ? "shiny " : "", _boss.name, _boss.zone, _settings.minutes));
     return true;
+}
+
+void BattlemonRaids::UpdateMarkers()
+{
+    CreatureData const* spot = _boss.id ? sObjectMgr->GetCreatureData(_boss.spawnId) : nullptr;
+    std::string const name = "Legendary " + _boss.name;
+    std::set<ObjectGuid> online;
+    std::shared_lock<std::shared_mutex> playersLock(*HashMapHolder<Player>::GetLock());
+    for (auto const& pair : ObjectAccessor::GetPlayers())
+    {
+        Player* player = pair.second;
+        if (!player || !player->IsInWorld() || !player->GetSession())
+            continue;
+        online.insert(player->GetGUID());
+        bool const wanted = spot && player->GetMapId() == spot->mapid && player->GetZoneId() == _boss.zoneId;
+        bool const shown = _marked.count(player->GetGUID()) != 0;
+        if (wanted && !shown)
+        {
+            SendMarker(player, spot->posX, spot->posY, ICON_POI_REDTOWER, name);
+            _marked.insert(player->GetGUID());
+        }
+        else if (!wanted && shown)
+        {
+            SendMarker(player, player->GetPositionX(), player->GetPositionY(), ICON_POI_BLANK, "");
+            _marked.erase(player->GetGUID());
+        }
+    }
+    // Logged out: forget them (they log back in without it).
+    for (auto it = _marked.begin(); it != _marked.end();)
+        it = online.count(*it) ? std::next(it) : _marked.erase(it);
 }
 
 void BattlemonRaids::Update(uint32 now)
 {
     std::lock_guard<std::mutex> guard(_lock);
+    UpdateMarkers();
     if (_boss.id && now >= _boss.until)
     {
         Announce(Acore::StringFormat("The legendary {} in {} has vanished.", _boss.name, _boss.zone));

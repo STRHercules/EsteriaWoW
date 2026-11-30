@@ -195,3 +195,9 @@ Battlemon.Raid.HpMultiplier = 8
 Battlemon.Raid.Faints = 4
 Battlemon.Raid.Seconds = 600
 Battlemon.Raid.CatchPercent = 20
+# Shields, as in Scarlet and Violet: at 60% and again at 30% HP the boss raises a shield of ShieldPoints. While it is
+# up every hit does ShieldDamagePercent of its damage and breaks a point (two if super effective). Breaking it costs
+# the boss ShieldBreakPercent of its HP and its next actions this round. 0 points: no shields.
+Battlemon.Raid.ShieldPoints = 8
+Battlemon.Raid.ShieldDamagePercent = 20
+Battlemon.Raid.ShieldBreakPercent = 10

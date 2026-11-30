@@ -119,17 +119,21 @@ private:
         Wager wager; // the challenger's stake; the other side matches it (or picks a Pokemon for a pink slip)
         bool ranked = false;
     };
+    // Who stands where: singles index = side; doubles side * 2 + position; a raid the four raiders 0-3, the boss 4.
+    enum class SceneLayout : uint8 { Singles, Doubles, Raid };
+    static constexpr size_t SceneActors = 5;
     struct Scene
     {
-        std::array<ObjectGuid, 4> actors;
+        std::array<ObjectGuid, SceneActors> actors;
         std::vector<ObjectGuid> effects;
-        std::array<uint32, 4> displays = {};
+        std::array<uint32, SceneActors> displays = {};
         uint32 map = 0;
         uint32 instance = 0;
         Position origin;
-        std::array<Position, 4> homes;
-        std::array<ObjectGuid, 2> participants;
-        std::array<uint32, 2> previousPhases = {};
+        float range = 0.0f; // how far its players may stand from the origin; 0 = MaxDistance
+        std::array<Position, SceneActors> homes;
+        std::array<ObjectGuid, 4> participants; // whose phase it is: a duel's two players, a raid's four
+        std::array<uint32, 4> previousPhases = {};
         uint32 phase = 0;
         uint64 animationAt = 0;
         uint8 visualCast = 0;
@@ -196,7 +200,11 @@ private:
     void Deliver(ObjectGuid player, std::string const& payload, uint64 at);
     void Broadcast(Duel const& duel, std::string const& payload);
     void ShowScene(Player* owner, BattlemonBattler const& a, BattlemonBattler const& b);
-    void ShowSceneN(Player* owner, std::array<BattlemonBattler const*, 4> const& battlers, bool doubles);
+    // origin / range: where the scene stands and how far its players may be (a raid: the boss's spot).
+    void ShowSceneN(Player* owner, std::array<BattlemonBattler const*, SceneActors> const& battlers,
+                    SceneLayout layout, Position const* origin = nullptr, float range = 0.0f);
+    // A player leaving a scene they share but do not own goes back to their own phase.
+    void DropFromScene(ObjectGuid owner, ObjectGuid player);
     void ClearScene(ObjectGuid owner);
     void EndScene(ObjectGuid owner);
     bool SceneValid(ObjectGuid owner) const;
@@ -249,6 +257,7 @@ private:
         std::vector<BattlemonBattler> team; // a player's whole party (only the first fights); a partner's one
         Action action;
         uint8 down = 0;    // 1: fainted, sits out the next round, then comes back at full HP
+        bool ready = false; // lobby: pressed Ready with the Pokemon they picked
         int32 damage = 0;  // dealt to the boss
     };
     struct Raid
@@ -264,6 +273,13 @@ private:
         BattlemonEncounter field;
         bool started = false;
         bool aura = false;
+        ObjectGuid sceneOwner = ObjectGuid::Empty; // the player whose scene all four share
+        // The engine's four slots this action: which seat (0-3) or the boss (4) each holds, -1 empty.
+        std::array<int8, 4> slotSeat = {{-1, -1, -1, -1}};
+        uint32 shield = 0;        // points left on the boss's shield, 0 = down
+        uint32 shieldMax = 0;
+        uint32 shieldsRaised = 0;
+        bool stunned = false;     // the shield just broke: the boss loses its other actions this round
         uint32 faintsLeft = 0;
         uint32 revision = 1;
         uint64 lobbyUntil = 0;
@@ -275,6 +291,14 @@ private:
     static bool RaidAllChosen(Raid const& raid);
     void JoinRaidNow(Player* player, Creature* boss);
     void BeginRaid(Raid& raid);
+    // Lobby: RAIDLOBBY / RAIDTEAM lines to every player in it; RAIDPICK <team slot> and RAIDREADY.
+    void SendRaidLobby(Raid& raid);
+    void RaidPick(Player* player, uint32 slot);
+    void RaidReady(Player* player);
+    // Puts seats a and b (-1 = nobody) in the engine's slots 0 and 1 and the boss in slot 2.
+    void RaidBind(Raid& raid, int8 a, int8 b);
+    void RaidAfterHit(Raid& raid, BmCtx& ctx, int8 seat, int32 damage, BattlemonMoveDef const* move);
+    Player* RaidSceneOwner(Raid& raid);
     void SubmitRaid(Player* player, uint32 revision, Action action);
     void ResolveRaid(Raid& raid);
     void PublishRaid(Raid& raid);
@@ -287,7 +311,6 @@ private:
     void RaidBossMove(Raid& raid, BmCtx& ctx);
     std::unordered_map<uint64, Raid> _raids;
     std::unordered_map<ObjectGuid, uint64> _raidByPlayer;
-    std::vector<ObjectGuid> _raidViewers; // whose scenes show the action being run
 
     bool _enabled = true;
     bool _allowClassic = true;

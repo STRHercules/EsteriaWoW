@@ -641,8 +641,13 @@ Roadmap #1, the four-trainer battle the user chose. README "Legendary raids" has
 - ✅ Everyone who wins gets 1-6 throws (and Poke Balls) by damage share at 20% x ball bonus; once per character per spawn.
 - ✅ HUD: "Raid:" title, partner strip, timer and faints, Leave instead of Run (`tests/test_addon.py`); rules in
   `tests/test_raidrules.py`.
-- ❌ Not in v1: Tera-style shields and cheers, choosing which Pokemon to bring, partners drawn in each scene, a map
-  marker, raid-only rewards (Raid Balls are ordinary Poke Balls).
+- ✅ (2026-11-30, second pass, not compiled) One scene the four share with every raider's Pokemon and the boss; boss
+  spread moves as one action across all four (announced and rolled once); Scarlet / Violet shields at 60% and 30% HP
+  (softened hits, points broken per hit, two if super effective, a stun and HP burst when broken); a hit cap so OHKO
+  moves and Super Fang cannot end the boss; a red tower on the map and minimap in the boss's zone; a lobby where each
+  trainer picks the Pokemon to bring and presses Ready.
+- ❌ Still out: cheers, raid-only rewards (Raid Balls are ordinary Poke Balls). The map marker shares the client's one
+  gossip marker with the DexNav flag.
 
 ### DexNav (2026-11-26, unplayed)
 

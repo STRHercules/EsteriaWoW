@@ -1059,12 +1059,16 @@ function PB.Refresh()
         or phase == "SHIFT" and ((state.opponent or "The trainer") .. " is about to send in " .. (state.shiftNext or "a Pokemon")
             .. ". Will you switch?")
         or phase == "SWITCH" and "Choose your next Pokemon" or (phase == "WAIT" or busy or playback) and "Playing the turn..."
-        or "Choose a move or switch Pokemon"
+        or (state.raid and "Choose a move" or "Choose a move or switch Pokemon")
     if state.active and state.kind == "DUEL" then prompt = prompt .. "  |  " .. remaining .. "s" end
     if state.active and state.raid and state.raidInfo then
         local left = math.max(0, math.floor(state.raidInfo.left - (GetTime() - state.raidInfo.at)))
         prompt = prompt .. string.format("  |  Raid %d:%02d  |  Faints %d/%d", math.floor(left / 60), left % 60,
             state.raidInfo.faints, state.raidInfo.max)
+        if (state.raidInfo.shield or 0) > 0 then
+            prompt = prompt .. string.format("  |  |cff7fd4ffShield %d/%d|r", state.raidInfo.shield,
+                state.raidInfo.shieldMax)
+        end
     end
     if state.active and doubles and phase ~= "WAIT" and not busy and not playback and not state.catch then
         local current = actor()
@@ -1165,6 +1169,51 @@ local function cryFor(key, b)
     onField[key] = { hp = hp, speciesId = b.speciesId, ownedId = b.ownedId }
 end
 
+-- The raid lobby (RAIDLOBBY / RAIDTEAM): pick which Pokemon to bring and press Ready; the raid starts when everyone
+-- is ready or the countdown ends.
+local raidLobby
+local function drawRaidLobby()
+    local r = raidLobby
+    local left = math.max(0, math.ceil((r.endsAt or 0) - GetTime()))
+    r.title:SetText("Raid: " .. (r.boss or "Legendary"))
+    r.info:SetText(string.format("%d/4 trainers, %d ready. Starts in %ds; NPC partners fill empty places.",
+        r.humans or 1, r.ready or 0, left))
+    r.hint:SetText("Pick the Pokemon to bring (level " .. (r.minLevel or 1) .. " or higher).")
+    for i, b in ipairs(r.rows) do
+        local m = r.team[i]
+        if m then
+            b:SetText((m.chosen and "> " or "") .. m.name .. "  Lv." .. m.level .. "\n" .. m.hp .. "/" .. m.maxhp)
+            setEnabled(b, m.allowed and not m.chosen); b:Show()
+        else
+            b:Hide()
+        end
+    end
+    r.readyButton:SetText(r.meReady and "Ready!" or "Ready")
+    setEnabled(r.readyButton, not r.meReady)
+end
+
+local function showRaidLobby()
+    if not raidLobby then
+        local r = panel(UIParent, 440, 320); r:SetPoint("CENTER", UIParent, "CENTER", 0, 80)
+        r:SetFrameStrata("DIALOG"); owned[r] = true
+        r.title = text(r, "GameFontNormalLarge", 0, -18, "TOP")
+        r.info = text(r, "GameFontHighlightSmall", 0, -46, "TOP")
+        r.hint = text(r, "GameFontHighlightSmall", 0, -64, "TOP")
+        r.rows, r.team = {}, {}
+        for i = 1, 6 do
+            local slot = i
+            r.rows[i] = button(r, "", 192, 50, 22 + ((i - 1) % 2) * 204, -86 - math.floor((i - 1) / 2) * 58,
+                function() send("RAIDPICK\t" .. slot) end)
+        end
+        r.readyButton = button(r, "Ready", 192, 30, 22, -268, function() send("RAIDREADY") end)
+        button(r, "Leave", 192, 30, 226, -268, function() send("FORFEIT"); r:Hide() end)
+        r:SetScript("OnUpdate", function(self) if self:IsShown() then drawRaidLobby() end end)
+        raidLobby = r
+    end
+    drawRaidLobby(); raidLobby:Show()
+end
+PB.ShowRaidLobby = showRaidLobby
+
 local hidingClassic = false
 local function start(kind, opponent, trainer)
     onField = {}
@@ -1176,6 +1225,7 @@ local function start(kind, opponent, trainer)
     end
     state.active = true; state.kind = kind; state.opponent = opponent; state.trainer = trainer == "TRAINER"
     state.raid = trainer == "RAID"; state.rally = {}; state.raidInfo = nil
+    if raidLobby then raidLobby:Hide() end
     state.phase = "CHOOSE"; state.team = {}; state.catch = false; state.weather = ""; state.switchSent = false
     state.player = nil; state.enemy = nil; busy = false; playback = false
     state.doubles = false; state.player2 = nil; state.enemy2 = nil; state.need = 0; state.cur = 1
@@ -1377,9 +1427,30 @@ function PB.Receive(message)
             maxhp = tonumber(a[6]), active = (tonumber(a[7]) or 0) > 0}
     elseif command == "DOUBLES" then state.doubles = true
     elseif command == "RAID" then
-        -- RAID <seconds left> <faints left> <faints allowed>
+        -- RAID <seconds left> <faints left> <faints allowed> <shield left> <shield max>
         state.raidInfo = {left = tonumber(a[2]) or 0, faints = tonumber(a[3]) or 0, max = tonumber(a[4]) or 0,
-            at = GetTime()}
+            shield = tonumber(a[5]) or 0, shieldMax = tonumber(a[6]) or 0, at = GetTime()}
+    elseif command == "RAIDLOBBY" then
+        -- RAIDLOBBY <boss> <seconds left> <trainers> <ready> <min level> <you are ready> | RAIDLOBBY CLOSE
+        if a[2] == "CLOSE" then
+            if raidLobby then raidLobby:Hide() end
+        else
+            showRaidLobby()
+            local r = raidLobby
+            r.boss, r.endsAt = a[2], GetTime() + (tonumber(a[3]) or 0)
+            r.humans, r.ready, r.minLevel = tonumber(a[4]) or 1, tonumber(a[5]) or 0, tonumber(a[6]) or 1
+            r.meReady = a[7] == "1"
+            drawRaidLobby()
+        end
+    elseif command == "RAIDTEAMCLEAR" then
+        if raidLobby then raidLobby.team = {} end
+    elseif command == "RAIDTEAM" then
+        -- RAIDTEAM <slot> <name> <level> <hp> <maxhp> <chosen> <allowed>
+        if raidLobby then
+            raidLobby.team[tonumber(a[2]) or 1] = {name = a[3] or "?", level = tonumber(a[4]) or 1,
+                hp = tonumber(a[5]) or 0, maxhp = tonumber(a[6]) or 1, chosen = a[7] == "1", allowed = a[8] == "1"}
+            drawRaidLobby()
+        end
     elseif command == "RALLY" then
         -- RALLY <seat> <trainer> <pokemon> <level> <hp> <maxhp> <recovering 0/1> <you 0/1>
         state.rally = state.rally or {}

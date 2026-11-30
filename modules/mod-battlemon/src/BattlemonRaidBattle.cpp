@@ -84,6 +84,65 @@ bool BattlemonBattles::RaidAllChosen(Raid const& raid)
     });
 }
 
+void BattlemonBattles::RaidBind(Raid& raid, int8 a, int8 b)
+{
+    raid.field.actives[0] = a >= 0 ? RaidMon(raid, static_cast<uint8>(a)) : nullptr;
+    raid.field.actives[1] = b >= 0 ? RaidMon(raid, static_cast<uint8>(b)) : nullptr;
+    raid.field.actives[2] = raid.boss.empty() ? nullptr : &raid.boss[0];
+    raid.field.actives[3] = nullptr;
+    raid.slotSeat = {{a, b, 4, -1}};
+}
+
+// The scene all four share belongs to one of them; when they leave it passes to another.
+Player* BattlemonBattles::RaidSceneOwner(Raid& raid)
+{
+    if (Player* owner = ObjectAccessor::FindPlayer(raid.sceneOwner))
+        return owner;
+    raid.sceneOwner = ObjectGuid::Empty;
+    for (RaidSeat const& seat : raid.seats)
+        if (Player* player = ObjectAccessor::FindPlayer(seat.player))
+        {
+            raid.sceneOwner = seat.player;
+            return player;
+        }
+    return nullptr;
+}
+
+// After a raider's move: the damage counts for its share, and while the shield is up a damaging hit breaks points
+// off it (two if super effective); the last point shatters it, costing the boss HP and its other actions this round.
+void BattlemonBattles::RaidAfterHit(Raid& raid, BmCtx& ctx, int8 seat, int32 damage, BattlemonMoveDef const* move)
+{
+    BattlemonBattles::RaidSeat& raider = raid.seats[seat];
+    raider.damage += std::max(0, damage);
+    BattlemonBattler& boss = raid.boss[0];
+    if (!raid.shield || damage <= 0 || !move || move->power <= 0 || !Standing(boss))
+        return;
+    float const effect = sBattlemonMgr->TypeChartMul(move->type, BmType1(boss))
+        * (BmType2(boss).empty() ? 1.0f : sBattlemonMgr->TypeChartMul(move->type, BmType2(boss)));
+    uint32 const broken = std::min(raid.shield, RaidRules::ShieldHit(effect));
+    raid.shield -= broken;
+    if (raid.shield)
+    {
+        BroadcastRaid(raid, Acore::StringFormat("LOG\tThe shield cracked! ({} of {} left)", raid.shield,
+                                                raid.shieldMax));
+        return;
+    }
+    raid.field.raidShieldMul = 1.0f;
+    raid.stunned = true;
+    int32 const burst = boss.maxHp * static_cast<int32>(sBattlemonRaids->GetSettings().shieldBreakPercent) / 100;
+    BroadcastRaid(raid, "LOG\t" + raider.trainer + "'s " + raider.team[0].name + " shattered the shield! "
+        + boss.name + " is stunned!");
+    if (burst > 0)
+    {
+        int32 const before = boss.hp;
+        int32 const cap = raid.field.raidHitCap;
+        raid.field.raidHitCap = 0; // the shatter is not one hit
+        BmApplyDamage(ctx, boss, burst, nullptr, nullptr);
+        raid.field.raidHitCap = cap;
+        raider.damage += std::max(0, before - boss.hp);
+    }
+}
+
 void BattlemonBattles::BroadcastRaid(Raid const& raid, std::string const& payload)
 {
     for (RaidSeat const& seat : raid.seats)
@@ -140,13 +199,18 @@ void BattlemonBattles::JoinRaidNow(Player* player, Creature* bossCreature)
         else
         {
             team = sBattlemonMgr->BuildDuelParty(who, _teamSize);
+            // The first party member at the level floor goes first; the lobby lets them pick another.
+            auto const able = std::find_if(team.begin(), team.end(),
+                                           [&](BattlemonBattler const& b) { return b.level >= settings.minLevel; });
             if (team.empty())
                 why = "has no Pokemon ready to fight.";
-            else if (team[0].level < settings.minLevel)
+            else if (able == team.end())
             {
-                why = Acore::StringFormat("needs a lead Pokemon of at least level {}.", settings.minLevel);
+                why = Acore::StringFormat("needs a Pokemon of at least level {} in the party.", settings.minLevel);
                 team.clear();
             }
+            else
+                std::iter_swap(team.begin(), able);
         }
         return team;
     };
@@ -201,14 +265,84 @@ void BattlemonBattles::JoinRaidNow(Player* player, Creature* bossCreature)
         _raids.erase(raidId);
         return;
     }
-    if (humans >= RaidRules::Seats || !settings.lobbySeconds)
+    if (!settings.lobbySeconds)
     {
         BeginRaid(*raid);
         return;
     }
-    uint64 const left = raid->lobbyUntil > Now() ? (raid->lobbyUntil - Now() + 999) / 1000 : 0;
-    BroadcastRaid(*raid, Acore::StringFormat("NOTICE\tRaid on {}: {}/4 trainers. It starts in {}s; empty places go to "
-                                             "NPC partners.", boss.name, humans, left));
+    SendRaidLobby(*raid);
+}
+
+// Each player sees the lobby (who is in, how long is left) and their own party to pick from.
+void BattlemonBattles::SendRaidLobby(Raid& raid)
+{
+    BattlemonRaids::Settings const& settings = sBattlemonRaids->GetSettings();
+    BattlemonForm const* form = sBattlemonMgr->GetBattlemonForm(raid.formId);
+    uint64 const left = raid.lobbyUntil > Now() ? (raid.lobbyUntil - Now() + 999) / 1000 : 0;
+    uint32 humans = 0;
+    uint32 ready = 0;
+    for (RaidSeat const& seat : raid.seats)
+        if (!seat.player.IsEmpty())
+            ++humans, ready += seat.ready ? 1 : 0;
+    for (RaidSeat const& seat : raid.seats)
+    {
+        Player* player = ObjectAccessor::FindPlayer(seat.player);
+        if (!player)
+            continue;
+        // RAIDLOBBY <boss> <seconds left> <trainers> <ready> <min level> <you are ready 0/1>
+        Send(player, Acore::StringFormat("RAIDLOBBY\t{}{}\t{}\t{}\t{}\t{}\t{}", raid.shiny ? "Shiny " : "",
+            form ? form->name : "Legendary", left, humans, ready, settings.minLevel, seat.ready ? 1 : 0));
+        Send(player, "RAIDTEAMCLEAR");
+        // RAIDTEAM <slot> <name> <level> <hp> <maxhp> <chosen 0/1> <allowed 0/1>
+        for (uint8 i = 0; i < seat.team.size(); ++i)
+        {
+            BattlemonBattler const& b = seat.team[i];
+            Send(player, Acore::StringFormat("RAIDTEAM\t{}\t{}\t{}\t{}\t{}\t{}\t{}", i + 1, b.name, b.level, b.hp,
+                b.maxHp, i == 0 ? 1 : 0, b.level >= settings.minLevel ? 1 : 0));
+        }
+    }
+}
+
+void BattlemonBattles::RaidPick(Player* player, uint32 slot)
+{
+    auto const it = _raidByPlayer.find(player->GetGUID());
+    if (it == _raidByPlayer.end() || _raids.at(it->second).started)
+        return;
+    Raid& raid = _raids.at(it->second);
+    for (RaidSeat& seat : raid.seats)
+    {
+        if (seat.player != player->GetGUID())
+            continue;
+        if (slot < 1 || slot > seat.team.size() || seat.team[slot - 1].level < sBattlemonRaids->GetSettings().minLevel)
+        {
+            Send(player, "ERROR\tThat Pokemon can't join the raid.");
+            return;
+        }
+        std::swap(seat.team[0], seat.team[slot - 1]);
+        seat.ready = false; // a new pick: confirm again
+    }
+    SendRaidLobby(raid);
+}
+
+// Everyone ready starts the raid at once; otherwise it starts when the lobby time runs out.
+void BattlemonBattles::RaidReady(Player* player)
+{
+    auto const it = _raidByPlayer.find(player->GetGUID());
+    if (it == _raidByPlayer.end() || _raids.at(it->second).started)
+        return;
+    Raid& raid = _raids.at(it->second);
+    bool all = true;
+    for (RaidSeat& seat : raid.seats)
+    {
+        if (seat.player == player->GetGUID())
+            seat.ready = true;
+        if (!seat.player.IsEmpty() && !seat.ready)
+            all = false;
+    }
+    if (all)
+        BeginRaid(raid);
+    else
+        SendRaidLobby(raid);
 }
 
 void BattlemonBattles::BeginRaid(Raid& raid)
@@ -234,6 +368,8 @@ void BattlemonBattles::BeginRaid(Raid& raid)
     }
     raid.boss = { sBattlemonMgr->MakeRaidBoss(raid.formId, boss.level, raid.shiny, settings.hpMultiplier) };
     raid.boss[0].side = 1;
+    raid.field.raidBoss = &raid.boss[0];
+    raid.field.raidHitCap = std::max<int32>(1, raid.boss[0].maxHp / static_cast<int32>(settings.hpMultiplier));
     for (RaidSeat& seat : raid.seats)
         for (BattlemonBattler& member : seat.team)
             member.side = 0;
@@ -259,8 +395,7 @@ void BattlemonBattles::BeginRaid(Raid& raid)
     for (uint8 i = 0; i < RaidRules::Seats; ++i)
         if (BattlemonBattler* mon = RaidMon(raid, i))
         {
-            raid.field.actives[0] = mon;
-            raid.field.actives[2] = &raid.boss[0];
+            RaidBind(raid, static_cast<int8>(i), -1);
             BmOnSwitchIn(context, *mon, raid.boss[0]);
         }
     for (uint8 i = 0; i < RaidRules::Seats; ++i)
@@ -363,27 +498,27 @@ void BattlemonBattles::RaidSeatMove(Raid& raid, BmCtx& ctx, uint8 seatIndex)
     BattlemonSlot* move = seat.action.kind == ActionKind::Move ? &mon.moves[seat.action.index] : &struggle;
     Rules::Aim const aim = move->def ? Rules::AimOf(move->def->target) : Rules::Aim::Chosen;
     // A partner sits in the ally slot only for moves aimed at an ally, so a spread move never hits a partner.
-    BattlemonBattler* ally = nullptr;
+    int8 ally = -1;
     if (aim == Rules::Aim::Ally || aim == Rules::Aim::UserAndAlly || aim == Rules::Aim::AllAllies
         || aim == Rules::Aim::ChosenOrSelf)
         for (uint8 i = 0; i < RaidRules::Seats; ++i)
-            if (BattlemonBattler* other = RaidMon(raid, i); other && i != seatIndex && !raid.seats[i].down
-                && Standing(*other) && (!ally || other->hp * ally->maxHp < ally->hp * other->maxHp))
-                ally = other;
-    raid.field.actives[0] = &mon;
-    raid.field.actives[1] = ally;
-    raid.field.actives[2] = &boss;
-    raid.field.actives[3] = nullptr;
+        {
+            BattlemonBattler* other = RaidMon(raid, i);
+            BattlemonBattler* best = ally >= 0 ? RaidMon(raid, static_cast<uint8>(ally)) : nullptr;
+            if (other && i != seatIndex && !raid.seats[i].down && Standing(*other)
+                && (!best || other->hp * best->maxHp < best->hp * other->maxHp))
+                ally = static_cast<int8>(i);
+        }
+    RaidBind(raid, static_cast<int8>(seatIndex), ally);
     ctx.teams[0] = &seat.team;
-    int const target = aim == Rules::Aim::Chosen ? 2 : aim == Rules::Aim::Ally ? (ally ? 1 : -1)
-        : aim == Rules::Aim::ChosenOrSelf ? (ally ? 1 : 0) : -1;
-    _raidViewers = { seat.player };
+    int const target = aim == Rules::Aim::Chosen ? 2 : aim == Rules::Aim::Ally ? (ally >= 0 ? 1 : -1)
+        : aim == Rules::Aim::ChosenOrSelf ? (ally >= 0 ? 1 : 0) : -1;
     int32 const before = boss.hp;
     ctx.uturn = false;
     ctx.dragged = nullptr;
     ctx.batonPass = false;
     BmDoublesRunMove(ctx, 0, move, target);
-    seat.damage += std::max(0, before - std::max(0, boss.hp));
+    RaidAfterHit(raid, ctx, static_cast<int8>(seatIndex), before - std::max(0, boss.hp), move->def);
 }
 
 void BattlemonBattles::RaidBossMove(Raid& raid, BmCtx& ctx)
@@ -393,7 +528,7 @@ void BattlemonBattles::RaidBossMove(Raid& raid, BmCtx& ctx)
     for (uint8 i = 0; i < RaidRules::Seats; ++i)
         if (BattlemonBattler* mon = RaidMon(raid, i); mon && !raid.seats[i].down && Standing(*mon))
             standing.push_back(i);
-    if (standing.empty() || !Standing(boss))
+    if (standing.empty() || !Standing(boss) || raid.stunned)
         return;
     // Its best move against one of them, a spread move counted against all; a little luck so it is not predictable.
     int bestMove = -1;
@@ -415,14 +550,16 @@ void BattlemonBattles::RaidBossMove(Raid& raid, BmCtx& ctx)
             return move.power * effect * (BmHasType(boss, move.type.c_str()) ? 1.5f : 1.0f)
                 * (move.accuracy <= 0 ? 1.0f : move.accuracy / 100.0f);
         };
+        bool const spread = aim == Rules::Aim::AllFoes || aim == Rules::Aim::AllOthers;
         if (move.power <= 0)
         {
             float const s = 25.0f + frand(0.0f, 30.0f);
             if (s > bestScore)
-                bestScore = s, bestMove = i, bestTarget = standing[urand(0, static_cast<uint32>(standing.size() - 1))];
+                bestScore = s, bestMove = i, bestTarget = spread || !Rules::NeedsTarget(aim) ? -1
+                    : standing[urand(0, static_cast<uint32>(standing.size() - 1))];
             continue;
         }
-        if (aim == Rules::Aim::AllFoes || aim == Rules::Aim::AllOthers)
+        if (spread)
         {
             float total = 0.0f;
             for (uint8 t : standing)
@@ -445,30 +582,25 @@ void BattlemonBattles::RaidBossMove(Raid& raid, BmCtx& ctx)
     ctx.uturn = false;
     ctx.dragged = nullptr;
     ctx.batonPass = false;
-    raid.field.actives[2] = &boss;
-    raid.field.actives[3] = nullptr;
     if (bestTarget >= 0)
     {
-        raid.field.actives[0] = RaidMon(raid, static_cast<uint8>(bestTarget));
-        raid.field.actives[1] = nullptr;
-        _raidViewers = { raid.seats[bestTarget].player };
+        RaidBind(raid, static_cast<int8>(bestTarget), -1);
         BmDoublesRunMove(ctx, 2, move, 0);
         return;
     }
-    // A spread move (or one on itself or the field): the four in pairs, each pair as a double battle's foe side.
-    // shortcut: a spread move announces itself once per pair; merge the lines if it reads badly.
-    for (size_t first = 0; first < standing.size(); first += 2)
+    // A spread move is one action against everyone: the engine runs it in waves of two raiders in the foe slots.
+    // A move on itself or the field sees the first wave only and happens once.
+    ctx.waveCount = static_cast<int>((standing.size() + 1) / 2);
+    ctx.bindWave = [this, &raid, &standing](int wave)
     {
-        raid.field.actives[0] = RaidMon(raid, standing[first]);
-        raid.field.actives[1] = first + 1 < standing.size() ? RaidMon(raid, standing[first + 1]) : nullptr;
-        _raidViewers = { raid.seats[standing[first]].player };
-        if (first + 1 < standing.size())
-            _raidViewers.push_back(raid.seats[standing[first + 1]].player);
-        BmDoublesRunMove(ctx, 2, move, -1);
-        Rules::Aim const aim = move->def ? Rules::AimOf(move->def->target) : Rules::Aim::Chosen;
-        if (aim != Rules::Aim::AllFoes && aim != Rules::Aim::AllOthers)
-            break; // a move on itself or the field happens once
-    }
+        size_t const first = static_cast<size_t>(wave) * 2;
+        RaidBind(raid, static_cast<int8>(standing[first]),
+                 first + 1 < standing.size() ? static_cast<int8>(standing[first + 1]) : -1);
+    };
+    ctx.bindWave(0);
+    BmDoublesRunMove(ctx, 2, move, -1);
+    ctx.waveCount = 0;
+    ctx.bindWave = nullptr;
 }
 
 void BattlemonBattles::ResolveRaid(Raid& raid)
@@ -477,16 +609,21 @@ void BattlemonBattles::ResolveRaid(Raid& raid)
     BmCtx context{nullptr, sBattlemonMgr, &raid.field, false};
     context.teams[1] = &raid.boss;
     context.output = [this, &raid](std::string const& text) { BroadcastRaid(raid, "LOG\t" + text); };
-    context.animation = [this](bool playerSide, std::string const& moveName)
+    // Every move plays in the scene the four share: the engine's slots map to the raiders' places and the boss's.
+    context.animation = [this, &raid, &context](bool playerSide, std::string const& moveName)
     {
-        for (ObjectGuid viewer : _raidViewers)
-        {
-            if (viewer.IsEmpty())
-                continue;
-            Animate(viewer, playerSide ? 0 : 1, playerSide ? 1 : 0, moveName);
-            auto scene = _scenes.find(viewer);
-            SetPlayback(viewer, scene == _scenes.end() ? Now() : scene->second.animationAt);
-        }
+        int8 const actor = context.animActor >= 0 ? raid.slotSeat[context.animActor]
+            : (playerSide ? raid.slotSeat[0] : 4);
+        int8 const target = context.animTarget >= 0 ? raid.slotSeat[context.animTarget]
+            : (playerSide ? 4 : raid.slotSeat[0]);
+        if (actor < 0 || target < 0 || raid.sceneOwner.IsEmpty())
+            return;
+        Animate(raid.sceneOwner, static_cast<uint8>(actor), static_cast<uint8>(target), moveName);
+        auto scene = _scenes.find(raid.sceneOwner);
+        uint64 const until = scene == _scenes.end() ? Now() : scene->second.animationAt;
+        for (RaidSeat const& seat : raid.seats)
+            if (!seat.player.IsEmpty())
+                SetPlayback(seat.player, until);
     };
     raid.field.actNext = raid.field.actLast = raid.field.allySwap = -1;
 
@@ -506,8 +643,7 @@ void BattlemonBattles::ResolveRaid(Raid& raid)
         if (!mon || seat.down || !Standing(*mon) || seat.action.kind == ActionKind::None)
             continue;
         BattlemonSlot* move = seat.action.kind == ActionKind::Move ? &mon->moves[seat.action.index] : &struggle;
-        raid.field.actives[0] = mon;
-        raid.field.actives[2] = &boss;
+        RaidBind(raid, static_cast<int8>(i), -1);
         BmRoundStart(context, *mon, move->def, &boss);
         Rules::OrderKey key;
         key.priority = move->def ? BmMovePriority(*mon, *move->def, raid.field) : 0;
@@ -551,8 +687,18 @@ void BattlemonBattles::ResolveRaid(Raid& raid)
             BmChangeStage(context, boss, &boss, BmStat::Def, 1, true);
             BmChangeStage(context, boss, &boss, BmStat::Spd, 1, true);
         }
+        // At 60% and 30% HP it raises a shield: every hit is softened until the raiders break it.
+        uint32 const points = sBattlemonRaids->GetSettings().shieldPoints;
+        if (points && RaidRules::ShieldDue(boss.hp, boss.maxHp, raid.shieldsRaised, raid.shield > 0))
+        {
+            ++raid.shieldsRaised;
+            raid.shield = raid.shieldMax = points;
+            raid.field.raidShieldMul = sBattlemonRaids->GetSettings().shieldDamagePercent / 100.0f;
+            BroadcastRaid(raid, "LOG\t" + boss.name + " raised a shield! Attack it to break it; super-effective "
+                "moves break it faster.");
+        }
     }
-    _raidViewers.clear();
+    raid.stunned = false;
 
     // End of the round for everyone on the field.
     if (Standing(boss))
@@ -562,10 +708,9 @@ void BattlemonBattles::ResolveRaid(Raid& raid)
             if (BattlemonBattler* mon = RaidMon(raid, i); mon && !raid.seats[i].down && Standing(*mon))
                 present.push_back(mon);
         present.push_back(&boss);
+        RaidBind(raid, -1, -1);
         raid.field.actives[0] = present.size() > 1 ? present[0] : nullptr;
         raid.field.actives[1] = present.size() > 2 ? present[1] : nullptr;
-        raid.field.actives[2] = &boss;
-        raid.field.actives[3] = nullptr;
         BmEndOfRoundMulti(context, present.data(), static_cast<int>(present.size()));
     }
     // Those who sat out this round come back; those who fell this round sit out the next one.
@@ -636,8 +781,8 @@ void BattlemonBattles::PublishRaid(Raid& raid)
         Send(player, "TEAMCLEAR");
         Send(player, Acore::StringFormat("TEAM\t1\t{}\t{}\t{}\t{}\t1", mon.name, mon.level, mon.hp, mon.maxHp));
         Send(player, "WEATHER\t" + BmWeatherCode(raid.field.weather));
-        Send(player, Acore::StringFormat("RAID\t{}\t{}\t{}", secondsLeft, raid.faintsLeft,
-                                         sBattlemonRaids->GetSettings().faints));
+        Send(player, Acore::StringFormat("RAID\t{}\t{}\t{}\t{}\t{}", secondsLeft, raid.faintsLeft,
+                                         sBattlemonRaids->GetSettings().faints, raid.shield, raid.shieldMax));
         for (uint8 i = 0; i < RaidRules::Seats; ++i)
         {
             RaidSeat const& other = raid.seats[i];
@@ -651,7 +796,15 @@ void BattlemonBattles::PublishRaid(Raid& raid)
         uint64 const remaining = raid.deadline > ready ? (raid.deadline - ready + 999) / 1000 : 0;
         bool const choosing = !seat.down && Standing(mon) && seat.action.kind == ActionKind::None;
         Send(player, Acore::StringFormat("TURN\t{}\t{}\t{}", raid.revision, choosing ? "CHOOSE" : "WAIT", remaining));
-        ShowScene(player, mon, boss);
+    }
+    // One scene for all four: the raiders in a line before the boss on its spot.
+    if (Player* owner = RaidSceneOwner(raid))
+    {
+        std::array<BattlemonBattler const*, SceneActors> shown = {};
+        for (uint8 i = 0; i < RaidRules::Seats; ++i)
+            shown[i] = RaidMon(raid, i);
+        shown[4] = &boss;
+        ShowSceneN(owner, shown, SceneLayout::Raid, &raid.origin, StayYards);
     }
 }
 
@@ -662,6 +815,8 @@ void BattlemonBattles::FinishRaid(uint64 id, bool won, std::string const& reason
         return;
     Raid const raid = std::move(it->second);
     _raids.erase(it);
+    if (!raid.sceneOwner.IsEmpty())
+        EndScene(raid.sceneOwner);
     int32 total = 0;
     for (RaidSeat const& seat : raid.seats)
         total += seat.damage;
@@ -676,10 +831,12 @@ void BattlemonBattles::FinishRaid(uint64 id, bool won, std::string const& reason
         {
             Send(player, "LOG\t" + reason);
             Send(player, std::string("END\t") + (won ? "WIN" : "LOSE"));
-            EndScene(seat.player);
         }
         else
+        {
+            Send(player, "RAIDLOBBY\tCLOSE");
             Send(player, "NOTICE\t" + reason);
+        }
         _raidByPlayer.erase(seat.player);
         {
             std::lock_guard<std::mutex> guard(_queueMutex);
@@ -736,11 +893,20 @@ void BattlemonBattles::LeaveRaid(ObjectGuid player, std::string const& why)
             {
                 Send(who, "LOG\t" + why);
                 Send(who, "END\tLOSE");
-                EndScene(player);
+                if (raid.sceneOwner == player)
+                {
+                    ClearScene(player);
+                    raid.sceneOwner = ObjectGuid::Empty;
+                }
+                else
+                    DropFromScene(raid.sceneOwner, player);
                 BroadcastRaid(raid, "LOG\t" + seat.trainer + " left the raid.");
             }
             else
+            {
+                Send(who, "RAIDLOBBY\tCLOSE");
                 Send(who, "NOTICE\tYou left the raid lobby.");
+            }
             seat = RaidSeat();
         }
     if (std::none_of(raid.seats.begin(), raid.seats.end(), [](RaidSeat const& s) { return !s.player.IsEmpty(); }))
@@ -748,9 +914,11 @@ void BattlemonBattles::LeaveRaid(ObjectGuid player, std::string const& why)
         FinishRaid(raid.id, false, "Everyone left the raid.");
         return;
     }
-    // The one who left may have been the last to choose.
+    // The one who left may have been the last to choose (or the last not ready).
     if (raid.started && RaidAllChosen(raid))
         ResolveRaid(raid);
+    else if (!raid.started)
+        SendRaidLobby(raid);
 }
 
 void BattlemonBattles::PollRaids()

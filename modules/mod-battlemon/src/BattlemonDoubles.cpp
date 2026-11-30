@@ -111,80 +111,89 @@ void BmDoublesRunMove(BmCtx& ctx, int actorSlot, BattlemonSlot* move, int chosen
 
     Rules::Aim const aim = Rules::AimOf(def.target);
     chosen = Redirect(ctx, actorSlot, def, chosen);
-    Rules::Pick const pick = Rules::Targets(aim, actorSlot, chosen, BmAliveMask(enc),
-                                             [](int n) { return static_cast<int>(urand(0, static_cast<uint32>(n - 1))); });
-    if (pick.count == 0)
-    {
-        BmMsg(ctx, user->name + " used " + def.name + "!");
-        BmMsg(ctx, "But there was no target...");
-        BmAfterAction(ctx, *user, def);
-        return;
-    }
-
     bool const spread = aim == Rules::Aim::AllFoes || aim == Rules::Aim::AllOthers;
-    float const spreadMul = spread ? Rules::SpreadMul(pick.count) : 1.f;
+    // Raids: a spread move from the boss is one action that reaches every raider, two at a time in the foe slots
+    // (ctx.bindWave re-binds them), so it is announced and rolled once.
+    int const waves = spread && ctx.bindWave && ctx.waveCount > 1 ? ctx.waveCount : 1;
     bool const target_codes = def.functionCode.find("RaiseTarget") != std::string::npos
         || def.functionCode.find("LowerTarget") != std::string::npos;
     int hit = 0;
-    for (int i = 0; i < pick.count && !user->fainted; ++i)
+    int reached = 0;
+    for (int wave = 0; wave < waves && !user->fainted; ++wave)
     {
-        int const slot = pick.slots[i];
-        BattlemonBattler& target = *enc.actives[slot];
-        bool const foeTarget = Rules::SideOf(slot) != Rules::SideOf(actorSlot);
-        if (foeTarget && spread && pick.count > 1 && enc.wideGuard[Rules::SideOf(slot)])
+        if (waves > 1)
+            ctx.bindWave(wave);
+        Rules::Pick const pick = Rules::Targets(aim, actorSlot, chosen, BmAliveMask(enc),
+            [](int n) { return static_cast<int>(urand(0, static_cast<uint32>(n - 1))); });
+        reached += pick.count;
+        bool const several = waves > 1 || pick.count > 1;
+        float const spreadMul = spread ? Rules::SpreadMul(several ? std::max(2, pick.count) : pick.count) : 1.f;
+        for (int i = 0; i < pick.count && !user->fainted; ++i)
         {
-            BmMsg(ctx, target.name + " is protected by Wide Guard!");
-            continue;
-        }
-        if (foeTarget && BmMovePriority(*user, def, enc) > 0 && enc.quickGuard[Rules::SideOf(slot)])
-        {
-            BmMsg(ctx, target.name + " is protected by Quick Guard!");
-            continue;
-        }
-        if (def.functionCode == "HealAllyOrDamageFoe" && !foeTarget)
-        {
-            BmMsg(ctx, user->name + " used " + def.name + "!");
-            if (target.hp < target.maxHp)
+            int const slot = pick.slots[i];
+            BattlemonBattler& target = *enc.actives[slot];
+            bool const foeTarget = Rules::SideOf(slot) != Rules::SideOf(actorSlot);
+            if (foeTarget && spread && several && enc.wideGuard[Rules::SideOf(slot)])
             {
-                target.hp = std::min(target.maxHp, target.hp + std::max(1, target.maxHp / 2));
-                BmMsg(ctx, target.name + " restored HP!");
+                BmMsg(ctx, target.name + " is protected by Wide Guard!");
+                continue;
             }
-            ++hit;
-            continue;
-        }
-        ctx.spreadMul = spreadMul;
-        ctx.quietUse = hit > 0;
-        ctx.animActor = actorSlot;
-        ctx.animTarget = slot;
-        // A move on the user (or the field) keeps its target a foe, as in a single battle, unless it works on a chosen
-        // ally; the user-side effects of a move for the user and ally are applied to the ally below.
-        BattlemonBattler* effectTarget = &target;
-        if ((aim == Rules::Aim::Self || aim == Rules::Aim::Field) && anyFoe != user)
-            effectTarget = enc.actives[Rules::FoeSlot(actorSlot, 0)] && !enc.actives[Rules::FoeSlot(actorSlot, 0)]->fainted
-                ? enc.actives[Rules::FoeSlot(actorSlot, 0)] : anyFoe;
-        if (aim == Rules::Aim::UserAndAlly && !target_codes && slot == actorSlot)
-            effectTarget = anyFoe;
-        if (aim == Rules::Aim::UserAndAlly && slot != actorSlot)
-        {
-            // The ally gets the same effect: a move that raises "the target" is aimed at it, anything else is done
-            // as the ally.
-            ctx.quietUse = true;
-            if (target_codes)
-                BmApplyFunctionCode(ctx, *user, target, def, 0, false, false);
-            else
+            if (foeTarget && BmMovePriority(*user, def, enc) > 0 && enc.quickGuard[Rules::SideOf(slot)])
+            {
+                BmMsg(ctx, target.name + " is protected by Quick Guard!");
+                continue;
+            }
+            if (def.functionCode == "HealAllyOrDamageFoe" && !foeTarget)
+            {
+                BmMsg(ctx, user->name + " used " + def.name + "!");
+                if (target.hp < target.maxHp)
+                {
+                    target.hp = std::min(target.maxHp, target.hp + std::max(1, target.maxHp / 2));
+                    BmMsg(ctx, target.name + " restored HP!");
+                }
+                ++hit;
+                continue;
+            }
+            ctx.spreadMul = spreadMul;
+            ctx.quietUse = hit > 0;
+            ctx.animActor = actorSlot;
+            ctx.animTarget = slot;
+            // A move on the user (or the field) keeps its target a foe, as in a single battle, unless it works on a
+            // chosen ally; the user-side effects of a move for the user and ally are applied to the ally below.
+            BattlemonBattler* effectTarget = &target;
+            if ((aim == Rules::Aim::Self || aim == Rules::Aim::Field) && anyFoe != user)
+                effectTarget = enc.actives[Rules::FoeSlot(actorSlot, 0)]
+                    && !enc.actives[Rules::FoeSlot(actorSlot, 0)]->fainted ? enc.actives[Rules::FoeSlot(actorSlot, 0)]
+                    : anyFoe;
+            if (aim == Rules::Aim::UserAndAlly && !target_codes && slot == actorSlot)
+                effectTarget = anyFoe;
+            if (aim == Rules::Aim::UserAndAlly && slot != actorSlot)
+            {
+                // The ally gets the same effect: a move that raises "the target" is aimed at it, anything else is done
+                // as the ally.
+                ctx.quietUse = true;
+                if (target_codes)
+                    BmApplyFunctionCode(ctx, *user, target, def, 0, false, false);
+                else
+                    BmApplyFunctionCode(ctx, target, *anyFoe, def, 0, false, false);
+                ++hit;
+                continue;
+            }
+            if (aim == Rules::Aim::AllAllies)
+            {
+                BmMsg(ctx, user->name + " used " + def.name + "!");
                 BmApplyFunctionCode(ctx, target, *anyFoe, def, 0, false, false);
+                ++hit;
+                continue;
+            }
+            BmExecuteMove(ctx, *user, *effectTarget, *plan.slot, isPlayer);
             ++hit;
-            continue;
         }
-        if (aim == Rules::Aim::AllAllies)
-        {
-            BmMsg(ctx, user->name + " used " + def.name + "!");
-            BmApplyFunctionCode(ctx, target, *anyFoe, def, 0, false, false);
-            ++hit;
-            continue;
-        }
-        BmExecuteMove(ctx, *user, *effectTarget, *plan.slot, isPlayer);
-        ++hit;
+    }
+    if (reached == 0)
+    {
+        BmMsg(ctx, user->name + " used " + def.name + "!");
+        BmMsg(ctx, "But there was no target...");
     }
     ctx.spreadMul = 1.f;
     ctx.quietUse = false;

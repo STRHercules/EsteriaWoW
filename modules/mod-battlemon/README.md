@@ -367,23 +367,32 @@ between pages. Every page picks up the window and button look from the shared he
 
 Every `Battlemon.Raid.EveryMinutes` a legendary or mythical (any of them, random) takes over one generated wild spot
 (entry 60002) in a zone whose spawn rule lists one of its types, at `Battlemon.Raid.Scale` times its size, for
-`Battlemon.Raid.Minutes`; the server is told where. GMs: `.battlemon raid start [name]` (the spot nearest them),
+`Battlemon.Raid.Minutes`; the server is told where, and players in that zone get a red tower on their map and
+minimap (it shares the one gossip marker with the DexNav flag). GMs: `.battlemon raid start [name]` (the spot nearest them),
 `.battlemon raid stop`, `.battlemon raid`.
 
-Clicking it opens a lobby (a WoW group within 40 yards joins together) that starts after `LobbySeconds` or with four
-trainers; NPC partners take empty places. It is one battle: each trainer's lead (level `MinLevel`+) against a boss at
-`Level` with perfect IVs and `HpMultiplier` times its HP. Moves only, no switching, bag or running; the boss acts
+Clicking it opens a lobby (a WoW group within 40 yards joins together) where each trainer picks which party Pokemon
+to bring (level `MinLevel`+) and presses Ready; it starts when all are ready or after `LobbySeconds`, NPC partners
+taking empty places. It is one battle, drawn as one scene the four share (the raiders in a line before the boss on its
+spot): each trainer's pick against a boss at
+`Level` with perfect IVs and `HpMultiplier` times its HP; no single hit takes more than a normal Pokemon's full HP
+(OHKO moves and Super Fang do not end it). Moves only, no switching, bag or running; the boss's spread moves are one
+action that hits all four; it acts
 twice a round below half HP and flares its aura once at half HP (raised stats wiped, its status cured, +1 Def / Sp.
-Def). A fainted Pokemon sits out a round and comes back at full HP; `Faints` of those or `Seconds` of battle and the
+Def). At 60% and 30% HP it raises a Scarlet / Violet style shield of `ShieldPoints`: hits do
+`ShieldDamagePercent` of their damage and break a point (two if super effective); breaking it costs the boss
+`ShieldBreakPercent` of its HP and stuns it for the rest of the round. A fainted Pokemon sits out a round and comes back at full HP; `Faints` of those or `Seconds` of battle and the
 raid is lost. A win gives each trainer EXP and EVs for the lead, 1-6 Poke Balls by their share of the damage and that
 many throws at `CatchPercent` times the ball's bonus (Master Ball sure) at a copy with three perfect IVs; once per
 character per legendary.
 
 Code: `src/BattlemonRaid.cpp` (the world boss, the reward), `src/BattlemonRaidBattle.cpp` (the battle: it re-binds
 the double-battle engine's four slots per action), `src/BattlemonRaidRules.h` (`tests/test_raidrules.py`). Protocol:
-`START DUEL <boss> RAID`, then the singles lines plus `RAID <seconds> <faints left> <faints max>` and
-`RALLY <seat> <trainer> <pokemon> <level> <hp> <maxhp> <recovering> <you>`. Shortcuts: partners are not drawn in each
-player's scene; a boss spread move is announced once per pair of targets.
+lobby `RAIDLOBBY <boss> <seconds> <trainers> <ready> <min level> <you ready>` (or `CLOSE`), `RAIDTEAM <slot> <name>
+<level> <hp> <maxhp> <chosen> <allowed>`, answered by `RAIDPICK <slot>` / `RAIDREADY`; then `START DUEL <boss> RAID`,
+the singles lines plus `RAID <seconds> <faints left> <faints max> <shield> <shield max>` and
+`RALLY <seat> <trainer> <pokemon> <level> <hp> <maxhp> <recovering> <you>`. Spread moves use the engine's raid waves
+(`BmCtx::waveCount` / `bindWave`).
 
 ## Addon source and checks
 

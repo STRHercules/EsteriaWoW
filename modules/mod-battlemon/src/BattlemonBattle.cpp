@@ -167,6 +167,12 @@ void BmApplyDamage(BmCtx& ctx, BattlemonBattler& target, int32 dmg, BattlemonBat
 {
     if (dmg < 0)
         dmg = 0;
+    if (ctx.enc && &target == ctx.enc->raidBoss && dmg > 0)
+    {
+        if (ctx.enc->raidHitCap > 0)
+            dmg = std::min(dmg, ctx.enc->raidHitCap);
+        dmg = std::max<int32>(1, static_cast<int32>(dmg * ctx.enc->raidShieldMul));
+    }
     bool const hit = move && user && user != &target;
     if (hit && BmHasAbility(target, "DISGUISE") && !target.disguiseBroken)
     {
