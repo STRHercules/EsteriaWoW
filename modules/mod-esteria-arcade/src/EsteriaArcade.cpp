@@ -81,12 +81,17 @@ namespace
         return nullptr;
     }
 
+    uint32 (*previousDisplay)(uint64) = nullptr; // the housing display hook another module set before us
+
     uint32 SkinDisplay(uint64 placed)
     {
-        std::lock_guard<std::mutex> guard(skinLock);
-        auto it = placedSkin.find(placed);
-        Skin const* skin = it == placedSkin.end() ? nullptr : SkinById(it->second);
-        return skin ? skin->display : 0;
+        {
+            std::lock_guard<std::mutex> guard(skinLock);
+            auto it = placedSkin.find(placed);
+            if (Skin const* skin = it == placedSkin.end() ? nullptr : SkinById(it->second))
+                return skin->display;
+        }
+        return previousDisplay ? previousDisplay(placed) : 0;
     }
 
     bool Unlocked(uint32 account, uint32 skin)
@@ -655,7 +660,11 @@ namespace
                         placedSkin[r->Fetch()[0].Get<uint64>()] = r->Fetch()[1].Get<uint32>();
                     while (r->NextRow());
             }
-            EsteriaHousingDecorDisplay = SkinDisplay;
+            if (EsteriaHousingDecorDisplay != SkinDisplay)
+            {
+                previousDisplay = EsteriaHousingDecorDisplay;
+                EsteriaHousingDecorDisplay = SkinDisplay;
+            }
             LOG_INFO("server.loading", "Esteria arcade: {} games, {} cabinets, {} cabinet looks.", games.size(),
                 cabinets.size(), skins.size());
         }
