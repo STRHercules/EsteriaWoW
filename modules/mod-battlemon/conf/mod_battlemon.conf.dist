@@ -27,8 +27,12 @@ Battlemon.EncounterCooldown = 300
 # Catch chance per throw after a wild faint (0.0 - 1.0).
 Battlemon.CatchChance = 0.5
 
-# Throws allowed after a wild faint (inventory balls still required).
-Battlemon.CatchThrows = 3
+# Throws allowed after a wild faint; 0 = no limit, throw while you have balls.
+Battlemon.CatchThrows = 0
+
+# Percent of wild encounters (world Pokemon and the addon's Fight button) that are double battles against two wild
+# Pokemon, when the party has two Pokemon able to fight. After a win each foe gets its own catch prompt. 0 = never.
+Battlemon.WildDoubleChance = 10
 
 # Poké Balls granted on the first login of each calendar day (server local).
 # Stacks on current balls. New accounts start at 0, then receive this grant.
@@ -60,6 +64,13 @@ Battlemon.WinPoints = 10
 # Overworld critter spawns use the same N as a 1-in-N chance per spawn.
 Battlemon.ShinyEvery = 10
 
+# Pokerus: 1 in this many wild Pokemon carry it (mainline is 3 in 65536, about 21845). An infected Pokemon earns
+# double EVs for one to four real days, then stays cured. It spreads to party neighbours after wins. 0 turns it off.
+Battlemon.PokerusOdds = 21845
+
+# The level a Pokemon needs before a Bottle Cap can Hyper Train a stat (it then counts as a 31 IV in battle).
+Battlemon.HyperTrainLevel = 50
+
 # Battlemon Points charged the first time a Pokemon is taught a TM/tutor move.
 # Level-up moves are always free, and a paid move stays paid, so swapping it
 # out and back in later costs nothing. 0 makes the whole tutor pool free.
@@ -69,6 +80,24 @@ Battlemon.TutorMoveCost = 25
 # health. A Revive from the shop skips the wait. 0 disables the timer, which
 # makes a Revive the only way back.
 Battlemon.FaintReviveHours = 1
+
+# Gym badges limit how far a trainer's Pokemon may go: with no badge they reach level 20, and each badge raises the
+# cap (25, 33, 40, 48, 56, 64, 74, then 100 with all eight; world.battlemon_gym). A Pokemon above the cap cannot be
+# used in battle and gains no experience. 0 switches the badge cap off (the profession cap, if any, still applies).
+Battlemon.Badges.LevelCap = 1
+
+# What happens to a Pokemon above the badge cap. 1 (the main games' rule): it still battles, but the further above
+# the cap it is, the more often it ignores orders ("won't obey!"). 0: it cannot be used in battle at all.
+# Either way it gains no experience above the cap.
+Battlemon.Badges.Obedience = 1
+
+# The Battlemon League (Elite Four and Champion, Argent Tournament Grounds in Icecrown) is five battles in a row.
+# 1: damage and fainting carry from one battle to the next (PP is restored). 0: each battle starts fresh.
+Battlemon.League.CarryDamage = 1
+
+# Minutes before a beaten roaming trainer accepts a rematch from the same player. 0 allows rematches at once.
+# Gym leaders always accept a rematch; it pays less and gives no second badge.
+Battlemon.Trainers.RematchMinutes = 60
 
 # Pocketmon sidecar (LAN TCP API). Disabled by default until you enable it.
 # Needs acore_characters.battlemon_sidecar_token (module SQL db-characters, or
@@ -85,8 +114,21 @@ Battlemon.Sidecar.RequireToken = 1
 # battleground or in a Battlemon battle.
 Battlemon.Follower.Enable = 1
 
-# Yards behind the trainer the follower keeps (0.5 - 10).
+# The follower's size as a fraction of the same Pokemon in the wild (0.1 - 2; 1 = its true height with
+# BattlemonOverworld.TrueScale). MaxScale caps it in yards (a player model is about 2 yards tall); 0 = no cap.
+Battlemon.Follower.Scale = 1.0
+Battlemon.Follower.MaxScale = 0
+
+# The least yards between you and the follower's centre (0.5 - 10). Big followers keep more room than this:
+# both bodies plus a yard of clear air.
 Battlemon.Follower.Distance = 2.0
+
+# Where it walks, in degrees from the way you face: 180 straight behind, 135 behind and to the left,
+# 90 beside you. (Straight behind puts it between you and a camera that follows you.)
+Battlemon.Follower.Angle = 135
+
+# Log the follower's per-step placement decisions (very noisy; for diagnosing hover or spawn problems).
+Battlemon.Follower.Debug = 0
 
 # Trade Pokemon one for one with another online trainer (addon: /bm trade). Both sides confirm, and the
 # swap is a single all-or-nothing database update.
@@ -96,13 +138,41 @@ Battlemon.Trade.Enable = 1
 Battlemon.Trade.Remote = 1
 Battlemon.Trade.Distance = 40.0
 
+# Wonder Trade (addon: trade window -> WONDER TRADE): put a Pokemon up for a random one. Two trainers wonder-trading
+# together swap; a trainer nobody pairs with within WonderWait seconds (checked every 15 seconds) gets one from the
+# server's reserve stash, and theirs goes in. Same rules as a normal trade; works from anywhere.
+Battlemon.Trade.Wonder = 1
+Battlemon.Trade.WonderWait = 10
+
+# How many Pokemon the reserve is seeded with the first time it is empty (no legendaries or mythicals, levels 5-60,
+# spread over the whole Dex). 0 = never seed. Later changes to this do not reseed a reserve that already has Pokemon.
+Battlemon.Trade.WonderSeed = 200
+
 # Day Care and eggs (talk to a Center attendant). Two compatible Pokemon left at the Day Care are rolled for an
-# egg once per interval, up to MaxEggs held at a time. An egg hatches after its species' hatch cycles, one cycle
-# (256 steps) being HatchSecondsPer256Steps real seconds scaled by HatchTimePercent.
+# egg once per interval. New eggs (also from a Breeding Pen) go into your bags as Pokemon Egg items while you carry
+# fewer than MaxEggs, the rest into your Egg Box (30 eggs; eggs there do not hatch). An egg in your bags hatches
+# after its species' steps from the games (a Magikarp 1,280, a Dratini 10,240), one step being YardsPerStep yards
+# walked, ridden or flown (flight paths do not count), scaled by HatchTimePercent; Flame Body or Magma Armor in the
+# party halves them. Eggs hatch on their own.
 Battlemon.Breeding.Enable = 1
 Battlemon.Breeding.EggIntervalSeconds = 900
-Battlemon.Breeding.MaxEggs = 3
-Battlemon.Breeding.HatchSecondsPer256Steps = 60
+Battlemon.Breeding.MaxEggs = 6
+Battlemon.Breeding.YardsPerStep = 1.0
 Battlemon.Breeding.HatchTimePercent = 100
+# The Breeding Pen, a piece of housing decor: two of your Pokemon leave an egg every PenMinHours (short egg cycles,
+# a Magikarp) to PenMaxHours (a Dratini and longer), quicker for a pair that gets along well, slower for one that
+# does not. Up to PenMaxEggs wait at the pen, also while you are away, until you collect them there.
+Battlemon.Breeding.PenMinHours = 1.0
+Battlemon.Breeding.PenMaxHours = 6.0
+Battlemon.Breeding.PenMaxEggs = 3
+# The follower gains a point of friendship every WalkFriendshipYards yards it walks with you (one more with a
+# Soothe Bell, one more if it was caught in a Luxury Ball). 0 turns it off.
+Battlemon.WalkFriendshipYards = 128
 # Level a hatched Pokemon starts at.
 Battlemon.Breeding.HatchLevel = 1
+
+# Blacking out (every Pokemon fainted against a wild Pokemon or a trainer) costs prize money as in the games: a base
+# by badge count (8, 16, 24, 36, 48, 64, 80, 100, 120) times the party's highest level, times MoneyMultiplier, in
+# copper (8 badges and a Lv.100 lead: 12 gold at 10); and PointsPercent of your Battlemon Points. 0 turns either off.
+Battlemon.Blackout.MoneyMultiplier = 10
+Battlemon.Blackout.PointsPercent = 5

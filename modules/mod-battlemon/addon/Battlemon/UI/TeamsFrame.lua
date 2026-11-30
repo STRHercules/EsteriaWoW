@@ -2,10 +2,10 @@ Battlemon = Battlemon or {}
 
 local ui
 local selectedId = 0
-local ROW = 34
-local VISIBLE = 11
-local PRESET_ROW = 28
-local PRESET_VISIBLE = 7
+local ROW = 36
+local VISIBLE = 12
+local PRESET_ROW = 30
+local PRESET_VISIBLE = 6
 
 StaticPopupDialogs["BATTLEMON_DELETE_TEAM"] = {
     text = "Delete team \"%s\"?",
@@ -66,11 +66,13 @@ local function paintDraftSlot(btn, slot)
         btn.name:SetText(Battlemon.ShinyName(Battlemon.FormName(row.formId, row.name), row.shiny) .. down)
         Battlemon.SetPokemonTexture(btn.icon, "Front", Battlemon.FormSprite(row.formId, row.sprite), row.shiny)
         btn.icon:Show()
-        Battlemon.Fill(btn.bg, locked and 0.10 or 0.13, locked and 0.11 or 0.16, locked and 0.13 or 0.20, 1)
+        Battlemon.Fill(btn.bg, locked and 0.06 or 0.075, locked and 0.065 or 0.085, locked and 0.08 or 0.115, 1)
+        Battlemon.ES.Tint(btn.lines, Battlemon.ES.GOLD_DIM, 1)
     else
-        btn.name:SetText("empty")
+        btn.name:SetText("|cff6f7480empty|r")
         btn.icon:Hide()
-        Battlemon.Fill(btn.bg, 0.09, 0.09, 0.12, 1)
+        Battlemon.Fill(btn.bg, 0.045, 0.05, 0.07, 1)
+        Battlemon.ES.Tint(btn.lines, Battlemon.ES.GOLD_DIM, 0.4)
     end
     btn.name:SetTextColor(locked and 0.62 or 0.94, locked and 0.64 or 0.95, locked and 0.70 or 0.98)
 end
@@ -136,13 +138,16 @@ function Battlemon.RefreshTeams()
             btn:Show()
             btn.index = presetOffset + i
             btn.label:SetText(preset.name or "?")
-            if btn.index == Battlemon.teamDraft.selectedIndex then
-                Battlemon.Fill(btn.bg, 0.34, 0.28, 0.10, 1)
-                btn.label:SetTextColor(1, 0.92, 0.55)
-            else
-                Battlemon.Fill(btn.bg, 0.12, 0.13, 0.17, 1)
-                btn.label:SetTextColor(0.94, 0.95, 0.98)
+            local chosen = btn.index == Battlemon.teamDraft.selectedIndex
+            Battlemon.Fill(btn.bg, chosen and 0.16 or 0.03, chosen and 0.12 or 0.04, chosen and 0.05 or 0.055, 1)
+            if chosen then btn.bar:Show() else btn.bar:Hide() end
+            btn.label:SetTextColor(chosen and 0.91 or 0.88, chosen and 0.77 or 0.86, chosen and 0.42 or 0.80)
+            -- How full the saved team is, beside its name.
+            local n = 0
+            for k = 1, 6 do
+                if ((preset.party or {})[k] or 0) > 0 then n = n + 1 end
             end
+            btn.count:SetText(n .. " / 6")
         else
             btn:Hide()
             btn.index = nil
@@ -186,51 +191,32 @@ local function build()
     if ui then
         return ui
     end
+    local ES = Battlemon.ES
     local f = Battlemon.MakeWindow("BattlemonTeamsFrame", 848, 552)
 
-    local banner = f:CreateTexture(nil, "ARTWORK")
-    banner:SetPoint("TOPLEFT", 4, -4)
-    banner:SetPoint("TOPRIGHT", -4, -4)
-    banner:SetHeight(62)
-    banner:SetTexture(Battlemon.Media("bg_forest"))
-    local shade = f:CreateTexture(nil, "ARTWORK")
-    shade:SetAllPoints(banner)
-    Battlemon.Fill(shade, 0, 0, 0, 0.45)
+    local _, hint = ES.Header(f, "TEAMS")
 
-    local title = Battlemon.Font(f, 20, "", 1, 0.90, 0.40)
-    title:SetPoint("TOP", 0, -18)
-    title:SetText("Teams")
-
-    local hint = Battlemon.Font(f, 12, "", 0.82, 0.86, 0.92)
-    hint:SetPoint("TOP", 0, -44)
-    hint:SetWidth(780)
-    hint:SetJustifyH("CENTER")
-
-    local sortBtn = Battlemon.MakeTextButton(f, 160, 24, "Sort: Default", function()
+    local sortBtn = ES.Button(f, 150, 26, "Sort: Default", function()
         Battlemon.CyclePartySort()
         refreshSortLabel()
         Battlemon.RefreshTeams()
         if Battlemon.RefreshParty then
             Battlemon.RefreshParty()
         end
-    end, 0.14, 0.15, 0.20)
-    sortBtn:SetPoint("TOPLEFT", 22, -72)
-    sortBtn.text:SetFont("Fonts\\FRIZQT__.TTF", 12, "")
+    end)
+    sortBtn:SetPoint("TOPRIGHT", -16, -16)
 
-    local listFrame = CreateFrame("Frame", nil, f)
-    listFrame:SetPoint("TOPLEFT", 22, -100)
-    listFrame:SetSize(380, VISIBLE * ROW + 6)
-    local listBg = listFrame:CreateTexture(nil, "BACKGROUND")
-    listBg:SetAllPoints()
-    Battlemon.Fill(listBg, 0.03, 0.04, 0.06, 0.9)
+    -- Left: the collection to draft from.
+    local listFrame = ES.Card(f, 402, 26 + VISIBLE * ROW + 6, "COLLECTION")
+    listFrame:SetPoint("TOPLEFT", 16, -68)
 
-    local empty = Battlemon.Font(listFrame, 13, "", 0.7, 0.72, 0.78)
+    local empty = ES.Text(listFrame, 13, ES.MUTED)
     empty:SetPoint("CENTER")
     empty:SetText("No Pokémon caught yet.")
 
     local scroll = CreateFrame("ScrollFrame", "BattlemonTeamsScroll", listFrame, "FauxScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 2, -3)
-    scroll:SetPoint("BOTTOMRIGHT", -26, 3)
+    scroll:SetPoint("TOPLEFT", 2, -26)
+    scroll:SetPoint("BOTTOMRIGHT", -26, 4)
     scroll:SetScript("OnVerticalScroll", function(self, offset)
         FauxScrollFrame_OnVerticalScroll(self, offset, ROW, Battlemon.RefreshTeams)
     end)
@@ -249,35 +235,24 @@ local function build()
                 end
             end
         end)
-        btn:SetSize(348, ROW - 2)
-        btn:SetPoint("TOPLEFT", 4, -((i - 1) * ROW) - 4)
+        btn:SetSize(366, ROW - 2)
+        btn:SetPoint("TOPLEFT", 6, -(26 + (i - 1) * ROW))
         rows[i] = btn
     end
 
+    -- Right: the draft (name, six slots) and the saved teams.
     local right = CreateFrame("Frame", nil, f)
-    right:SetPoint("TOPRIGHT", -22, -78)
-    right:SetSize(390, 450)
+    right:SetPoint("TOPLEFT", 432, -68)
+    right:SetSize(400, 468)
 
-    local nameLabel = Battlemon.Font(right, 12, "", 0.78, 0.82, 0.88)
-    nameLabel:SetPoint("TOPLEFT", 0, 0)
-    nameLabel:SetText("Team name")
-
-    local nameBox = CreateFrame("EditBox", nil, right)
-    nameBox:SetSize(250, 24)
-    nameBox:SetPoint("TOPLEFT", 0, -18)
-    nameBox:SetAutoFocus(false)
-    nameBox:SetFontObject("ChatFontNormal")
-    nameBox:SetTextInsets(6, 6, 2, 2)
-    local nameBg = nameBox:CreateTexture(nil, "BACKGROUND")
-    nameBg:SetAllPoints()
-    Battlemon.Fill(nameBg, 0.08, 0.09, 0.12, 1)
+    local nameBox = ES.EditBox(right, 194, 28, nil, "Team name")
+    nameBox:SetPoint("TOPLEFT", 0, 0)
     nameBox:SetScript("OnTextChanged", function(self)
         Battlemon.teamDraft.name = self:GetText() or ""
+        self.bmSync(self)
     end)
-    nameBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-    nameBox:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
 
-    local saveBtn = Battlemon.MakeTextButton(right, 90, 24, "SAVE", function()
+    local saveBtn = ES.Button(right, 80, 28, "SAVE", function()
         if editBlocked() then
             return
         end
@@ -293,57 +268,52 @@ local function build()
         end
         Battlemon.teamDraft.selectedIndex = index
         Battlemon.RefreshTeams()
-    end, 0.20, 0.30, 0.16)
-    saveBtn:SetPoint("LEFT", nameBox, "RIGHT", 8, 0)
-    saveBtn.text:SetFont("Fonts\\FRIZQT__.TTF", 12, "")
+    end)
+    saveBtn:SetPoint("LEFT", nameBox, "RIGHT", 6, 0)
 
-    local loadBtn = Battlemon.MakeTextButton(right, 140, 28, "LOAD PARTY", function()
+    local loadBtn = ES.Button(right, 114, 28, "LOAD PARTY", function()
         Battlemon.ApplyDraftToParty()
-    end, 0.18, 0.24, 0.34)
-    loadBtn:SetPoint("TOPLEFT", 0, -50)
+    end, true)
+    loadBtn:SetPoint("LEFT", saveBtn, "RIGHT", 6, 0)
 
     local slots = {}
     for s = 1, 6 do
         local col = (s - 1) % 3
-        local row = math.floor((s - 1) / 3)
+        local line = math.floor((s - 1) / 3)
         local btn = CreateFrame("Button", nil, right)
-        btn:SetSize(122, 52)
-        btn:SetPoint("TOPLEFT", col * 128, -88 - row * 58)
-        btn.bg = btn:CreateTexture(nil, "BACKGROUND")
+        btn:SetSize(128, 84)
+        btn:SetPoint("TOPLEFT", col * 136, -38 - line * 92)
+        btn.bg = ES.Solid(btn, "BACKGROUND", ES.PANEL, 1)
         btn.bg:SetAllPoints()
-        btn.label = Battlemon.Font(btn, 11, "", 1, 0.82, 0.30)
-        btn.label:SetPoint("TOPLEFT", 6, -4)
+        btn.lines = ES.Border(btn, ES.GOLD_DIM)
+        btn.label = ES.Text(btn, 10, ES.GOLD)
+        btn.label:SetPoint("TOPLEFT", 6, -5)
         btn.icon = btn:CreateTexture(nil, "ARTWORK")
-        btn.icon:SetSize(28, 28)
-        btn.icon:SetPoint("LEFT", 6, -4)
-        btn.name = Battlemon.Font(btn, 12, "", 0.94, 0.95, 0.98)
-        btn.name:SetPoint("LEFT", 38, -6)
-        btn.name:SetJustifyH("LEFT")
-        btn.name:SetWidth(78)
+        btn.icon:SetSize(60, 56)
+        btn.icon:SetPoint("TOP", 0, -4)
+        btn.name = ES.Text(btn, 11, ES.TEXT)
+        btn.name:SetPoint("BOTTOM", 0, 6)
+        btn.name:SetWidth(120)
+        btn.name:SetHeight(14)
+        btn:SetScript("OnEnter", function(self) ES.Tint(self.lines, ES.GOLD, 1) end)
+        btn:SetScript("OnLeave", function() Battlemon.RefreshTeams() end)
         btn:SetScript("OnClick", function()
+            Battlemon.ClickSound()
             assignDraftSlot(s)
         end)
         slots[s] = btn
     end
 
-    local savedLabel = Battlemon.Font(right, 14, "", 1, 0.90, 0.40)
-    savedLabel:SetPoint("TOPLEFT", 0, -210)
-    savedLabel:SetText("Saved teams")
+    local presetFrame = ES.Card(right, 400, 26 + PRESET_VISIBLE * PRESET_ROW + 6, "SAVED TEAMS")
+    presetFrame:SetPoint("TOPLEFT", 0, -230)
 
-    local presetFrame = CreateFrame("Frame", nil, right)
-    presetFrame:SetPoint("TOPLEFT", 0, -232)
-    presetFrame:SetSize(390, PRESET_VISIBLE * PRESET_ROW + 6)
-    local presetBg = presetFrame:CreateTexture(nil, "BACKGROUND")
-    presetBg:SetAllPoints()
-    Battlemon.Fill(presetBg, 0.03, 0.04, 0.06, 0.9)
-
-    local presetEmpty = Battlemon.Font(presetFrame, 12, "", 0.7, 0.72, 0.78)
+    local presetEmpty = ES.Text(presetFrame, 12, ES.MUTED)
     presetEmpty:SetPoint("CENTER")
     presetEmpty:SetText("No saved teams yet.")
 
     local presetScroll = CreateFrame("ScrollFrame", "BattlemonTeamsPresetScroll", presetFrame, "FauxScrollFrameTemplate")
-    presetScroll:SetPoint("TOPLEFT", 2, -3)
-    presetScroll:SetPoint("BOTTOMRIGHT", -26, 3)
+    presetScroll:SetPoint("TOPLEFT", 2, -26)
+    presetScroll:SetPoint("BOTTOMRIGHT", -26, 4)
     presetScroll:SetScript("OnVerticalScroll", function(self, offset)
         FauxScrollFrame_OnVerticalScroll(self, offset, PRESET_ROW, Battlemon.RefreshTeams)
     end)
@@ -351,30 +321,37 @@ local function build()
     local presetRows = {}
     for i = 1, PRESET_VISIBLE do
         local btn = CreateFrame("Button", nil, presetFrame)
-        btn:SetSize(358, PRESET_ROW - 2)
-        btn:SetPoint("TOPLEFT", 4, -((i - 1) * PRESET_ROW) - 4)
-        btn.bg = btn:CreateTexture(nil, "BACKGROUND")
+        btn:SetSize(362, PRESET_ROW - 3)
+        btn:SetPoint("TOPLEFT", 6, -(26 + (i - 1) * PRESET_ROW))
+        btn.bg = ES.Solid(btn, "BACKGROUND", ES.INK, 1)
         btn.bg:SetAllPoints()
-        btn.label = Battlemon.Font(btn, 13, "", 0.94, 0.95, 0.98)
-        btn.label:SetPoint("LEFT", 10, 0)
+        btn.bar = ES.Stripe(btn)
+        btn.bar:Hide()
+        btn.label = ES.Text(btn, 13, ES.TEXT)
+        btn.label:SetPoint("LEFT", 12, 0)
         btn.label:SetJustifyH("LEFT")
+        btn.count = ES.Text(btn, 11, ES.MUTED)
+        btn.count:SetPoint("RIGHT", -10, 0)
         btn:SetScript("OnClick", function(self)
             if self.index then
+                Battlemon.ClickSound()
                 selectPreset(self.index)
             end
         end)
         presetRows[i] = btn
     end
 
-    local newBtn = Battlemon.MakeTextButton(right, 100, 28, "NEW", function()
+    -- New and Delete ride in the saved-teams caption row.
+    local newBtn = ES.Button(presetFrame, 70, 20, "NEW", function()
         Battlemon.ResetTeamDraft()
         nameBox:SetText("")
         presetScroll:SetVerticalScroll(0)
         Battlemon.RefreshTeams()
-    end, 0.16, 0.17, 0.24)
-    newBtn:SetPoint("BOTTOMLEFT", 0, 0)
+    end)
+    newBtn:SetPoint("TOPRIGHT", -80, -3)
+    newBtn.text:SetFont(ES.FONT, 10, "")
 
-    local delBtn = Battlemon.MakeTextButton(right, 100, 28, "DELETE", function()
+    local delBtn = ES.Button(presetFrame, 70, 20, "DELETE", function()
         local idx = Battlemon.teamDraft.selectedIndex
         if idx <= 0 then
             Battlemon.Print("Select a saved team to delete.")
@@ -384,12 +361,15 @@ local function build()
         local preset = presets[idx]
         local name = preset and preset.name or "this team"
         StaticPopup_Show("BATTLEMON_DELETE_TEAM", name, nil, { index = idx })
-    end, 0.16, 0.17, 0.24)
-    delBtn:SetPoint("LEFT", newBtn, "RIGHT", 12, 0)
+    end)
+    delBtn:SetPoint("TOPRIGHT", -4, -3)
+    delBtn.text:SetFont(ES.FONT, 10, "")
 
     f:SetScript("OnShow", function()
         Battlemon.Send("PARTY")
         Battlemon.RefreshTeams()
+        ES.Stagger("bm-teams-row", rows, 0.02)
+        ES.Stagger("bm-teams-slot", slots, 0.04)
     end)
 
     ui = {

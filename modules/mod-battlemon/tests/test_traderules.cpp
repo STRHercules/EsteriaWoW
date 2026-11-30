@@ -57,6 +57,58 @@ int main()
     { uint32_t want[6] = {10, 11, 0, 0, 0, 0}; CHECK(same(box, want)); }
     NewParty(box, 0, 99);                                     // a gift received goes to the box
     { uint32_t want[6] = {10, 11, 0, 0, 0, 0}; CHECK(same(box, want)); }
+
+    // Wonder Trade is always a one-for-one swap (with a player or the reserve), so the same rule covers it:
+    // even a trainer with one Pokemon can wonder-trade it, but one with none cannot.
+    CHECK(Validate(1, true, 1, true) == Check::Ok);
+    CHECK(Validate(0, true, 1, true) == Check::WouldBeEmpty);
+
+    // The reserve seed: spread over the whole candidate list, no repeats until all are used, and indices in range.
+    {
+        size_t const candidates = 900, count = 150;
+        bool used[900] = {};
+        size_t first = candidates, last = 0;
+        for (size_t i = 0; i < count; ++i)
+        {
+            size_t const pick = SeedPick(i, count, candidates);
+            CHECK(pick < candidates);
+            CHECK(!used[pick]);
+            used[pick] = true;
+            first = pick < first ? pick : first;
+            last = pick > last ? pick : last;
+        }
+        CHECK(first == 0 && last >= candidates - candidates / count); // reaches the end of the Dex
+    }
+    {
+        size_t const candidates = 10, count = 25; // more seeds than species: every one is used, some twice
+        int seen[10] = {};
+        for (size_t i = 0; i < count; ++i)
+            ++seen[SeedPick(i, count, candidates)];
+        for (int n : seen)
+            CHECK(n >= 2 && n <= 3);
+    }
+    CHECK(SeedPick(3, 0, 10) == 0 && SeedPick(3, 10, 0) == 0); // empty input never divides by zero
+
+    // Levels stay in range, use every level, and are not in Dex order.
+    {
+        bool hit[61] = {};
+        for (size_t i = 0; i < 150; ++i)
+        {
+            uint32_t const level = SeedLevel(i, 5, 60);
+            CHECK(level >= 5 && level <= 60);
+            hit[level] = true;
+        }
+        for (uint32_t l = 5; l <= 60; ++l)
+            CHECK(hit[l]);
+        CHECK(SeedLevel(1, 5, 60) > SeedLevel(2, 5, 60)); // neighbours are not simply one level apart
+        // A span that 37 divides (5..78 is 74 levels) still reaches every level.
+        bool all[79] = {};
+        for (size_t i = 0; i < 74; ++i)
+            all[SeedLevel(i, 5, 78)] = true;
+        for (uint32_t l = 5; l <= 78; ++l)
+            CHECK(all[l]);
+        CHECK(SeedLevel(9, 20, 20) == 20 && SeedLevel(9, 30, 20) == 30);
+    }
     std::puts("ok");
     return 0;
 }

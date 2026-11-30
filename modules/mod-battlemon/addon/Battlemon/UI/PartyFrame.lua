@@ -2,8 +2,16 @@ Battlemon = Battlemon or {}
 
 local ui
 local selectedId = 0
-local ROW = 34
-local VISIBLE = 11
+-- One grid for the whole page (848 x 552): a 16 px margin, the header to y 56, the body from y 68 to 486, the footer
+-- buttons from y 502. The collection card and the 2 x 3 party grid share the body's top and bottom.
+local ROW = 42
+local VISIBLE = 9
+local BODY_TOP, BODY_H = 68, 418
+local CARD_W, CARD_H, GAP = 196, 134, 8
+-- Storage view: 0 shows every Pokemon, 1-8 one box; the search text filters either.
+local viewBox = 0
+local searchText = ""
+local editMode -- "nick" or "box" while the name field is open
 
 local function ownedList()
     return Battlemon.GetSortedOwnedRows()
@@ -49,9 +57,10 @@ function Battlemon.RefreshParty(scrollOnly)
     if scrollOnly and cachedList then
         list = cachedList
     else
-        list = ownedList()
+        list = Battlemon.FilterOwnedRows(ownedList(), viewBox, searchText)
         cachedList = list
     end
+    ui.boxLabel.text:SetText(viewBox == 0 and "ALL BOXES" or string.upper(Battlemon.BoxName(viewBox)))
     FauxScrollFrame_Update(ui.scroll, #list, VISIBLE, ROW)
     local offset = FauxScrollFrame_GetOffset(ui.scroll) or 0
     for i = 1, VISIBLE do
@@ -66,6 +75,8 @@ function Battlemon.RefreshParty(scrollOnly)
         end
     end
     if #list == 0 then
+        local filtered = viewBox ~= 0 or searchText ~= ""
+        ui.empty:SetText(filtered and "No Pokémon here." or "No Pokémon caught yet.")
         ui.empty:Show()
     else
         ui.empty:Hide()
@@ -78,24 +89,30 @@ function Battlemon.RefreshParty(scrollOnly)
         local row = Battlemon.state.owned[Battlemon.state.partySlots[s] or 0]
         slot.label:SetText(s == 1 and "LEAD" or ("SLOT " .. s))
         if row then
-            slot.name:SetText(Battlemon.ShinyName(Battlemon.FormName(row.formId, row.name), row.shiny))
-            slot.info:SetText("Lv." .. (row.level or 1) .. Battlemon.OwnedFaintTag(row)
-                .. ((row.held or "") ~= "" and ("  |cffa8c8ff" .. (((Battlemon.Items or {})[row.held] or {}).name or row.held) .. "|r") or "")
-                .. (row.id == (Battlemon.state.followerId or 0) and "  |cff80ff80FOLLOWS|r" or ""))
+            slot.name:SetText(Battlemon.ShinyName(Battlemon.ShortName(row, 24), row.shiny))
+            slot.level:SetText("Lv." .. (row.level or 1) .. Battlemon.PokerusTag(row) .. Battlemon.OwnedFaintTag(row))
+            local held = (row.held or "") ~= "" and (((Battlemon.Items or {})[row.held] or {}).name or row.held) or ""
+            local follows = row.id == (Battlemon.state.followerId or 0)
+            slot.info:SetText((held ~= "" and ("|T" .. Battlemon.ItemIcon(row.held) .. ":14|t |cffa8c8ff" .. held .. "|r")
+                or "|cff6f7480No item|r")
+                .. (follows and "   |cff80ff80FOLLOWS|r" or ""))
             Battlemon.SetPokemonTexture(slot.icon, "Front", Battlemon.FormSprite(row.formId, row.sprite), row.shiny)
             slot.icon:Show()
-            if locked then
-                Battlemon.Fill(slot.bg, 0.10, 0.11, 0.13, 1)
-            else
-                Battlemon.Fill(slot.bg, 0.13, 0.16, 0.20, 1)
-            end
+            if held ~= "" then slot.held:Show() else slot.held:Hide() end
+            slot.empty:Hide()
+            Battlemon.Fill(slot.bg, locked and 0.06 or 0.075, locked and 0.065 or 0.085, locked and 0.08 or 0.115, 1)
         else
-            slot.name:SetText("(empty)")
+            slot.name:SetText("")
+            slot.level:SetText("")
             slot.info:SetText("")
             slot.icon:Hide()
-            Battlemon.Fill(slot.bg, 0.09, 0.09, 0.12, 1)
+            slot.held:Hide()
+            slot.empty:Show()
+            Battlemon.Fill(slot.bg, 0.045, 0.05, 0.07, 1)
         end
         slot.name:SetTextColor(locked and 0.62 or 0.94, locked and 0.64 or 0.95, locked and 0.70 or 0.98)
+        local chosen = row and row.id == selectedId
+        Battlemon.ES.Tint(slot.lines, chosen and Battlemon.ES.GOLD or Battlemon.ES.GOLD_DIM, 1)
     end
 
     Battlemon.SetButtonEnabled(ui.moves, selectedId ~= 0 and not locked)
@@ -103,26 +120,99 @@ function Battlemon.RefreshParty(scrollOnly)
     Battlemon.SetButtonEnabled(ui.favorite, selectedId ~= 0 and not locked)
     -- Following is cosmetic, so it also works mid-battle and for Pokémon that are not in the party.
     Battlemon.SetButtonEnabled(ui.follow, selectedId ~= 0)
+    Battlemon.SetButtonEnabled(ui.stats, selectedId ~= 0)
     Battlemon.SetButtonEnabled(ui.item, selectedId ~= 0)
+    Battlemon.SetButtonEnabled(ui.nick, selectedId ~= 0 and not locked)
+    Battlemon.SetButtonEnabled(ui.megaLook, selectedId ~= 0)
+    Battlemon.SetButtonEnabled(ui.ballUp, selectedId ~= 0 and not locked)
+    Battlemon.SetButtonEnabled(ui.toBox, selectedId ~= 0 and viewBox ~= 0 and not locked)
+    Battlemon.SetButtonEnabled(ui.more, selectedId ~= 0)
+    if selectedId == 0 and ui.menu:IsShown() then
+        ui.menu:Hide()
+    end
+    ui.toBox.text:SetText(viewBox ~= 0 and ("TO " .. string.upper(Battlemon.BoxName(viewBox))) or "TO BOX")
     if ui.follow then
         local following = selectedId ~= 0 and selectedId == (Battlemon.state.followerId or 0)
-        ui.follow.text:SetText(following and "STOP FOLLOW" or "FOLLOW")
+        ui.follow.text:SetText(following and "UNFOLLOW" or "FOLLOW")
     end
     if ui.favorite then
         local fav = selectedId ~= 0 and Battlemon.IsFavorite(selectedId)
         ui.favorite.text:SetText(fav and "UNFAVORITE" or "FAVORITE")
     end
 
-    if locked then
+    if editMode then
+        ui.hint:SetText("")
+    elseif locked then
         ui.hint:SetText("|cffd0a050Your party is locked while a battle is running.|r Switch Pokémon from the battle menu.")
     elseif selectedId ~= 0 then
         local row = Battlemon.state.owned[selectedId]
         ui.hint:SetText(row
-            and ("Selected " .. Battlemon.FormName(row.formId, row.name) .. " — click a slot to place it. Right-click a slot to clear it.")
+            and ("Selected " .. Battlemon.OwnedName(row) .. " — click a slot to place it. Right-click a slot to clear it.")
             or "Click a Pokémon, then a slot.")
+    elseif viewBox ~= 0 then
+        ui.hint:SetText("Viewing " .. Battlemon.BoxName(viewBox) .. ". TO BOX stores the selected Pokémon here; "
+            .. "right-click the box name to rename it.")
     else
         ui.hint:SetText("Click a Pokémon on the left, then click a slot. Slot 1 leads the battle.")
     end
+end
+
+local function closeEdit()
+    editMode = nil
+    if ui then
+        ui.nameEdit:ClearFocus()
+        ui.nameEdit:Hide()
+        Battlemon.RefreshParty()
+    end
+end
+
+local function openEdit(mode)
+    if editBlocked() then
+        return
+    end
+    local current = ""
+    if mode == "nick" then
+        local row = Battlemon.state.owned[selectedId]
+        if not row then
+            return
+        end
+        current = row.nick or ""
+    elseif viewBox ~= 0 then
+        current = (Battlemon.state.boxes or {})[viewBox] or ""
+    else
+        return
+    end
+    editMode = mode
+    ui.nameEdit:SetText(current)
+    if ui.nameEdit.placeholder then
+        ui.nameEdit.placeholder:SetText(mode == "nick" and "Nickname (empty clears it)" or "Box name (empty resets it)")
+    end
+    ui.nameEdit:Show()
+    ui.nameEdit:SetFocus()
+    Battlemon.RefreshParty()
+end
+
+-- Tabs, pipes and other markup never leave the client; the server cleans the name again.
+local function cleanName(text)
+    text = string.gsub(text or "", "[|%c,]", "")
+    return (string.gsub(text, "^%s*(.-)%s*$", "%1"))
+end
+
+local function submitEdit()
+    local text = cleanName(ui.nameEdit:GetText())
+    if editMode == "nick" and selectedId ~= 0 then
+        Battlemon.Send("NICK", selectedId .. "," .. text)
+    elseif editMode == "box" and viewBox ~= 0 then
+        Battlemon.Send("BOXNAME", viewBox .. "," .. text)
+    end
+    closeEdit()
+end
+
+local function stepBox(delta)
+    viewBox = (viewBox + delta) % 9
+    cachedList = nil
+    FauxScrollFrame_SetOffset(ui.scroll, 0)
+    Battlemon.RefreshParty()
 end
 
 local function assignToSlot(slot)
@@ -142,51 +232,65 @@ local function build()
     if ui then
         return ui
     end
+    local ES = Battlemon.ES
     local f = Battlemon.MakeWindow("BattlemonPartyFrame", 848, 552)
+    local _, hint = ES.Header(f, "PARTY")
+    hint:SetWidth(520)
 
-    local banner = f:CreateTexture(nil, "ARTWORK")
-    banner:SetPoint("TOPLEFT", 4, -4)
-    banner:SetPoint("TOPRIGHT", -4, -4)
-    banner:SetHeight(62)
-    banner:SetTexture(Battlemon.Media("bg_forest"))
-    local shade = f:CreateTexture(nil, "ARTWORK")
-    shade:SetAllPoints(banner)
-    Battlemon.Fill(shade, 0, 0, 0, 0.45)
-
-    local title = Battlemon.Font(f, 20, "", 1, 0.90, 0.40)
-    title:SetPoint("TOP", 0, -18)
-    title:SetText("Party")
-
-    local hint = Battlemon.Font(f, 12, "", 0.82, 0.86, 0.92)
-    hint:SetPoint("TOP", 0, -44)
-    hint:SetWidth(780)
-    hint:SetJustifyH("CENTER")
-
-    local sortBtn = Battlemon.MakeTextButton(f, 160, 24, "Sort: Default", function()
+    -- Header, right side: search and sort on the title line.
+    local sortBtn = ES.Button(f, 130, 24, "Sort: Default", function()
         Battlemon.CyclePartySort()
         refreshSortLabel()
+        cachedList = nil
         Battlemon.RefreshParty()
         if Battlemon.RefreshTeams then
             Battlemon.RefreshTeams()
         end
-    end, 0.14, 0.15, 0.20)
-    sortBtn:SetPoint("TOPLEFT", 22, -72)
-    sortBtn.text:SetFont("Fonts\\FRIZQT__.TTF", 12, "")
+    end)
+    sortBtn:SetPoint("TOPRIGHT", -16, -14)
+    local search = ES.EditBox(f, 180, 24, "BattlemonPartySearch", "Search name, type, item...")
+    search:SetPoint("RIGHT", sortBtn, "LEFT", -8, 0)
+    search:SetScript("OnTextChanged", function(self)
+        if self.bmSync then self.bmSync(self) end
+        searchText = self:GetText() or ""
+        cachedList = nil
+        Battlemon.RefreshParty()
+    end)
+    search:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    search:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
 
-    local listFrame = CreateFrame("Frame", nil, f)
-    listFrame:SetPoint("TOPLEFT", 22, -100)
-    listFrame:SetSize(380, VISIBLE * ROW + 6)
-    local listBg = listFrame:CreateTexture(nil, "BACKGROUND")
-    listBg:SetAllPoints()
-    Battlemon.Fill(listBg, 0.03, 0.04, 0.06, 0.9)
+    -- Nickname / box-name field: takes the hint line's place while open.
+    local nameEdit = ES.EditBox(f, 300, 22, "BattlemonPartyNameEdit", "Nickname (empty clears it)")
+    nameEdit:SetPoint("TOPLEFT", 16, -32)
+    nameEdit:SetMaxLetters(12)
+    nameEdit:SetScript("OnEnterPressed", function() submitEdit() end)
+    nameEdit:SetScript("OnEscapePressed", function() closeEdit() end)
+    nameEdit:Hide()
 
-    local empty = Battlemon.Font(listFrame, 13, "", 0.7, 0.72, 0.78)
+    -- Left: the collection, with the box browser on its title row.
+    local listFrame = ES.Card(f, 402, BODY_H, "COLLECTION")
+    listFrame:SetPoint("TOPLEFT", 16, -BODY_TOP)
+    local nextBox = ES.Button(listFrame, 22, 20, ">", function() stepBox(1) end)
+    nextBox:SetPoint("TOPRIGHT", -6, -3)
+    local boxLabel = ES.Button(listFrame, 150, 20, "ALL BOXES", function() stepBox(1) end)
+    boxLabel:SetPoint("RIGHT", nextBox, "LEFT", -3, 0)
+    boxLabel:SetScript("OnClick", function(_, button)
+        if button == "RightButton" then
+            openEdit("box")
+        else
+            stepBox(1)
+        end
+    end)
+    local prevBox = ES.Button(listFrame, 22, 20, "<", function() stepBox(-1) end)
+    prevBox:SetPoint("RIGHT", boxLabel, "LEFT", -3, 0)
+
+    local empty = ES.Text(listFrame, 13, ES.MUTED)
     empty:SetPoint("CENTER")
     empty:SetText("No Pokémon caught yet.")
 
     local scroll = CreateFrame("ScrollFrame", "BattlemonPartyScroll", listFrame, "FauxScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 2, -3)
-    scroll:SetPoint("BOTTOMRIGHT", -26, 3)
+    scroll:SetPoint("TOPLEFT", 2, -26)
+    scroll:SetPoint("BOTTOMRIGHT", -26, 6)
     scroll:SetScript("OnVerticalScroll", function(self, offset)
         FauxScrollFrame_OnVerticalScroll(self, offset, ROW, function() Battlemon.RefreshParty(true) end)
     end)
@@ -199,38 +303,58 @@ local function build()
         end, function(ownedId)
             if ownedId and ownedId > 0 then
                 Battlemon.ToggleFavorite(ownedId)
+                cachedList = nil
                 Battlemon.RefreshParty()
                 if Battlemon.RefreshTeams then
                     Battlemon.RefreshTeams()
                 end
             end
         end)
-        btn:SetSize(348, ROW - 2)
-        btn:SetPoint("TOPLEFT", 4, -((i - 1) * ROW) - 4)
+        btn:SetSize(366, ROW - 2)
+        btn:SetPoint("TOPLEFT", 6, -(28 + (i - 1) * ROW))
         rows[i] = btn
     end
 
+    -- Right: the six party slots, two across, filling the same height as the collection.
     local slots = {}
     for s = 1, 6 do
         local btn = CreateFrame("Button", nil, f)
-        btn:SetSize(390, 50)
-        btn:SetPoint("TOPRIGHT", -22, -78 - ((s - 1) * 56))
-        btn.bg = btn:CreateTexture(nil, "BACKGROUND")
+        btn:SetSize(CARD_W, CARD_H)
+        local col, line = (s - 1) % 2, math.floor((s - 1) / 2)
+        btn:SetPoint("TOPLEFT", 16 + 402 + 14 + col * (CARD_W + GAP), -(BODY_TOP + line * (CARD_H + GAP)))
+        btn.bg = ES.Solid(btn, "BACKGROUND", ES.PANEL, 1)
         btn.bg:SetAllPoints()
-        Battlemon.Fill(btn.bg, 0.09, 0.09, 0.12, 1)
-        btn.icon = btn:CreateTexture(nil, "ARTWORK")
-        btn.icon:SetSize(38, 38)
-        btn.icon:SetPoint("LEFT", 46, 0)
-        btn.label = Battlemon.Font(btn, 11, "", 1, 0.82, 0.30)
-        btn.label:SetPoint("LEFT", 8, 0)
+        btn.lines = ES.Border(btn, ES.GOLD_DIM)
+        btn.label = ES.Text(btn, 10, ES.GOLD)
+        btn.label:SetPoint("TOPLEFT", 10, -8)
         btn.label:SetJustifyH("LEFT")
-        btn.name = Battlemon.Font(btn, 14, "", 0.94, 0.95, 0.98)
-        btn.name:SetPoint("LEFT", 92, 0)
+        -- Model on the left, name and level stacked beside it, item and follower along the bottom.
+        btn.icon = btn:CreateTexture(nil, "ARTWORK")
+        btn.icon:SetSize(72, 72)
+        btn.icon:SetPoint("TOPLEFT", 8, -24)
+        btn.held = btn:CreateTexture(nil, "OVERLAY")
+        btn.held:SetSize(18, 18)
+        btn.held:SetPoint("BOTTOMRIGHT", btn.icon, "BOTTOMRIGHT", 0, 2)
+        btn.held:SetTexture(Battlemon.HELD_BADGE)
+        btn.held:Hide()
+        btn.name = ES.Text(btn, 13, { 0.94, 0.95, 0.98 })
+        btn.name:SetPoint("TOPLEFT", 88, -28)
+        btn.name:SetSize(CARD_W - 96, 34)
         btn.name:SetJustifyH("LEFT")
-        btn.name:SetWidth(220)
-        btn.info = Battlemon.Font(btn, 12, "", 0.80, 0.84, 0.90)
-        btn.info:SetPoint("RIGHT", -10, 0)
-        btn.info:SetJustifyH("RIGHT")
+        btn.name:SetJustifyV("TOP")
+        btn.level = ES.Text(btn, 11, { 0.80, 0.84, 0.90 })
+        btn.level:SetPoint("TOPLEFT", 88, -66)
+        btn.level:SetSize(CARD_W - 96, 28)
+        btn.level:SetJustifyH("LEFT")
+        btn.level:SetJustifyV("TOP")
+        btn.info = ES.Text(btn, 11, { 0.80, 0.84, 0.90 })
+        btn.info:SetPoint("BOTTOMLEFT", 10, 10)
+        btn.info:SetSize(CARD_W - 20, 14)
+        btn.info:SetJustifyH("LEFT")
+        btn.empty = ES.Text(btn, 11, ES.MUTED)
+        btn.empty:SetPoint("CENTER", 0, -6)
+        btn.empty:SetText("Empty  ·  pick a Pokémon, then click here")
+        btn.empty:SetWidth(CARD_W - 24)
         btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         btn:SetScript("OnClick", function(_, button)
             if button == "RightButton" then
@@ -244,11 +368,8 @@ local function build()
             assignToSlot(s)
         end)
         btn:SetScript("OnEnter", function(self)
-            if not Battlemon.state.owned[Battlemon.state.partySlots[s] or 0] then
-                Battlemon.Fill(self.bg, 0.16, 0.16, 0.20, 1)
-            else
-                Battlemon.Fill(self.bg, 0.19, 0.23, 0.28, 1)
-            end
+            Battlemon.Fill(self.bg, 0.12, 0.13, 0.18, 1)
+            ES.Tint(self.lines, ES.GOLD, 1)
         end)
         btn:SetScript("OnLeave", function()
             Battlemon.RefreshParty()
@@ -256,7 +377,14 @@ local function build()
         slots[s] = btn
     end
 
-    local save = Battlemon.MakeTextButton(f, 150, 44, "SAVE PARTY", function()
+    -- Footer: seven equal buttons across the page; MORE holds the rarer actions for the selected Pokemon.
+    local BW, BH, BG = 111, 34, 6
+    local function action(index, label, onClick, primary)
+        local b = ES.Button(f, BW, BH, label, onClick, primary)
+        b:SetPoint("BOTTOMLEFT", 16 + (index - 1) * (BW + BG), 16)
+        return b
+    end
+    local save = action(1, "SAVE PARTY", function()
         if editBlocked() then
             return
         end
@@ -266,48 +394,92 @@ local function build()
         end
         Battlemon.Send("SETPARTY", table.concat(parts, ","))
         Battlemon.Print("Party saved.")
-    end, 0.20, 0.30, 0.16)
-    save:SetPoint("BOTTOMLEFT", 40, 28)
-
-    local favorite = Battlemon.MakeTextButton(f, 120, 44, "FAVORITE", function()
-        if selectedId == 0 or editBlocked() then
-            return
+    end, true)
+    -- The summary: portrait, info, the six stats with IVs and EVs, and the moves.
+    local stats = action(2, "STATS", function()
+        if selectedId ~= 0 then
+            Battlemon.ShowSummary(selectedId)
         end
-        Battlemon.ToggleFavorite(selectedId)
-        Battlemon.RefreshParty()
-        if Battlemon.RefreshTeams then
-            Battlemon.RefreshTeams()
-        end
-    end, 0.18, 0.24, 0.34)
-    favorite:SetPoint("LEFT", save, "RIGHT", 12, 0)
-
-    local moves = Battlemon.MakeTextButton(f, 110, 44, "MOVES", function()
+    end)
+    local moves = action(3, "MOVES", function()
         Battlemon.ShowMoves(selectedId)
-    end, 0.18, 0.24, 0.34)
-    moves:SetPoint("LEFT", favorite, "RIGHT", 12, 0)
-
-    local follow = Battlemon.MakeTextButton(f, 130, 44, "FOLLOW", function()
+    end)
+    -- Give the selected Pokémon an item to hold, or take its item back.
+    local itemBtn = action(4, "ITEM", function()
+        if selectedId ~= 0 then
+            Battlemon.ShowItemPicker(selectedId)
+        end
+    end)
+    local follow = action(5, "FOLLOW", function()
         if selectedId == 0 then
             return
         end
         local following = selectedId == (Battlemon.state.followerId or 0)
         Battlemon.Send("FOLLOW", following and "0" or tostring(selectedId))
-    end, 0.18, 0.30, 0.24)
-    follow:SetPoint("LEFT", moves, "RIGHT", 12, 0)
-
+    end)
     -- Trade with the player you are targeting (or use /bm trade <name>).
-    local tradeBtn = Battlemon.MakeTextButton(f, 100, 44, "TRADE", function()
+    action(6, "TRADE", function()
         Battlemon.StartTrade()
-    end, 0.30, 0.24, 0.16)
-    tradeBtn:SetPoint("LEFT", follow, "RIGHT", 12, 0)
+    end)
 
-    -- Give the selected Pokémon an item to hold, or take its item back.
-    local itemBtn = Battlemon.MakeTextButton(f, 100, 44, "ITEM", function()
-        if selectedId ~= 0 then
-            Battlemon.ShowItemPicker(selectedId)
+    -- MORE opens a small menu above itself: nickname, store in the box being viewed, favourite, Mega look as follower,
+    -- and ball it up (a WoW item holding this one Pokemon).
+    local menu = ES.Card(f, BW, 7 * 30 + 12)
+    menu:SetFrameLevel((f:GetFrameLevel() or 1) + 10)
+    menu:Hide()
+    local more = action(7, "MORE  ^", function()
+        if menu:IsShown() then menu:Hide() else menu:Show() end
+    end)
+    menu:SetPoint("BOTTOM", more, "TOP", 0, 6)
+    local function menuButton(index, label, onClick)
+        local b = ES.Button(menu, BW - 12, 26, label, function()
+            menu:Hide()
+            onClick()
+        end)
+        b:SetPoint("TOP", 0, -6 - (index - 1) * 30)
+        return b
+    end
+    local nick = menuButton(1, "NICKNAME", function() openEdit("nick") end)
+    local toBox = menuButton(2, "TO BOX", function()
+        if selectedId ~= 0 and viewBox ~= 0 and not editBlocked() then
+            Battlemon.Send("BOX", selectedId .. "," .. viewBox)
         end
-    end, 0.24, 0.22, 0.34)
-    itemBtn:SetPoint("LEFT", tradeBtn, "RIGHT", 12, 0)
+    end)
+    local favorite = menuButton(3, "FAVORITE", function()
+        if selectedId == 0 or editBlocked() then
+            return
+        end
+        Battlemon.ToggleFavorite(selectedId)
+        cachedList = nil
+        Battlemon.RefreshParty()
+        if Battlemon.RefreshTeams then
+            Battlemon.RefreshTeams()
+        end
+    end)
+    -- The server says whether it has a Mega form and turns that look on or off for when it follows.
+    local megaLook = menuButton(4, "MEGA LOOK", function()
+        if selectedId ~= 0 then
+            Battlemon.Send("FOLLOWMEGA", tostring(selectedId))
+        end
+    end)
+    -- The server refuses party members and anything mid-battle; the ball is the one it was caught in.
+    local ballUp = menuButton(5, "BALL UP", function()
+        if selectedId ~= 0 and not editBlocked() then
+            Battlemon.Send("SEAL", tostring(selectedId))
+        end
+    end)
+    -- Rotom, Shaymin, Giratina, the fusions...: the next form it can take (the server checks the key item).
+    menuButton(6, "FORM", function()
+        if selectedId ~= 0 and not editBlocked() then
+            Battlemon.Send("FORM", tostring(selectedId))
+        end
+    end)
+    -- A big party Pokemon carries you: Arcanine on land, Lapras on water, Pidgeot in the sky (again: get off).
+    menuButton(7, "RIDE", function()
+        if selectedId ~= 0 then
+            Battlemon.Send("RIDE", tostring(selectedId))
+        end
+    end)
 
     f:SetScript("OnShow", function()
         Battlemon.Send("PARTY")
@@ -316,8 +488,9 @@ local function build()
     end)
 
     ui = { frame = f, scroll = scroll, rows = rows, slots = slots, hint = hint,
-           empty = empty, moves = moves, save = save, favorite = favorite, follow = follow, item = itemBtn,
-           sortBtn = sortBtn }
+           empty = empty, moves = moves, stats = stats, save = save, favorite = favorite, follow = follow, item = itemBtn,
+           sortBtn = sortBtn, search = search, nameEdit = nameEdit, nick = nick, megaLook = megaLook, ballUp = ballUp, toBox = toBox, boxLabel = boxLabel,
+           more = more, menu = menu }
     return ui
 end
 

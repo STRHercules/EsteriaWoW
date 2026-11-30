@@ -143,6 +143,26 @@ inline std::vector<std::string> MergeMoves(std::vector<std::string> moves, std::
         moves.erase(moves.begin());
     return moves;
 }
+
+// The Breeding Pen in a house: seconds between eggs for a pair. Set by the baby's egg cycles (1,280 steps, a
+// Magikarp, is the fastest at minHours; 10,240, a Dratini, and longer, the slowest at maxHours), then by how well the
+// pair gets along (EggChancePercent: 70 is quicker than 50, 20 slower), kept within minHours-maxHours.
+inline uint32_t PenIntervalSeconds(uint32_t hatchSteps, uint32_t chancePercent, float minHours, float maxHours)
+{
+    float const t = std::clamp((static_cast<float>(hatchSteps) - 1280.0f) / (10240.0f - 1280.0f), 0.0f, 1.0f);
+    float const hours = (minHours + (maxHours - minHours) * t) * 50.0f / static_cast<float>(std::max(chancePercent, 1u));
+    return static_cast<uint32_t>(std::clamp(hours, minHours, maxHours) * 3600.0f);
+}
+
+// Eggs a pen holds after `elapsed` seconds: `waiting` plus one per full interval, at most `cap`. Also returns the
+// seconds of the interval in progress that carry over (0 when the pen is full, so a long absence is not banked).
+inline uint32_t PenEggs(uint32_t waiting, uint32_t elapsed, uint32_t interval, uint32_t cap, uint32_t& carry)
+{
+    interval = std::max(interval, 1u);
+    uint32_t const eggs = std::min(cap, waiting + elapsed / interval);
+    carry = eggs >= cap ? 0 : elapsed % interval;
+    return eggs;
+}
 } // namespace BattlemonBreedingRules
 
 #endif

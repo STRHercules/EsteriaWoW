@@ -1,4 +1,6 @@
 #include "BattlemonTrade.h"
+#include "BattlemonBall.h"
+#include "BattlemonTuning.h"
 #include "BattlemonFollower.h"
 #include "BattlemonMgr.h"
 #include "BattlemonTradeRules.h"
@@ -49,9 +51,12 @@ BattlemonTrade* BattlemonTrade::instance()
 
 void BattlemonTrade::LoadConfig()
 {
-    _enabled = sConfigMgr->GetOption<bool>("Battlemon.Trade.Enable", true);
-    _remote = sConfigMgr->GetOption<bool>("Battlemon.Trade.Remote", true);
-    _distance = std::clamp(sConfigMgr->GetOption<float>("Battlemon.Trade.Distance", 40.0f), 1.0f, 500.0f);
+    _enabled = BattlemonTuning::Option<bool>("Battlemon.Trade.Enable", true);
+    _remote = BattlemonTuning::Option<bool>("Battlemon.Trade.Remote", true);
+    _distance = std::clamp(BattlemonTuning::Option<float>("Battlemon.Trade.Distance", 40.0f), 1.0f, 500.0f);
+    _wonder = BattlemonTuning::Option<bool>("Battlemon.Trade.Wonder", true);
+    _wonderWait = std::min<uint32>(BattlemonTuning::Option<uint32>("Battlemon.Trade.WonderWait", 10), 600);
+    _wonderSeed = std::min<uint32>(BattlemonTuning::Option<uint32>("Battlemon.Trade.WonderSeed", 200), 5000);
 }
 
 std::shared_ptr<BattlemonTrade::Session> BattlemonTrade::Find(ObjectGuid guid)
@@ -117,6 +122,12 @@ void BattlemonTrade::Close(std::shared_ptr<Session> const& s, std::string const&
 
 void BattlemonTrade::OnLogout(Player* player)
 {
+    {
+        std::lock_guard<std::mutex> guard(_lock);
+        _wonderQueue.erase(std::remove_if(_wonderQueue.begin(), _wonderQueue.end(),
+                                          [&](WonderEntry const& w) { return w.player == player->GetGUID(); }),
+                           _wonderQueue.end());
+    }
     if (auto s = Find(player->GetGUID()))
         Close(s, player->GetName() + " left.");
 }
@@ -138,6 +149,26 @@ void BattlemonTrade::Expire()
     }
     for (auto const& s : stale)
         Close(s, "The trade timed out.");
+
+    // The catalog is loaded by now (this first runs a tick after startup).
+    if (_wonder && !_seedChecked)
+    {
+        _seedChecked = true;
+        SeedStash();
+    }
+    // Wonder trades nobody paired with in time get their Pokemon from the reserve.
+    std::vector<WonderEntry> due;
+    {
+        std::lock_guard<std::mutex> guard(_lock);
+        uint32 const now = Now();
+        auto it = std::stable_partition(_wonderQueue.begin(), _wonderQueue.end(),
+                                        [&](WonderEntry const& w) { return now - w.since < _wonderWait; });
+        due.assign(it, _wonderQueue.end());
+        _wonderQueue.erase(it, _wonderQueue.end());
+    }
+    for (WonderEntry const& w : due)
+        if (Player* player = ObjectAccessor::FindPlayer(w.player))
+            WonderStash(player, w.ownedId);
 }
 
 void BattlemonTrade::Handle(Player* player, std::string const& arg)
@@ -157,6 +188,11 @@ void BattlemonTrade::Handle(Player* player, std::string const& arg)
     std::string const rest = tab == std::string::npos ? std::string() : arg.substr(tab + 1);
     std::shared_ptr<Session> s = Find(player->GetGUID());
 
+    if (verb == "WONDER" || verb == "WONDERCANCEL")
+    {
+        HandleWonder(player, verb, rest, s != nullptr);
+        return;
+    }
     if (verb == "INVITE")
     {
         if (!sBattlemonMgr->CanBoxAction(player))
@@ -352,11 +388,25 @@ void BattlemonTrade::Commit(std::shared_ptr<Session> const& s, Player* a, Player
         return;
     }
 
-    uint32 party[2][6];
+    if (!MoveOwners(guid, id))
+    {
+        Close(s, "The trade could not be completed. Nothing changed.");
+        return;
+    }
+    CharacterDatabase.Execute(
+        "INSERT INTO battlemon_trade_log (guid_a, owned_a, guid_b, owned_b) VALUES ({}, {}, {}, {})", guid[0], id[0],
+        guid[1], id[1]);
     for (int i = 0; i < 2; ++i)
-        for (uint8 slot = 1; slot <= 6; ++slot)
-            party[i][slot - 1] = sBattlemonMgr->PartyOwnedId(guid[i], slot);
+    {
+        if (id[1 - i])
+            Chat(who[i], "You received " + FormName(row[1 - i]) + " from " + who[1 - i]->GetName() + "!");
+        Arrived(who[i], id[i], row[i], id[1 - i]);
+    }
+    Close(s, "Trade complete!");
+}
 
+bool BattlemonTrade::MoveOwners(uint32 const (&guid)[2], uint32 const (&id)[2])
+{
     // One statement changes both owners or neither: it only runs while every offered Pokemon still belongs to
     // the side offering it.
     std::string cases, conds, ids;
@@ -388,39 +438,244 @@ void BattlemonTrade::Commit(std::shared_ptr<Session> const& s, Player* a, Player
     }
     else
         done = false;
-    if (!done)
-    {
-        Close(s, "The trade could not be completed. Nothing changed.");
-        return;
-    }
+    return done;
+}
 
+void BattlemonTrade::Arrived(Player* who, uint32 gave, BattlemonOwned const& gaveRow, uint32 got)
+{
+    uint32 const guid = who->GetGUID().GetCounter();
+    uint32 party[6];
+    for (uint8 slot = 1; slot <= 6; ++slot)
+        party[slot - 1] = sBattlemonMgr->PartyOwnedId(guid, slot);
+    uint32 before[6];
+    std::copy(party, party + 6, before);
     // The newcomer takes the traded Pokemon's party slot; a Pokemon from the box, or one received as a gift,
     // goes to the box.
-    CharacterDatabaseTransaction trans = CharacterDatabase.BeginTransaction();
-    for (int i = 0; i < 2; ++i)
+    Rules::NewParty(party, gave, got);
+    if (!std::equal(before, before + 6, party))
     {
-        uint32 before[6];
-        std::copy(party[i], party[i] + 6, before);
-        Rules::NewParty(party[i], id[i], id[1 - i]);
-        if (std::equal(before, before + 6, party[i]))
-            continue;
-        trans->Append("DELETE FROM battlemon_party WHERE guid = {}", guid[i]);
+        CharacterDatabaseTransaction trans = CharacterDatabase.BeginTransaction();
+        trans->Append("DELETE FROM battlemon_party WHERE guid = {}", guid);
         for (uint8 slot = 0; slot < 6; ++slot)
-            if (party[i][slot])
-                trans->Append("INSERT INTO battlemon_party (guid, slot, owned_id) VALUES ({}, {}, {})", guid[i],
-                              slot + 1, party[i][slot]);
+            if (party[slot])
+                trans->Append("INSERT INTO battlemon_party (guid, slot, owned_id) VALUES ({}, {}, {})", guid, slot + 1,
+                              party[slot]);
+        CharacterDatabase.CommitTransaction(trans);
     }
-    trans->Append("INSERT INTO battlemon_trade_log (guid_a, owned_a, guid_b, owned_b) VALUES ({}, {}, {}, {})",
-                  guid[0], id[0], guid[1], id[1]);
-    CharacterDatabase.CommitTransaction(trans);
 
-    for (int i = 0; i < 2; ++i)
+    if (gave && sBattlemonFollower->Chosen(who) == gave)
+        sBattlemonFollower->Choose(who, 0); // it is no longer theirs to walk behind them
+    sBattlemonMgr->SyncCollection(who);
+    // The Pokemon that arrived may evolve because of the trade (Kadabra, a King's Rock holder...).
+    if (got)
     {
-        if (id[i] && sBattlemonFollower->Chosen(who[i]) == id[i])
-            sBattlemonFollower->Choose(who[i], 0); // it is no longer theirs to walk behind them
-        if (id[1 - i])
-            Chat(who[i], "You received " + FormName(row[1 - i]) + " from " + who[1 - i]->GetName() + "!");
-        sBattlemonMgr->SyncCollection(who[i]);
+        BattlemonSpecies const* given = gave ? sBattlemonMgr->GetSpecies(gaveRow.speciesId) : nullptr;
+        sBattlemonMgr->QueueEvolution(who, got, static_cast<int>(BattlemonEvolution::Trigger::Trade),
+                                      given ? given->internalName : "");
+        sBattlemonMgr->SendEvolveOffer(who);
     }
-    Close(s, "Trade complete!");
+}
+
+// Wonder Trade -------------------------------------------------------------------------------------------------
+
+bool BattlemonTrade::WonderAllowed(Player* player, uint32 ownedId)
+{
+    if (!sBattlemonMgr->CanBoxAction(player))
+        return false;
+    uint32 const guid = player->GetGUID().GetCounter();
+    // The database decides whose Pokemon this is, not the number the client sent. Eggs live in battlemon_egg, so
+    // no egg can be put up.
+    BattlemonOwned const row = ownedId ? sBattlemonMgr->LoadOwnedById(ownedId) : BattlemonOwned();
+    if (!row.id || row.guid != guid)
+    {
+        sBattlemonMgr->Msg(player, "That Pokemon is not yours to trade.");
+        return false;
+    }
+    // A Wonder Trade is always one for one, so this only stops a trainer with nothing; kept to share the trade rule.
+    uint32 const owned = static_cast<uint32>(sBattlemonMgr->LoadOwned(guid).size());
+    if (Rules::Validate(owned, true, 1, true) != Rules::Check::Ok)
+    {
+        sBattlemonMgr->Msg(player, "A trainer cannot give away their last Pokémon.");
+        return false;
+    }
+    return true;
+}
+
+void BattlemonTrade::HandleWonder(Player* player, std::string const& verb, std::string const& rest, bool inTrade)
+{
+    ObjectGuid const me = player->GetGUID();
+    if (verb == "WONDERCANCEL")
+    {
+        bool removed = false;
+        {
+            std::lock_guard<std::mutex> guard(_lock);
+            auto it = std::remove_if(_wonderQueue.begin(), _wonderQueue.end(),
+                                     [&](WonderEntry const& w) { return w.player == me; });
+            removed = it != _wonderQueue.end();
+            _wonderQueue.erase(it, _wonderQueue.end());
+        }
+        if (removed)
+            sBattlemonMgr->SendAddonDirect(player, "BM\tWONDER\tEND\tWonder Trade cancelled.");
+        return;
+    }
+    if (!_wonder)
+    {
+        sBattlemonMgr->Msg(player, "Wonder Trade is turned off on this server.");
+        return;
+    }
+    if (inTrade)
+    {
+        sBattlemonMgr->Msg(player, "Finish your trade first.");
+        return;
+    }
+    uint32 const ownedId = static_cast<uint32>(std::strtoul(rest.c_str(), nullptr, 10));
+    if (!WonderAllowed(player, ownedId))
+        return;
+
+    bool waiting = false;
+    WonderEntry partner;
+    {
+        std::lock_guard<std::mutex> guard(_lock);
+        waiting = std::any_of(_wonderQueue.begin(), _wonderQueue.end(),
+                              [&](WonderEntry const& w) { return w.player == me; });
+        if (!waiting && !_wonderQueue.empty())
+        {
+            partner = _wonderQueue.front(); // the one who has waited longest
+            _wonderQueue.erase(_wonderQueue.begin());
+        }
+        else if (!waiting)
+            _wonderQueue.push_back({ me, ownedId, Now() });
+    }
+    if (waiting)
+    {
+        sBattlemonMgr->Msg(player, "You are already waiting for a Wonder Trade.");
+        return;
+    }
+    if (!partner.ownedId)
+    {
+        sBattlemonMgr->SendAddonDirect(player, "BM\tWONDER\tWAIT\t" + std::to_string(ownedId));
+        return;
+    }
+    if (Player* other = ObjectAccessor::FindPlayer(partner.player))
+        WonderSwap(player, ownedId, other, partner.ownedId);
+    else
+        WonderStash(player, ownedId);
+}
+
+void BattlemonTrade::WonderSwap(Player* a, uint32 idA, Player* b, uint32 idB)
+{
+    if (!WonderAllowed(b, idB)) // they started a battle, or traded it away, while waiting
+    {
+        sBattlemonMgr->SendAddonDirect(b, "BM\tWONDER\tEND\tYour Wonder Trade was cancelled.");
+        WonderStash(a, idA);
+        return;
+    }
+    uint32 const guid[2] = { a->GetGUID().GetCounter(), b->GetGUID().GetCounter() };
+    uint32 const id[2] = { idA, idB };
+    BattlemonOwned const row[2] = { sBattlemonMgr->LoadOwnedById(idA), sBattlemonMgr->LoadOwnedById(idB) };
+    if (!MoveOwners(guid, id))
+    {
+        for (Player* p : { a, b })
+            sBattlemonMgr->SendAddonDirect(p, "BM\tWONDER\tEND\tThe Wonder Trade could not be completed. Nothing "
+                                              "changed.");
+        return;
+    }
+    CharacterDatabase.Execute(
+        "INSERT INTO battlemon_trade_log (guid_a, owned_a, guid_b, owned_b) VALUES ({}, {}, {}, {})", guid[0], idA,
+        guid[1], idB);
+    WonderDone(a, row[1], b->GetName());
+    WonderDone(b, row[0], a->GetName());
+    Arrived(a, idA, row[0], idB);
+    Arrived(b, idB, row[1], idA);
+}
+
+void BattlemonTrade::WonderStash(Player* player, uint32 ownedId)
+{
+    if (!WonderAllowed(player, ownedId))
+    {
+        sBattlemonMgr->SendAddonDirect(player, "BM\tWONDER\tEND\tWonder Trade cancelled.");
+        return;
+    }
+    uint32 const guid = player->GetGUID().GetCounter();
+    // Never hand a trainer back something they put in themselves. A stash row whose Pokemon is not at guid 0 is a
+    // leftover from an interrupted trade and is skipped.
+    // shortcut: ORDER BY RAND() reads the whole stash; fine into the hundreds of thousands, seek by random id beyond.
+    QueryResult pick = CharacterDatabase.Query(
+        "SELECT s.owned_id FROM battlemon_wonder_stash s JOIN battlemon_owned o ON o.id = s.owned_id AND o.guid = 0 "
+        "WHERE s.given_by <> {} ORDER BY RAND() LIMIT 1", guid);
+    if (!pick)
+    {
+        sBattlemonMgr->SendAddonDirect(player, "BM\tWONDER\tEND\tThe Wonder Trade reserve is empty. Try again later.");
+        return;
+    }
+    uint32 const stashId = pick->Fetch()[0].Get<uint32>();
+    BattlemonOwned const gave = sBattlemonMgr->LoadOwnedById(ownedId);
+    BattlemonOwned const got = sBattlemonMgr->LoadOwnedById(stashId);
+    // The offered Pokemon is listed first, so a crash between the two steps cannot leave it in nobody's hands.
+    CharacterDatabase.DirectExecute(
+        "REPLACE INTO battlemon_wonder_stash (owned_id, given_by, added_at) VALUES ({}, {}, {})", ownedId, guid, Now());
+    uint32 const guids[2] = { guid, 0 };
+    uint32 const ids[2] = { ownedId, stashId };
+    if (!MoveOwners(guids, ids))
+    {
+        CharacterDatabase.DirectExecute("DELETE FROM battlemon_wonder_stash WHERE owned_id = {}", ownedId);
+        sBattlemonMgr->SendAddonDirect(player, "BM\tWONDER\tEND\tThe Wonder Trade could not be completed. Nothing "
+                                               "changed.");
+        return;
+    }
+    CharacterDatabase.DirectExecute("DELETE FROM battlemon_wonder_stash WHERE owned_id = {}", stashId);
+    CharacterDatabase.Execute(
+        "INSERT INTO battlemon_trade_log (guid_a, owned_a, guid_b, owned_b) VALUES ({}, {}, 0, {})", guid, ownedId,
+        stashId);
+    WonderDone(player, got, "");
+    Arrived(player, ownedId, gave, stashId);
+}
+
+void BattlemonTrade::WonderDone(Player* player, BattlemonOwned const& got, std::string const& from)
+{
+    BattlemonBall::Origin const origin = sBattlemonMgr->LoadOrigin(got.id);
+    sBattlemonMgr->SendAddonDirect(player, Acore::StringFormat(
+        "BM\tWONDER\tDONE\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}", from, got.formId, got.level, got.shiny ? 1 : 0,
+        got.gender, got.move[0], got.move[1], got.move[2], got.move[3], FormName(got), origin.otName));
+    Chat(player, "Wonder Trade: you received " + FormName(got)
+                     + (from.empty() ? " from the Wonder Trade reserve!" : " from " + from + "!"));
+}
+
+// The reserve starts with a wide spread of species and levels, never a legendary or mythical. It is seeded once,
+// while empty; after that only trades change it.
+void BattlemonTrade::SeedStash()
+{
+    if (!_wonderSeed || CharacterDatabase.Query("SELECT 1 FROM battlemon_wonder_stash LIMIT 1"))
+        return;
+    BattlemonMgr& mgr = *sBattlemonMgr;
+    std::vector<uint32> candidates;
+    for (std::vector<uint32> const* pool : { &mgr._normalFormIds, &mgr._starterFormIds })
+        for (uint32 formId : *pool)
+            if (BattlemonForm const* form = mgr.GetBattlemonForm(formId))
+                if (mgr.SpawnClass(form->speciesId) != 2) // 2 = legendary or mythical (kLegendarySpecies)
+                    candidates.push_back(formId);
+    std::sort(candidates.begin(), candidates.end());
+    if (candidates.empty())
+    {
+        LOG_WARN("module", "Battlemon: Wonder Trade reserve not seeded, the catalog has no forms yet.");
+        return;
+    }
+    uint32 const now = Now();
+    uint32 made = 0;
+    for (size_t i = 0; i < _wonderSeed; ++i)
+    {
+        BattlemonForm const* form =
+            mgr.GetBattlemonForm(candidates[Rules::SeedPick(i, _wonderSeed, candidates.size())]);
+        uint32 const id = form ? mgr.AdminGiveMon(0, *form, Rules::SeedLevel(i, 5, 60), false) : 0;
+        if (!id)
+            continue;
+        CharacterDatabase.DirectExecute(
+            "UPDATE battlemon_owned SET ot_name = 'Wonder Trade', met_how = {} WHERE id = {}",
+            uint32(BattlemonBall::MET_GIFT), id);
+        CharacterDatabase.DirectExecute(
+            "INSERT IGNORE INTO battlemon_wonder_stash (owned_id, given_by, added_at) VALUES ({}, 0, {})", id, now);
+        ++made;
+    }
+    LOG_INFO("module", "Battlemon: seeded the Wonder Trade reserve with {} Pokemon from {} forms.", made,
+             candidates.size());
 }

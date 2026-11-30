@@ -7,7 +7,7 @@
     "Battlemon.GrantToBots": "0",
     "Battlemon.EncounterCooldown": "300",
     "Battlemon.CatchChance": "0.5",
-    "Battlemon.CatchThrows": "3",
+    "Battlemon.CatchThrows": "0",
     "Battlemon.DailyBalls": "5",
     "Battlemon.WinBalls": "1",
     "Battlemon.BagMaxStack": "99",

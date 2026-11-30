@@ -45,13 +45,14 @@ end
 -- Skins the frame itself rather than parenting a panel to it: a child frame
 -- would draw over the artwork the caller adds afterwards.
 function Battlemon.SkinPanel(frame, alpha)
+    -- The Esteria house look: ink fill, a 1px dim-gold edge (Core/Style.lua has the palette).
     frame.bmEdge = frame:CreateTexture(nil, "BACKGROUND")
-    frame.bmEdge:SetPoint("TOPLEFT", -2, 2)
-    frame.bmEdge:SetPoint("BOTTOMRIGHT", 2, -2)
-    Battlemon.Fill(frame.bmEdge, 0.82, 0.68, 0.26, 0.85)
+    frame.bmEdge:SetPoint("TOPLEFT", -1, 1)
+    frame.bmEdge:SetPoint("BOTTOMRIGHT", 1, -1)
+    Battlemon.Fill(frame.bmEdge, 0.54, 0.43, 0.18, 1)
     frame.bmBg = frame:CreateTexture(nil, "BORDER")
     frame.bmBg:SetAllPoints()
-    Battlemon.Fill(frame.bmBg, 0.06, 0.07, 0.10, alpha or 0.96)
+    Battlemon.Fill(frame.bmBg, 0.03, 0.04, 0.055, alpha or 0.97)
     return frame
 end
 
@@ -113,7 +114,7 @@ function Battlemon.MakeCheckbox(parent, globalName, label, get, set)
     end
     cb.bmSync()
     cb:SetScript("OnClick", function(self)
-        pcall(PlaySound, "igMainMenuOptionCheckBoxOn")
+        Battlemon.ClickSound()
         if set then
             set(self:GetChecked() and true or false)
         end
@@ -121,9 +122,11 @@ function Battlemon.MakeCheckbox(parent, globalName, label, get, set)
     return cb
 end
 
+-- The fill is the caller's tint pulled toward the ink, so green SAVE and red CANCEL buttons keep their meaning
+-- without the old saturated blocks.
 local function tint(btn, r, g, b)
-    btn.baseColor = { r, g, b }
-    Battlemon.Fill(btn.bg, r, g, b, 1)
+    btn.baseColor = { r * 0.55 + 0.03, g * 0.55 + 0.035, b * 0.55 + 0.05 }
+    Battlemon.Fill(btn.bg, btn.baseColor[1], btn.baseColor[2], btn.baseColor[3], 1)
 end
 
 function Battlemon.MakeTextButton(parent, w, h, label, onClick, r, g, b)
@@ -132,25 +135,27 @@ function Battlemon.MakeTextButton(parent, w, h, label, onClick, r, g, b)
     btn.rim = btn:CreateTexture(nil, "BACKGROUND")
     btn.rim:SetPoint("TOPLEFT", -1, 1)
     btn.rim:SetPoint("BOTTOMRIGHT", 1, -1)
-    Battlemon.Fill(btn.rim, 0.85, 0.72, 0.30, 0.9)
+    Battlemon.Fill(btn.rim, 0.54, 0.43, 0.18, 1)
     btn.bg = btn:CreateTexture(nil, "BORDER")
     btn.bg:SetAllPoints()
     btn.SetTint = tint
     tint(btn, r or 0.18, g or 0.20, b or 0.27)
-    btn.text = Battlemon.Font(btn, 15, "", 1, 0.96, 0.82)
-    btn.text:SetPoint("CENTER")
+    btn.text = Battlemon.Font(btn, 13, "", 0.88, 0.86, 0.80)
+    btn.text:SetPoint("CENTER", 0, 1)
     btn.text:SetText(label or "")
     btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     btn:SetScript("OnEnter", function(self)
         local c = self.baseColor
-        Battlemon.Fill(self.bg, c[1] + 0.14, c[2] + 0.13, c[3] + 0.10, 1)
+        Battlemon.Fill(self.bg, c[1] + 0.10, c[2] + 0.09, c[3] + 0.06, 1)
+        Battlemon.Fill(self.rim, 0.91, 0.77, 0.42, 1)
     end)
     btn:SetScript("OnLeave", function(self)
         local c = self.baseColor
         Battlemon.Fill(self.bg, c[1], c[2], c[3], 1)
+        Battlemon.Fill(self.rim, 0.54, 0.43, 0.18, 1)
     end)
     btn:SetScript("OnClick", function(self, mouseButton)
-        pcall(PlaySound, "igMainMenuOptionCheckBoxOn")
+        Battlemon.ClickSound()
         if onClick then
             onClick(self, mouseButton)
         end

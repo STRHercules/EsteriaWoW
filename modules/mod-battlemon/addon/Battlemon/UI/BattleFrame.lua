@@ -11,6 +11,8 @@ local busySince = 0
 local awaitSince = 0
 local displayed = { player = 0, enemy = 0 }
 local pending = { catch = nil, catchThrows = 0, catchThrowsMax = 3, ending = nil, switchNeed = false }
+-- Defined further down; ForfeitBattle (above them) needs them as upvalues, not as the globals of the same name.
+local idle, closeBattle
 -- A fight is live from the WILD packet until it ends. Neither of the obvious
 -- proxies works: the battle page hides when you switch tabs in the main window,
 -- and the server sends your party lead as a battler on login, so Battlemon.battle
@@ -34,7 +36,7 @@ end
 
 -- As a page inside the main window, hiding the battle would leave the shell on a
 -- blank panel, so tell it to fall back to Home. Harmless in split mode.
-local function closeBattle()
+function closeBattle()
     Battlemon.battleActive = nil
     Battlemon.BattleMusic.Stop()
     -- A level-up with four moves known leaves an offer to forget one; the server only asks once the battle is over.
@@ -73,7 +75,7 @@ local function blocked()
     return busy or awaiting
 end
 
-local function idle()
+function idle()
     awaiting = false
     awaitSince = 0
     setBusy(false)
@@ -111,12 +113,18 @@ local function makeHPBar(parent, width, height)
     wrap.barWidth = width
     wrap.track = tex(wrap, "BACKGROUND")
     wrap.track:SetAllPoints()
-    Battlemon.Fill(wrap.track, 0.16, 0.13, 0.19, 1)
+    Battlemon.Fill(wrap.track, 0.10, 0.11, 0.15, 1)
     wrap.fill = tex(wrap, "ARTWORK")
     wrap.fill:SetPoint("TOPLEFT")
     wrap.fill:SetPoint("BOTTOMLEFT")
     wrap.fill:SetWidth(width)
     Battlemon.Fill(wrap.fill, 0.28, 0.82, 0.41, 1)
+    -- A light band on the top half so the bar reads as a lit tube, not a flat strip.
+    wrap.sheen = tex(wrap, "OVERLAY")
+    wrap.sheen:SetPoint("TOPLEFT", wrap.fill, "TOPLEFT")
+    wrap.sheen:SetPoint("TOPRIGHT", wrap.fill, "TOPRIGHT")
+    wrap.sheen:SetHeight(math.max(1, math.floor(height / 2)))
+    Battlemon.Fill(wrap.sheen, 1, 1, 1, 0.16)
     return wrap
 end
 
@@ -129,9 +137,11 @@ local function setHPBar(bar, current, maxhp)
     local w = bar.barWidth * pct
     if w < 1 then
         bar.fill:Hide()
+        bar.sheen:Hide()
         return
     end
     bar.fill:Show()
+    bar.sheen:Show()
     bar.fill:SetWidth(w)
     local r, g, b = hpFillColor(pct)
     Battlemon.Fill(bar.fill, r, g, b, 1)
@@ -193,6 +203,27 @@ local function setPlateName(plate, battler)
     plate.name:SetText(Battlemon.ShinyName(base, battler.shiny))
 end
 
+-- The plate's left stripe takes the battler's first type colour.
+local function paintStripe(stripe, battler)
+    local species = battler.species or Battlemon.Species[battler.speciesId or 0]
+    local r, g, b = Battlemon.TypeRGB(species and species.type1)
+    Battlemon.Fill(stripe, r, g, b, 1)
+end
+
+-- How far the player's battler is through its current level (0..1); nil when the curve is unknown.
+local function expFraction(p)
+    local species = p.species or Battlemon.Species[p.speciesId or 0]
+    if not Battlemon.ExpAtLevel or not species or (p.level or 1) >= 100 then
+        return nil
+    end
+    local here = Battlemon.ExpAtLevel(species.growth_rate, p.level or 1)
+    local nextAt = Battlemon.ExpAtLevel(species.growth_rate, (p.level or 1) + 1)
+    if nextAt <= here then
+        return nil
+    end
+    return math.max(0, math.min(1, ((p.exp or 0) - here) / (nextAt - here)))
+end
+
 local function refreshHUD()
     local b = Battlemon.battle
     if not b or not ui then
@@ -201,6 +232,7 @@ local function refreshHUD()
     local e, p = b.enemy, b.player
 
     if e then
+        paintStripe(ui.enemyStripe, e)
         setPlateName(ui.enemyPlate, e)
         ui.enemyLv:SetText("Lv. " .. (e.level or 1))
         setStatus(ui.enemyStatus, e.status)
@@ -220,6 +252,15 @@ local function refreshHUD()
     end
 
     if p then
+        paintStripe(ui.playerStripe, p)
+        local frac = expFraction(p)
+        if frac then
+            ui.playerExp.fill:SetWidth(math.max(1, ui.playerExp.barWidth * frac))
+            if frac > 0 then ui.playerExp.fill:Show() else ui.playerExp.fill:Hide() end
+            ui.playerExp:Show()
+        else
+            ui.playerExp:Hide()
+        end
         setPlateName(ui.playerPlate, p)
         ui.playerLv:SetText("Lv. " .. (p.level or 1))
         setStatus(ui.playerStatus, p.status)
@@ -239,7 +280,8 @@ local function refreshHUD()
 
     local w = WEATHER_TEXT[b.weather or ""]
     if w then
-        ui.weather:SetText(w)
+        ui.weather.text:SetText(w)
+        ui.weather:SetWidth((ui.weather.text:GetStringWidth() or 200) + 28)
         ui.weather:Show()
     else
         ui.weather:Hide()
@@ -270,6 +312,7 @@ local function showCommand()
     end
     hideMenus()
     ui.commands:Show()
+    Battlemon.ES.FadeIn("bm-battle-commands", ui.commands, 0.18)
     local b = Battlemon.battle
     if b and b.player then
         ui.msg:SetText("What will " .. (b.player.name or "your Pokémon") .. " do?")
@@ -291,16 +334,32 @@ local function showCatch()
     local allowed = pending.catch == true
     local bag = Battlemon.state.bag or {}
 
+    -- The four standard balls first, then special balls, as many as there are buttons (the overworld HUD lists all).
+    local list = {}
+    for i = 1, #BALLS do
+        if (bag[BALLS[i]] or 0) > 0 then list[#list + 1] = BALLS[i] end
+    end
+    local special = {}
+    for internal, count in pairs(bag) do
+        local def = (Battlemon.Items or {})[internal]
+        if count > 0 and def and def.battle_use == "OnFoe" and tostring(def.pocket) == "3"
+                and internal ~= "POKEBALL" and internal ~= "GREATBALL" and internal ~= "ULTRABALL"
+                and internal ~= "MASTERBALL" then
+            special[#special + 1] = internal
+        end
+    end
+    table.sort(special)
+    for _, internal in ipairs(special) do list[#list + 1] = internal end
     local n = 0
     if allowed then
-        for i = 1, #BALLS do
-            local count = bag[BALLS[i]] or 0
-            if count > 0 then
+        for i = 1, math.min(#list, #ui.catchBtns - 1) do
+            local count = bag[list[i]] or 0
+            do
                 n = n + 1
                 local btn = ui.catchBtns[n]
                 btn:Show()
-                btn.item = BALLS[i]
-                btn.text:SetText(string.format("%s   x%d", itemName(BALLS[i]), count))
+                btn.item = list[i]
+                btn.text:SetText(string.format("%s   x%d", itemName(list[i]), count))
                 Battlemon.SetButtonEnabled(btn, true)
             end
         end
@@ -317,9 +376,11 @@ local function showCatch()
 
     if allowed then
         local left = pending.catchThrows or Battlemon.state.catchThrows or 0
-        local maxT = pending.catchThrowsMax or Battlemon.state.catchThrowsMax or 3
+        local maxT = pending.catchThrowsMax or Battlemon.state.catchThrowsMax or 0
         if n == 0 then
             ui.msg:SetText("You have no balls left!")
+        elseif maxT == 0 then
+            ui.msg:SetText("Throw which ball?")
         else
             ui.msg:SetText(string.format("Throw which ball?\n%d/%d throws left", left, maxT))
         end
@@ -333,8 +394,11 @@ end
 -- keep in step with XItemStat() in the server's BattlemonMgr.cpp (tests/test_xitems_addon.py checks it).
 local X_ITEMS = { XATTACK = true, XDEFENSE = true, XSPATK = true, XSPDEF = true, XSPEED = true, XACCURACY = true }
 
--- Potions are usable now; balls are listed so you can see the stock, but they
--- only get thrown once the foe faints.
+-- Throwing a ball is your turn, as in the games: the foe acts if it breaks free.
+local IS_BALL = {}
+for _, b in ipairs(BALLS) do
+    IS_BALL[b] = true
+end
 local bagOffset = 0
 
 local function showBagMenu(keepOffset)
@@ -347,7 +411,8 @@ local function showBagMenu(keepOffset)
             local def = (Battlemon.Items or {})[internal]
             local use = def and def.battle_use or ""
             local entry = { internal = internal, count = count, name = itemName(internal) }
-            if use == "OnPokemon" or X_ITEMS[internal] then
+            -- OnMove: Ethers and the Leppa Berry restore PP (the server picks the move lowest on PP).
+            if use == "OnPokemon" or use == "OnMove" or X_ITEMS[internal] or IS_BALL[internal] then
                 table.insert(usable, entry)
             else
                 table.insert(inert, entry)
@@ -400,10 +465,10 @@ local function showBagMenu(keepOffset)
     end
 end
 
--- A revive is the one item that names a target other than the Pokémon that is
--- out, so picking one re-purposes the party list into a target picker.
+-- Medicine names its target, as in the games: a revive a fainted member, the rest anyone still standing, benched or
+-- out. Picking one re-purposes the party list into a target picker.
 local REVIVES = { REVIVE = true, MAXREVIVE = true, REVIVALHERB = true }
-local reviveItem = nil
+local targetItem = nil
 
 function showPartyMenu()
     hideMenus()
@@ -423,8 +488,8 @@ function showPartyMenu()
             btn:Show()
             btn.slot = i
             local down = (row.hp or 0) <= 0
-            if reviveItem then
-                btn.usable = down
+            if targetItem then
+                btn.usable = (REVIVES[targetItem] and true or false) == down
             else
                 btn.usable = not down and not row.active
             end
@@ -471,13 +536,13 @@ function showPartyMenu()
     -- traps the player in the battle window with nothing left to click.
     local escape = ui.partyEscape
     escape:Show()
-    escape.run = forced and not reviveItem
+    escape.run = forced and not targetItem
     escape.text:SetText(escape.run and "|cffff8080RUN FROM BATTLE|r" or "|cffb0b6c2BACK|r")
 
     if not any then
         ui.msg:SetText("No Pokémon in your party. Set one in /bm party.")
-    elseif reviveItem then
-        ui.msg:SetText("Revive which Pokémon?\nRight-click to go back.")
+    elseif targetItem then
+        ui.msg:SetText((REVIVES[targetItem] and "Revive" or "Use it on") .. " which Pokémon?\nRight-click to go back.")
     elseif forced then
         ui.msg:SetText("Choose your next Pokémon!")
     end
@@ -495,25 +560,31 @@ local function showMoves()
             Battlemon.SetButtonEnabled(btn, true)
             btn.moveIndex = i
             btn.text:SetText(slot.data.name or "?")
+            btn.moveData = slot.data
             local moveType = slot.data.type or ""
             local t = Battlemon.Types[moveType]
             btn.sub:SetText(t and t.name or moveType)
-            local tr, tg, tb = Battlemon.TypeRGB(moveType)
-            btn.sub:SetTextColor(tr * 0.55 + 0.05, tg * 0.48 + 0.04, tb * 0.38 + 0.04)
+            btn:SetType(moveType)
             btn.pp:SetText("PP " .. (slot.pp or 0) .. "/" .. (slot.maxpp or 0))
+            local left = (slot.pp or 0) / math.max(1, slot.maxpp or 1)
             if (slot.pp or 0) <= 0 then
-                btn.pp:SetTextColor(0.72, 0.16, 0.16)
+                btn.pp:SetTextColor(0.95, 0.42, 0.36)
+            elseif left <= 0.25 then
+                btn.pp:SetTextColor(1, 0.78, 0.35)
             else
-                btn.pp:SetTextColor(0.18, 0.18, 0.20)
+                btn.pp:SetTextColor(0.88, 0.86, 0.80)
             end
         else
             Battlemon.SetButtonEnabled(btn, false)
             btn.moveIndex = nil
+            btn.moveData = nil
             btn.text:SetText("—")
             btn.sub:SetText("")
             btn.pp:SetText("")
+            btn:SetType("")
         end
     end
+    Battlemon.ES.Stagger("bm-battle-move", ui.moveBtns, 0.03)
     if #moves == 0 then
         ui.msg:SetText("This Pokémon has no moves. Right-click to go back.")
     end
@@ -560,11 +631,17 @@ local function pump()
     end
     setBusy(true)
     local item = table.remove(queue, 1)
+    local delay = item.delay or 1.05
+    if item.apply then
+        -- A battler update: pause only when HP moved, so the bar drains before the next action plays.
+        local ok, changed = pcall(item.apply)
+        delay = (ok and changed) and 0.7 or 0
+    end
     if item.text then
         ui.msg:SetText(item.text)
     end
     safe(refreshHUD)
-    Battlemon.After(item.delay or 1.05, function()
+    Battlemon.After(delay, function()
         safe(pump)
     end)
 end
@@ -579,49 +656,93 @@ local function nudge()
     end
 end
 
-local function makeCommandButton(parent, texturePath, label, onClick)
+-- The server sends a turn in order (each action's messages, then the HP it left), all at once. In a fight a battler
+-- update waits behind the messages before it, so the turn plays out one action at a time, as in the games.
+local function inTurnOrder(apply)
+    if Battlemon.battleActive and ui and ui.frame:IsShown() and (busy or #queue > 0) then
+        table.insert(queue, { apply = apply })
+        nudge()
+    else
+        apply()
+    end
+end
+
+-- The house look: an ink tile whose accent colour rises from the foot as a soft glow, with a stripe down the left.
+-- The accent says what the command does (red fight, amber bag, green Pokémon, blue run), as in the games.
+local function makeCommandButton(parent, accent, label, onClick)
+    local ES = Battlemon.ES
     local b = CreateFrame("Button", nil, parent)
     b:SetSize(142, 68)
-    b.bg = tex(b, "BACKGROUND")
+    b.bg = ES.Solid(b, "BACKGROUND", ES.INK, 0.95)
     b.bg:SetAllPoints()
-    b.bg:SetTexture(texturePath)
-    b.bg:SetVertexColor(0.88, 0.88, 0.88)
-    b.text = Battlemon.Font(b, 20, "", 1, 1, 1, "Fonts\\ARIALN.TTF")
-    b.text:SetPoint("CENTER", 0, 1)
+    b.glow = ES.Gradient(tex(b, "BORDER"), "VERTICAL", accent, 0.45, accent, 0)
+    b.glow:SetAllPoints()
+    b.lines = ES.Border(b, ES.GOLD_DIM)
+    b.stripe = ES.Stripe(b, accent)
+    b.text = Battlemon.Font(b, 19, "", 0.96, 0.94, 0.88)
+    b.text:SetPoint("CENTER", 2, 1)
     b.text:SetText(label)
-    b:SetScript("OnEnter", function(self) self.bg:SetVertexColor(1, 1, 1) end)
-    b:SetScript("OnLeave", function(self) self.bg:SetVertexColor(0.88, 0.88, 0.88) end)
+    b:SetScript("OnEnter", function(self)
+        ES.Tint(self.lines, ES.GOLD, 1)
+        ES.Gradient(self.glow, "VERTICAL", accent, 0.75, accent, 0.1)
+    end)
+    b:SetScript("OnLeave", function(self)
+        ES.Tint(self.lines, ES.GOLD_DIM, 1)
+        ES.Gradient(self.glow, "VERTICAL", accent, 0.45, accent, 0)
+    end)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b:SetScript("OnClick", function(self, button)
-        pcall(PlaySound, "igMainMenuOptionCheckBoxOn")
+        Battlemon.ClickSound()
         safe(onClick, self, button)
     end)
     return b
 end
 
--- Light plates, so type/PP stay dark. ARIALN is the readable 3.3.5 UI font;
--- FRIZQT at 11px on these buttons was the "tiny Times New Roman" look.
+-- A move: its type colour fills the tile from the foot, the name sits large on top, type and PP underneath, and
+-- hovering shows the move's numbers and text.
 local function makeMoveButton(parent, onClick)
+    local ES = Battlemon.ES
     local b = CreateFrame("Button", nil, parent)
     b:SetSize(142, 68)
-    b.bg = tex(b, "BACKGROUND")
+    b.bg = ES.Solid(b, "BACKGROUND", ES.INK, 0.95)
     b.bg:SetAllPoints()
-    b.bg:SetTexture(Battlemon.Media("btn_move"))
-    b.bg:SetVertexColor(0.92, 0.92, 0.94)
-    b.text = Battlemon.Font(b, 18, "", 0.08, 0.08, 0.10, "Fonts\\ARIALN.TTF")
-    b.text:SetShadowOffset(0, 0)
-    b.text:SetPoint("TOP", 0, -10)
-    b.sub = Battlemon.Font(b, 13, "", 0.20, 0.20, 0.22, "Fonts\\ARIALN.TTF")
-    b.sub:SetShadowOffset(0, 0)
+    b.glow = tex(b, "BORDER")
+    b.glow:SetAllPoints()
+    b.lines = ES.Border(b, ES.GOLD_DIM)
+    b.stripe = ES.Stripe(b, ES.GOLD_DIM)
+    b.SetType = function(self, moveType)
+        local r, g, bl = Battlemon.TypeRGB(moveType)
+        self.accent = { r, g, bl }
+        ES.Gradient(self.glow, "VERTICAL", self.accent, 0.55, self.accent, 0.05)
+        Battlemon.Fill(self.stripe, r, g, bl, 1)
+    end
+    b.text = Battlemon.Font(b, 16, "", 0.98, 0.97, 0.94)
+    b.text:SetPoint("TOP", 2, -12)
+    b.text:SetWidth(132)
+    b.sub = Battlemon.Font(b, 11, "", 0.85, 0.85, 0.85)
     b.sub:SetPoint("BOTTOMLEFT", 12, 10)
-    b.pp = Battlemon.Font(b, 13, "", 0.18, 0.18, 0.20, "Fonts\\ARIALN.TTF")
-    b.pp:SetShadowOffset(0, 0)
-    b.pp:SetPoint("BOTTOMRIGHT", -12, 10)
-    b:SetScript("OnEnter", function(self) self.bg:SetVertexColor(1, 1, 1) end)
-    b:SetScript("OnLeave", function(self) self.bg:SetVertexColor(0.92, 0.92, 0.94) end)
+    b.pp = Battlemon.Font(b, 11, "", 0.88, 0.86, 0.80)
+    b.pp:SetPoint("BOTTOMRIGHT", -10, 10)
+    b:SetScript("OnEnter", function(self)
+        ES.Tint(self.lines, ES.GOLD, 1)
+        local mv = self.moveData
+        if mv and GameTooltip then
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(mv.name or "Move", 1, 0.82, 0)
+            GameTooltip:AddLine(string.format("%s  ·  %s", mv.type or "", mv.category or ""), 1, 1, 1)
+            GameTooltip:AddLine(string.format("Power %s   Accuracy %s", tostring(mv.power or "-"),
+                tostring(mv.accuracy or "-")), 0.8, 0.8, 0.8)
+            if mv.description then GameTooltip:AddLine(mv.description, 0.9, 0.9, 0.9, true) end
+            GameTooltip:Show()
+        end
+    end)
+    b:SetScript("OnLeave", function(self)
+        ES.Tint(self.lines, ES.GOLD_DIM, 1)
+        if GameTooltip then GameTooltip:Hide() end
+    end)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b:SetScript("OnClick", function(self, button)
-        pcall(PlaySound, "igMainMenuOptionCheckBoxOn")
+        Battlemon.ClickSound()
         safe(onClick, self, button)
     end)
     return b
@@ -682,18 +803,27 @@ local function build()
     local bottom = tex(f, "BACKGROUND")
     bottom:SetPoint("TOPLEFT", bg, "BOTTOMLEFT")
     bottom:SetPoint("BOTTOMRIGHT")
-    Battlemon.Fill(bottom, 0.08, 0.09, 0.12, 1)
+    Battlemon.Fill(bottom, 0.03, 0.04, 0.055, 1)
+    -- Shade the scene into the ink below it and darken the sky a touch, so the plates and models read on any habitat.
+    local sink = Battlemon.ES.Gradient(tex(f, "BORDER"), "VERTICAL", Battlemon.ES.INK, 0.9, Battlemon.ES.INK, 0)
+    sink:SetPoint("BOTTOMLEFT", bg, "BOTTOMLEFT")
+    sink:SetPoint("BOTTOMRIGHT", bg, "BOTTOMRIGHT")
+    sink:SetHeight(90)
+    local sky = Battlemon.ES.Gradient(tex(f, "BORDER"), "VERTICAL", Battlemon.ES.INK, 0, Battlemon.ES.INK, 0.55)
+    sky:SetPoint("TOPLEFT", bg, "TOPLEFT")
+    sky:SetPoint("TOPRIGHT", bg, "TOPRIGHT")
+    sky:SetHeight(110)
 
     local enemyPlat = tex(f, "ARTWORK")
     enemyPlat:SetSize(220, 70)
     enemyPlat:SetPoint("TOPRIGHT", f, "TOPRIGHT", -36, -150)
     enemyPlat:SetTexture(Battlemon.Media("platform"))
 
-    -- Sprites sit centred in a 256px canvas with heavy transparent padding, so
-    -- they anchor by CENTER above the platform rather than by BOTTOM.
+    -- The models stand on their platforms: each box's bottom sits just below the platform's middle, and the boxes are
+    -- small enough to stay inside the scene (above the message box, below the top edge).
     local enemySprite = tex(f, "OVERLAY")
-    enemySprite:SetSize(320, 320)
-    enemySprite:SetPoint("CENTER", enemyPlat, "CENTER", 0, 34)
+    enemySprite:SetSize(170, 170)
+    enemySprite:SetPoint("BOTTOM", enemyPlat, "CENTER", 0, -8)
 
     local playerPlat = tex(f, "ARTWORK")
     playerPlat:SetSize(240, 78)
@@ -701,24 +831,31 @@ local function build()
     playerPlat:SetTexture(Battlemon.Media("platform"))
 
     local playerSprite = tex(f, "OVERLAY")
-    playerSprite:SetSize(360, 360)
-    playerSprite:SetPoint("CENTER", playerPlat, "CENTER", 0, 36)
+    playerSprite:SetSize(230, 230)
+    playerSprite:SetPoint("BOTTOM", playerPlat, "CENTER", 0, -10)
 
-    local eHud = CreateFrame("Frame", nil, f)
-    eHud:SetSize(300, 78)
+    -- The two plates are house-style cards: ink, a 1px gold edge and a stripe in the battler's type colour.
+    local ES = Battlemon.ES
+    local function plate(w, h)
+        local p = CreateFrame("Frame", nil, f)
+        p:SetSize(w, h)
+        p.bg = ES.Solid(p, "BACKGROUND", ES.INK, 0.9)
+        p.bg:SetAllPoints()
+        p.lines = ES.Border(p, ES.GOLD_DIM)
+        p.stripe = ES.Stripe(p)
+        return p
+    end
+
+    local eHud = plate(300, 72)
     eHud:SetPoint("TOPLEFT", f, "TOPLEFT", 18, -18)
-    local eHudBg = tex(eHud, "BACKGROUND")
-    eHudBg:SetAllPoints()
-    eHudBg:SetTexture(Battlemon.Media("hud_enemy"))
 
-    local enemyName = Battlemon.Font(eHud, 15, "", 1, 1, 1)
-    enemyName:SetPoint("TOPLEFT", 22, -14)
+    local enemyName = Battlemon.Font(eHud, 15, "", 0.96, 0.94, 0.88)
+    enemyName:SetPoint("TOPLEFT", 14, -12)
     enemyName:SetJustifyH("LEFT")
 
-    -- hud_enemy.tga is painted from y -5 down, so this is as high as a line can
-    -- sit; setPlateName drops the species to -24 to make room for it.
-    local enemyForm = Battlemon.Font(eHud, 10, "", 1, 0.90, 0.62)
-    enemyForm:SetPoint("TOPLEFT", 22, -9)
+    -- setPlateName drops the species to stackedY when there is a form line to show above it.
+    local enemyForm = Battlemon.Font(eHud, 10, "", 0.91, 0.77, 0.42)
+    enemyForm:SetPoint("TOPLEFT", 14, -7)
     enemyForm:SetJustifyH("LEFT")
     enemyForm:Hide()
 
@@ -726,40 +863,28 @@ local function build()
     enemyGender:SetSize(14, 14)
     enemyGender:SetPoint("LEFT", enemyName, "RIGHT", 5, 0)
 
-    -- The plate tapers to its point on the right: at the name row the paint stops
-    -- around x 255, so a level parked at x 260 was hanging off the artwork.
-    local enemyLv = Battlemon.Font(eHud, 13, "", 1, 1, 1)
-    enemyLv:SetPoint("TOPRIGHT", -62, -14)
+    local enemyLv = Battlemon.Font(eHud, 13, "", 0.91, 0.77, 0.42)
+    enemyLv:SetPoint("TOPRIGHT", -14, -12)
     enemyLv:SetJustifyH("RIGHT")
 
-    -- Sized to the groove painted into hud_enemy.tga (x 16..230, centre y -53),
-    -- leaving room at the left for the HP label, so a full bar reads as full.
-    local eHP = makeHPBar(eHud, 184, 10)
-    eHP:SetPoint("BOTTOMLEFT", 42, 20)
-    local eHPLabel = Battlemon.Font(eHud, 10, "", 1, 0.85, 0.2)
+    local eHP = makeHPBar(eHud, 240, 8)
+    eHP:SetPoint("BOTTOMLEFT", 44, 14)
+    local eHPLabel = Battlemon.Font(eHud, 10, "", 0.91, 0.77, 0.42)
     eHPLabel:SetPoint("RIGHT", eHP, "LEFT", -6, 0)
     eHPLabel:SetText("HP")
 
-    -- On the name row: the bar now runs to the edge of the plate art, so there
-    -- is no longer a gap beside it to hold the ailment tag.
     local enemyStatus = Battlemon.Font(eHud, 11, "", 1, 1, 1)
     enemyStatus:SetPoint("RIGHT", enemyLv, "LEFT", -8, 0)
 
-    local pHud = CreateFrame("Frame", nil, f)
-    pHud:SetSize(320, 110)
-    pHud:SetPoint("BOTTOMRIGHT", bg, "BOTTOMRIGHT", -12, 8)
-    local pHudBg = tex(pHud, "BACKGROUND")
-    pHudBg:SetAllPoints()
-    pHudBg:SetTexture(Battlemon.Media("hud_player"))
+    local pHud = plate(320, 94)
+    pHud:SetPoint("BOTTOMRIGHT", bg, "BOTTOMRIGHT", -12, 10)
 
-    local playerName = Battlemon.Font(pHud, 15, "", 1, 1, 1)
-    playerName:SetPoint("TOPLEFT", 78, -22)
+    local playerName = Battlemon.Font(pHud, 15, "", 0.96, 0.94, 0.88)
+    playerName:SetPoint("TOPLEFT", 14, -12)
     playerName:SetJustifyH("LEFT")
 
-    -- hud_player.tga starts at y -3, so the form line clears the species here
-    -- without the species needing to move.
-    local playerForm = Battlemon.Font(pHud, 10, "", 1, 0.90, 0.62)
-    playerForm:SetPoint("TOPLEFT", 78, -8)
+    local playerForm = Battlemon.Font(pHud, 10, "", 0.91, 0.77, 0.42)
+    playerForm:SetPoint("TOPLEFT", 14, -7)
     playerForm:SetJustifyH("LEFT")
     playerForm:Hide()
 
@@ -767,39 +892,52 @@ local function build()
     playerGender:SetSize(14, 14)
     playerGender:SetPoint("LEFT", playerName, "RIGHT", 5, 0)
 
-    local playerLv = Battlemon.Font(pHud, 13, "", 1, 1, 1)
-    playerLv:SetPoint("TOPRIGHT", -22, -22)
+    local playerLv = Battlemon.Font(pHud, 13, "", 0.91, 0.77, 0.42)
+    playerLv:SetPoint("TOPRIGHT", -14, -12)
     playerLv:SetJustifyH("RIGHT")
 
-    -- Matches the groove in hud_player.tga (x 69..303, centre y -60). This one
-    -- was 43px short, which is what made a full bar look like chipped health.
-    local pHP = makeHPBar(pHud, 204, 10)
-    pHP:SetPoint("TOPLEFT", 95, -55)
-    local pHPLabel = Battlemon.Font(pHud, 10, "", 1, 0.85, 0.2)
+    local pHP = makeHPBar(pHud, 250, 8)
+    pHP:SetPoint("TOPLEFT", 50, -44)
+    local pHPLabel = Battlemon.Font(pHud, 10, "", 0.91, 0.77, 0.42)
     pHPLabel:SetPoint("RIGHT", pHP, "LEFT", -6, 0)
     pHPLabel:SetText("HP")
 
     local playerStatus = Battlemon.Font(pHud, 11, "", 1, 1, 1)
     playerStatus:SetPoint("RIGHT", playerLv, "LEFT", -8, 0)
 
-    local playerHPText = Battlemon.Font(pHud, 13, "", 1, 1, 1)
-    playerHPText:SetPoint("TOPRIGHT", pHP, "BOTTOMRIGHT", 0, -6)
+    local playerHPText = Battlemon.Font(pHud, 12, "", 0.88, 0.86, 0.80)
+    playerHPText:SetPoint("TOPRIGHT", pHP, "BOTTOMRIGHT", 0, -5)
     playerHPText:SetJustifyH("RIGHT")
 
-    local weather = Battlemon.Font(f, 13, "", 0.88, 0.95, 1)
-    weather:SetPoint("TOP", f, "TOP", 0, -10)
+    -- Experience toward the next level, a thin cool bar along the foot of the plate.
+    local pExp = makeHPBar(pHud, 292, 4)
+    pExp:SetPoint("BOTTOMLEFT", 14, 9)
+    Battlemon.Fill(pExp.fill, ES.COOL[1], ES.COOL[2], ES.COOL[3], 1)
+    pExp.sheen:Hide()
+
+    local weather = CreateFrame("Frame", nil, f)
+    weather:SetSize(220, 24)
+    weather:SetPoint("TOP", f, "TOP", 0, -8)
+    local weatherBg = ES.Solid(weather, "BACKGROUND", ES.INK, 0.85)
+    weatherBg:SetAllPoints()
+    ES.Border(weather, ES.COOL, 0.6)
+    weather.text = Battlemon.Font(weather, 12, "", 0.80, 0.90, 1)
+    weather.text:SetPoint("CENTER")
     weather:Hide()
 
     local dialogue = CreateFrame("Frame", nil, f)
     dialogue:SetSize(430, 150)
     dialogue:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 14, 14)
-    local dBg = tex(dialogue, "BACKGROUND")
+    local dBg = ES.Solid(dialogue, "BACKGROUND", ES.INK, 0.96)
     dBg:SetAllPoints()
-    dBg:SetTexture(Battlemon.Media("dialogue"))
-    local msg = Battlemon.Font(dialogue, 16, "", 0.10, 0.10, 0.14)
-    msg:SetShadowOffset(0, 0)
-    msg:SetPoint("TOPLEFT", 26, -26)
-    msg:SetPoint("BOTTOMRIGHT", -26, 22)
+    ES.Border(dialogue, ES.GOLD_DIM)
+    local dRule = ES.Solid(dialogue, "ARTWORK", ES.GOLD, 0.8)
+    dRule:SetPoint("TOPLEFT", 0, 0)
+    dRule:SetPoint("TOPRIGHT", 0, 0)
+    dRule:SetHeight(2)
+    local msg = Battlemon.Font(dialogue, 15, "", 0.94, 0.92, 0.86)
+    msg:SetPoint("TOPLEFT", 20, -20)
+    msg:SetPoint("BOTTOMRIGHT", -20, 18)
     msg:SetJustifyH("LEFT")
     msg:SetJustifyV("TOP")
 
@@ -807,33 +945,43 @@ local function build()
     commands:SetSize(300, 150)
     commands:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -14, 14)
 
-    local fight = makeCommandButton(commands, Battlemon.Media("btn_fight"), "FIGHT", function()
+    local fight = makeCommandButton(commands, { 0.92, 0.32, 0.28 }, "FIGHT", function()
         if blocked() then return end
         showMoves()
     end)
     fight:SetPoint("TOPLEFT")
 
-    local bagBtn = makeCommandButton(commands, Battlemon.Media("btn_bag"), "BAG", function()
+    local bagBtn = makeCommandButton(commands, { 0.95, 0.70, 0.25 }, "BAG", function()
         if blocked() then return end
         safe(showBagMenu)
     end)
     bagBtn:SetPoint("TOPRIGHT")
 
-    local partyBtn = makeCommandButton(commands, Battlemon.Media("btn_party"), "POKéMON", function()
+    local partyBtn = makeCommandButton(commands, { 0.40, 0.80, 0.45 }, "POKéMON", function()
         if blocked() then return end
         showPartyMenu()
     end)
     partyBtn:SetPoint("BOTTOMLEFT")
 
-    local runBtn = makeCommandButton(commands, Battlemon.Media("btn_run"), "RUN", function()
+    local runBtn = makeCommandButton(commands, { 0.45, 0.65, 1.00 }, "RUN", function()
         if blocked() then return end
         if not Battlemon.battle or not Battlemon.battle.enemy then
             -- Nothing to run from (the window was opened by a status update).
             closeBattle()
             return
         end
+        local foe = Battlemon.battle.enemy
+        if foe.shiny and (foe.hp or 0) > 0 then
+            StaticPopup_Show("BATTLEMON_RUN_SHINY", foe.name or "Pokémon")
+            return
+        end
         sendAction("RUN")
     end)
+    StaticPopupDialogs["BATTLEMON_RUN_SHINY"] = {
+        text = "About to run from a shiny %s, are you sure?", button1 = "Run", button2 = "Stay",
+        timeout = 0, whileDead = true, hideOnEscape = true, showAlert = true,
+        OnAccept = function() if not blocked() then sendAction("RUN") end end,
+    }
     runBtn:SetPoint("BOTTOMRIGHT")
 
     local moves = menuFrame(f)
@@ -872,8 +1020,13 @@ local function build()
             if blocked() or not self.item then
                 return
             end
-            if REVIVES[self.item] then
-                reviveItem = self.item
+            if IS_BALL[self.item] then
+                sendAction("BALL", self.item)
+                return
+            end
+            local def = (Battlemon.Items or {})[self.item]
+            if REVIVES[self.item] or (def and def.battle_use == "OnPokemon" and not X_ITEMS[self.item]) then
+                targetItem = self.item
                 safe(showPartyMenu)
                 return
             end
@@ -888,16 +1041,16 @@ local function build()
     for i = 1, 6 do
         partyBtns[i] = makeListButton(partyFrame, i, function(self, button)
             if button == "RightButton" then
-                reviveItem = nil
+                targetItem = nil
                 showCommand()
                 return
             end
             if blocked() or not self.slot or not self.usable then
                 return
             end
-            if reviveItem then
-                local item = reviveItem
-                reviveItem = nil
+            if targetItem then
+                local item = targetItem
+                targetItem = nil
                 sendAction("USEITEM", item .. "," .. self.slot)
                 return
             end
@@ -912,7 +1065,7 @@ local function build()
             sendAction("RUN")
             return
         end
-        reviveItem = nil
+        targetItem = nil
         showCommand()
     end)
 
@@ -1016,14 +1169,17 @@ local function build()
         playerSprite = playerSprite,
         enemyName = enemyName,
         enemyForm = enemyForm,
-        enemyPlate = { name = enemyName, form = enemyForm, x = 22, plainY = -14, stackedY = -24 },
+        enemyPlate = { name = enemyName, form = enemyForm, x = 14, plainY = -12, stackedY = -21 },
+        enemyStripe = eHud.stripe,
+        playerStripe = pHud.stripe,
+        playerExp = pExp,
         enemyLv = enemyLv,
         enemyGender = enemyGender,
         enemyStatus = enemyStatus,
         enemyHP = eHP,
         playerName = playerName,
         playerForm = playerForm,
-        playerPlate = { name = playerName, form = playerForm, x = 78, plainY = -22, stackedY = -22 },
+        playerPlate = { name = playerName, form = playerForm, x = 14, plainY = -12, stackedY = -21 },
         playerLv = playerLv,
         playerGender = playerGender,
         playerStatus = playerStatus,
@@ -1070,6 +1226,30 @@ function Battlemon.ShowBattle()
     safe(showCommand)
 end
 
+-- Plays what a battler update means on its sprite: a new Pokémon sent out fades in, a hit blinks and shakes it, a
+-- faint sinks it to a ghost, a revive brings it back. `old` is nil on the first packet of a fight (WILD fades that).
+local function animateBattler(side, old, new)
+    if not ui or not old then
+        return
+    end
+    local ES = Battlemon.ES
+    local sprite = side == "player" and ui.playerSprite or ui.enemySprite
+    local key = "bm-battle-" .. side
+    local function id(b)
+        return string.format("%d:%d:%s", b.ownedId or 0, b.formId or 0, b.name or "")
+    end
+    local oldHp, newHp = old.hp or 0, new.hp or 0
+    if id(old) ~= id(new) then
+        ES.FadeIn(key, sprite, 0.4)
+    elseif newHp <= 0 and oldHp > 0 then
+        ES.Tween(key, 0.6, 0.25, function(p) sprite:SetAlpha(1 - 0.85 * p) end)
+    elseif newHp < oldHp then
+        ES.Hit(key, sprite)
+    elseif newHp > 0 and oldHp <= 0 then
+        ES.FadeIn(key, sprite, 0.3)
+    end
+end
+
 Battlemon.OnNet("WILD", function()
     build()
     Battlemon.battleActive = true
@@ -1085,9 +1265,15 @@ Battlemon.OnNet("WILD", function()
     pending.catchThrows = 0
     pending.ending = nil
     pending.switchNeed = false
-    reviveItem = nil
+    targetItem = nil
     Battlemon.battle.party = nil
     idle()
+    -- The encounter arrives: the foe fades in first, then your Pokémon and the plates.
+    local ES = Battlemon.ES
+    ES.FadeIn("bm-battle-foe", ui.enemySprite, 0.45, 0.1)
+    ES.FadeIn("bm-battle-mine", ui.playerSprite, 0.45, 0.45)
+    ES.FadeIn("bm-battle-foehud", ui.enemyHud, 0.3, 0.35)
+    ES.FadeIn("bm-battle-myhud", ui.playerHud, 0.3, 0.7)
     hideMenus()
     Battlemon.OpenPanel("battle")
 end)
@@ -1096,33 +1282,43 @@ end)
 -- updates state. Only WILD opens the battle window.
 Battlemon.OnNet("P", function(a)
     build()
-    Battlemon.battle = Battlemon.battle or {}
     local p = Battlemon.ParseBattler(a)
-    p.status = Battlemon.battle.playerStatus or ""
-    Battlemon.battle.player = p
-    if pending.switchNeed and (p.hp or 0) > 0 then
-        pending.switchNeed = false
-    end
-    if displayed.player == 0 then
-        displayed.player = p.hp
-    end
-    if ui.frame:IsShown() then
-        refreshHUD()
-    end
+    inTurnOrder(function()
+        Battlemon.battle = Battlemon.battle or {}
+        p.status = Battlemon.battle.playerStatus or ""
+        local old = Battlemon.battle.player
+        animateBattler("player", old, p)
+        Battlemon.battle.player = p
+        if pending.switchNeed and (p.hp or 0) > 0 then
+            pending.switchNeed = false
+        end
+        if displayed.player == 0 then
+            displayed.player = p.hp
+        end
+        if ui.frame:IsShown() then
+            refreshHUD()
+        end
+        return old ~= nil and (old.hp ~= p.hp or old.ownedId ~= p.ownedId)
+    end)
 end)
 
 Battlemon.OnNet("E", function(a)
     build()
-    Battlemon.battle = Battlemon.battle or {}
     local e = Battlemon.ParseBattler(a)
-    e.status = Battlemon.battle.enemyStatus or ""
-    Battlemon.battle.enemy = e
-    if displayed.enemy == 0 then
-        displayed.enemy = e.hp
-    end
-    if ui.frame:IsShown() then
-        refreshHUD()
-    end
+    inTurnOrder(function()
+        Battlemon.battle = Battlemon.battle or {}
+        e.status = Battlemon.battle.enemyStatus or ""
+        local old = Battlemon.battle.enemy
+        animateBattler("enemy", old, e)
+        Battlemon.battle.enemy = e
+        if displayed.enemy == 0 then
+            displayed.enemy = e.hp
+        end
+        if ui.frame:IsShown() then
+            refreshHUD()
+        end
+        return old ~= nil and old.hp ~= e.hp
+    end)
 end)
 
 Battlemon.OnNet("MSG", function(a)
@@ -1150,7 +1346,7 @@ Battlemon.OnNet("END", function(a)
     pending.catch = nil
     pending.catchThrows = 0
     pending.switchNeed = false
-    reviveItem = nil
+    targetItem = nil
     nudge()
 end)
 

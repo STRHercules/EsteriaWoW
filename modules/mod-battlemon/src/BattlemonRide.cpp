@@ -1,0 +1,420 @@
+#include "BattlemonMgr.h"
+#include "BattlemonOverworld.h"
+
+#include "Chat.h"
+#include "DatabaseEnv.h"
+#include "GameTime.h"
+#include "Map.h"
+#include "ObjectAccessor.h"
+#include "Player.h"
+#include "PlayerScript.h"
+#include "ScriptMgr.h"
+#include "SpellAuraEffects.h"
+#include "SpellMgr.h"
+#include "StringFormat.h"
+#include "Tokenize.h"
+
+#include <algorithm>
+#include <bit>
+#include <cmath>
+#include <mutex>
+#include <unordered_map>
+
+// Riding Pokemon (Party > MORE > RIDE, /bm ride): instead of the games' Fly, Surf and Cut, a big enough Pokemon of the
+// party carries its trainer as a mount with its own model.
+//  - LAND (Arcanine, Rapidash, Mudsdale...): a fast ground mount anywhere a WoW mount works.
+//  - SURF (Lapras, Gyarados, Wailord...): walks on the water at mount speed; it only starts in or at the water and
+//    lets you off when you reach land. Three badges.
+//  - FLY (Pidgeot, Charizard, Dragonite...): flies, also over the old continents. Five badges.
+// The mount is the stock Swift White Steed aura (speed and the usual dismount rules: combat, indoors, logging out)
+// with the Pokemon's display put over it; flying and water walking are movement flags kept on while it lasts.
+
+namespace
+{
+enum class Ride : uint8 { None, Land, Surf, Fly };
+
+struct Rider
+{
+    Ride kind = Ride::None;
+    uint32 ownedId = 0;
+    uint32 display = 0;
+    uint32 airDisplay = 0;  // the flying model while airborne (AIR_MODEL species); 0: the same model throughout
+    uint32 checkMs = 0;
+
+    bool Shows(uint32 shown) const { return shown == display || (airDisplay && shown == airDisplay); }
+};
+
+constexpr uint32 MountSpell = 23228;    // Swift White Steed: mounted, +100% speed
+constexpr uint32 SlowFallSpell = 130;   // a rider dropped mid-air floats down
+constexpr float FlySpeedRate = 3.8f;    // 280% flying, like an epic flying mount
+constexpr uint8 SurfBadges = 3;
+constexpr uint8 FlyBadges = 5;
+// Each rideable model's mount display (its overworld display + this) carries its riding size: a mount draws at its
+// display's scale, not the object scale the overworld sizes Pokemon with. tools/stage_ride_mounts.py adds them.
+constexpr uint32 RideDisplayOffset = 400000;
+constexpr uint32 AirCheckMs = 250;      // how soon takeoff and landing swap the model
+
+// Flying mounts whose Pixelmon flight is a different, spread-wing model (the "(Flying)" forms; same palette): in the
+// air they switch to it. The others carry their flight clip in their own model (tools/pixelmon/fly_clip.py).
+constexpr char const* AIR_MODEL[] = {
+    "PIDGEOT", "FLYGON", "STARAPTOR", "BRAVIARY", "CORVIKNIGHT", "HONCHKROW", "LUGIA", "HOOH", "ZAPDOS", "MOLTRES",
+    "ARTICUNO", "SWELLOW", "STARAVIA",
+};
+
+// The flying twin of a ground form's variant: base (no variant) -> pixelmon:base:none:flying, "...:always" ->
+// "...:flying"; anything else (Megas...) has none.
+std::string AirVariant(std::string const& variant)
+{
+    if (variant.empty())
+        return "pixelmon:base:none:flying";
+    std::string const always = ":always";
+    if (variant.size() > always.size() && variant.compare(variant.size() - always.size(), always.size(), always) == 0)
+        return variant.substr(0, variant.size() - always.size()) + ":flying";
+    return {};
+}
+
+struct Rideable
+{
+    char const* species;
+    Ride kind;
+};
+
+constexpr Rideable RIDEABLE[] = {
+    // Fly
+    {"CHARIZARD", Ride::Fly}, {"PIDGEOT", Ride::Fly}, {"DRAGONITE", Ride::Fly}, {"AERODACTYL", Ride::Fly},
+    {"SALAMENCE", Ride::Fly}, {"ALTARIA", Ride::Fly}, {"FLYGON", Ride::Fly}, {"TOGEKISS", Ride::Fly},
+    {"STARAPTOR", Ride::Fly}, {"BRAVIARY", Ride::Fly}, {"MANDIBUZZ", Ride::Fly}, {"NOIVERN", Ride::Fly},
+    {"CORVIKNIGHT", Ride::Fly}, {"SKARMORY", Ride::Fly}, {"FEAROW", Ride::Fly}, {"HONCHKROW", Ride::Fly},
+    {"TALONFLAME", Ride::Fly}, {"ARCHEOPS", Ride::Fly}, {"HYDREIGON", Ride::Fly}, {"LATIAS", Ride::Fly},
+    {"LATIOS", Ride::Fly}, {"LUGIA", Ride::Fly}, {"HOOH", Ride::Fly}, {"RAYQUAZA", Ride::Fly},
+    {"ZAPDOS", Ride::Fly}, {"MOLTRES", Ride::Fly}, {"ARTICUNO", Ride::Fly}, {"TROPIUS", Ride::Fly},
+    {"DRAGAPULT", Ride::Fly}, {"SWELLOW", Ride::Fly}, {"UNFEZANT", Ride::Fly}, {"STARAVIA", Ride::Fly},
+    // Surf
+    {"LAPRAS", Ride::Surf}, {"GYARADOS", Ride::Surf}, {"WAILORD", Ride::Surf}, {"WAILMER", Ride::Surf},
+    {"SHARPEDO", Ride::Surf}, {"MILOTIC", Ride::Surf}, {"KINGDRA", Ride::Surf}, {"DEWGONG", Ride::Surf},
+    {"LANTURN", Ride::Surf}, {"MANTINE", Ride::Surf}, {"TENTACRUEL", Ride::Surf}, {"KYOGRE", Ride::Surf},
+    {"PRIMARINA", Ride::Surf}, {"SAMUROTT", Ride::Surf}, {"SWAMPERT", Ride::Surf}, {"FERALIGATR", Ride::Surf},
+    {"BLASTOISE", Ride::Surf}, {"VAPOREON", Ride::Surf}, {"SEAKING", Ride::Surf}, {"STARMIE", Ride::Surf},
+    {"CLOYSTER", Ride::Surf}, {"WALREIN", Ride::Surf}, {"HUNTAIL", Ride::Surf}, {"GOREBYSS", Ride::Surf},
+    {"RELICANTH", Ride::Surf}, {"FLOATZEL", Ride::Surf}, {"BASCULEGION", Ride::Surf}, {"DONDOZO", Ride::Surf},
+    {"PALAFIN", Ride::Surf}, {"EMPOLEON", Ride::Surf}, {"GASTRODON", Ride::Surf}, {"QUAGSIRE", Ride::Surf},
+    // Land
+    {"ARCANINE", Ride::Land}, {"RAPIDASH", Ride::Land}, {"TAUROS", Ride::Land}, {"MUDSDALE", Ride::Land},
+    {"STOUTLAND", Ride::Land}, {"LUXRAY", Ride::Land}, {"ENTEI", Ride::Land}, {"RAIKOU", Ride::Land},
+    {"SUICUNE", Ride::Land}, {"GOGOAT", Ride::Land}, {"URSARING", Ride::Land}, {"URSALUNA", Ride::Land},
+    {"RHYHORN", Ride::Land}, {"RHYDON", Ride::Land}, {"RHYPERIOR", Ride::Land}, {"TORTERRA", Ride::Land},
+    {"HOUNDOOM", Ride::Land}, {"MIGHTYENA", Ride::Land}, {"ZEBSTRIKA", Ride::Land}, {"ABSOL", Ride::Land},
+    {"NIDOKING", Ride::Land}, {"NIDOQUEEN", Ride::Land}, {"SAWSBUCK", Ride::Land}, {"BOUFFALANT", Ride::Land},
+    {"LYCANROC", Ride::Land}, {"ZACIAN", Ride::Land}, {"ZAMAZENTA", Ride::Land}, {"KORAIDON", Ride::Land},
+    {"MIRAIDON", Ride::Land}, {"CYCLIZAR", Ride::Land}, {"WYRDEER", Ride::Land}, {"NINETALES", Ride::Land},
+    {"KANGASKHAN", Ride::Land}, {"CAMERUPT", Ride::Land}, {"TYRANTRUM", Ride::Land}, {"GARCHOMP", Ride::Land},
+    {"TYPHLOSION", Ride::Land}, {"MAMOSWINE", Ride::Land}, {"PILOSWINE", Ride::Land}, {"DONPHAN", Ride::Land},
+    {"GIRAFARIG", Ride::Land}, {"FARIGIRAF", Ride::Land}, {"SNORLAX", Ride::Land}, {"PONYTA", Ride::Land},
+    {"DODRIO", Ride::Land}, {"SKIDDO", Ride::Land}, {"LUCARIO", Ride::Land}, {"GROUDON", Ride::Land},
+};
+
+std::mutex s_lock;
+std::unordered_map<ObjectGuid, Rider> s_riders;
+
+Ride KindOf(BattlemonSpecies const* sp)
+{
+    if (sp)
+        for (Rideable const& r : RIDEABLE)
+            if (sp->internalName == r.species)
+                return r.kind;
+    return Ride::None;
+}
+
+char const* KindName(Ride kind)
+{
+    return kind == Ride::Fly ? "flying" : kind == Ride::Surf ? "surfing" : "riding";
+}
+
+void Tell(Player* player, std::string const& text)
+{
+    ChatHandler(player->GetSession()).SendSysMessage(text);
+}
+
+// Water under or right in front of the player (Surf starts at the shore).
+bool AtWater(Player* player)
+{
+    if (player->IsInWater())
+        return true;
+    Map* map = player->GetMap();
+    for (float d : { 0.0f, 3.0f, 6.0f })
+    {
+        Position const at = player->GetNearPosition(d, 0.0f);
+        float const water = map->GetWaterLevel(at.GetPositionX(), at.GetPositionY());
+        float const ground = map->GetHeight(player->GetPhaseMask(), at.GetPositionX(), at.GetPositionY(),
+                                            at.GetPositionZ() + 5.0f);
+        if (water > INVALID_HEIGHT && water > ground + 0.3f && std::fabs(water - player->GetPositionZ()) < 4.0f)
+            return true;
+    }
+    return false;
+}
+
+void Stop(Player* player, Rider const& r, bool fell)
+{
+    if (r.kind == Ride::Fly)
+    {
+        player->SetCanFly(false);
+        player->SetSpeed(MOVE_FLIGHT, 1.0f, true);
+        if (fell && !player->IsMounted())
+            player->AddAura(SlowFallSpell, player); // dismounted in the air: float down instead of falling
+    }
+    if (r.kind == Ride::Surf)
+        player->SetWaterWalking(false);
+    if (player->IsMounted() && r.Shows(player->GetUInt32Value(UNIT_FIELD_MOUNTDISPLAYID)))
+        player->RemoveAurasByType(SPELL_AURA_MOUNTED);
+}
+}
+
+void BattlemonMgr::RidePokemon(Player* player, uint32 ownedId)
+{
+    {
+        std::lock_guard<std::mutex> g(s_lock);
+        auto it = s_riders.find(player->GetGUID());
+        if (it != s_riders.end())
+        {
+            Rider const r = it->second;
+            s_riders.erase(it);
+            Stop(player, r, false);
+            if (!ownedId || ownedId == r.ownedId)
+                return; // RIDE again (or RIDE 0) gets off
+        }
+    }
+    uint32 const guid = player->GetGUID().GetCounter();
+    if (!ownedId)
+        for (uint8 slot = 1; slot <= 6 && !ownedId; ++slot)
+        {
+            BattlemonOwned const row = LoadOwnedById(PartyOwnedId(guid, slot));
+            if (row.id && KindOf(GetSpecies(row.speciesId)) != Ride::None)
+                ownedId = row.id;
+        }
+    BattlemonOwned const row = LoadOwnedById(ownedId);
+    bool inParty = false;
+    for (uint8 slot = 1; slot <= 6; ++slot)
+        inParty = inParty || (row.id && PartyOwnedId(guid, slot) == row.id);
+    if (!row.id || row.guid != guid || !inParty)
+    {
+        Tell(player, "Only a Pokémon in your party can carry you.");
+        return;
+    }
+    Ride const kind = KindOf(GetSpecies(row.speciesId));
+    BattlemonForm const* form = GetBattlemonForm(row.formId);
+    std::string const name = !row.nickname.empty() ? row.nickname : form ? form->name : "Your Pokémon";
+    if (kind == Ride::None)
+    {
+        Tell(player, name + " isn't big enough to carry you. Arcanine, Lapras and Pidgeot are.");
+        return;
+    }
+    if (row.hp == 0)
+    {
+        Tell(player, name + " has fainted and can't carry you.");
+        return;
+    }
+    if (player->IsInCombat() || HasActiveEncounter(player) || IsExternallyReserved(player->GetGUID())
+        || player->IsInFlight() || player->GetMap()->Instanceable() || !player->IsOutdoors())
+    {
+        Tell(player, "You can't ride a Pokémon here or now: outdoors, in the open world and out of combat.");
+        return;
+    }
+    uint8 const badges = static_cast<uint8>(std::popcount(BadgeMask(guid)));
+    if (kind == Ride::Surf && badges < SurfBadges)
+    {
+        Tell(player, "Riding across the water takes three badges.");
+        return;
+    }
+    if (kind == Ride::Fly && badges < FlyBadges)
+    {
+        Tell(player, "Flying on a Pokémon takes five badges.");
+        return;
+    }
+    if (kind == Ride::Surf && !AtWater(player))
+    {
+        Tell(player, name + " needs water to swim in. Stand at the water's edge.");
+        return;
+    }
+    if (!sSpellMgr->GetSpellInfo(MountSpell))
+        return;
+    if (player->IsMounted())
+        player->RemoveAurasByType(SPELL_AURA_MOUNTED);
+    player->AddAura(MountSpell, player);
+    if (!player->IsMounted())
+    {
+        Tell(player, "You can't ride here.");
+        return;
+    }
+    uint32 const display = RideDisplayOffset + BattlemonOverworld::DisplayId(row.formId, row.shiny);
+    player->SetUInt32Value(UNIT_FIELD_MOUNTDISPLAYID, display);
+    uint32 airDisplay = 0;
+    if (BattlemonSpecies const* species = GetSpecies(row.speciesId); kind == Ride::Fly && form && species
+        && std::find(std::begin(AIR_MODEL), std::end(AIR_MODEL), species->internalName) != std::end(AIR_MODEL))
+        if (std::string const want = AirVariant(form->variant); !want.empty())
+            for (auto const& [id, other] : _forms)
+                if (other.speciesId == form->speciesId && other.variant == want)
+                {
+                    uint32 air = BattlemonOverworld::DisplayId(id, row.shiny);
+                    if (!air)
+                        air = BattlemonOverworld::DisplayId(id, false);
+                    airDisplay = air ? RideDisplayOffset + air : 0;
+                    break;
+                }
+    if (kind == Ride::Fly)
+    {
+        player->SetCanFly(true);
+        player->SetSpeed(MOVE_FLIGHT, FlySpeedRate, true);
+    }
+    if (kind == Ride::Surf)
+        player->SetWaterWalking(true);
+    {
+        std::lock_guard<std::mutex> g(s_lock);
+        s_riders[player->GetGUID()] = { kind, row.id, display, airDisplay, airDisplay ? AirCheckMs : 1000 };
+    }
+    Tell(player, "You are " + std::string(KindName(kind)) + " on " + name + "! Use RIDE again (or dismount) to get off.");
+}
+
+// Every second while riding (a quarter second for an AIR_MODEL flyer): the mount aura gone (combat, indoors, a WoW
+// mount) ends the ride; Surf ends on land; flight speed is put back when an aura change recalculated it; a flyer with
+// a separate flying model shows it while airborne and its standing model on the ground.
+void BattlemonMgr::RideTick(Player* player, uint32 diff)
+{
+    Rider r;
+    {
+        std::lock_guard<std::mutex> g(s_lock);
+        auto it = s_riders.find(player->GetGUID());
+        if (it == s_riders.end())
+            return;
+        if (it->second.checkMs > diff)
+        {
+            it->second.checkMs -= diff;
+            return;
+        }
+        it->second.checkMs = it->second.airDisplay ? AirCheckMs : 1000;
+        r = it->second;
+    }
+    uint32 const shown = player->GetUInt32Value(UNIT_FIELD_MOUNTDISPLAYID);
+    bool const mounted = player->IsMounted() && r.Shows(shown);
+    bool const ashore = r.kind == Ride::Surf && !AtWater(player);
+    if (mounted && !ashore && player->IsAlive())
+    {
+        if (r.kind == Ride::Fly && std::fabs(player->GetSpeedRate(MOVE_FLIGHT) - FlySpeedRate) > 0.01f)
+            player->SetSpeed(MOVE_FLIGHT, FlySpeedRate, true);
+        if (r.airDisplay)
+        {
+            uint32 const want = player->HasUnitMovementFlag(MOVEMENTFLAG_FLYING) ? r.airDisplay : r.display;
+            if (shown != want)
+                player->SetUInt32Value(UNIT_FIELD_MOUNTDISPLAYID, want);
+        }
+        return;
+    }
+    {
+        std::lock_guard<std::mutex> g(s_lock);
+        s_riders.erase(player->GetGUID());
+    }
+    Stop(player, r, true);
+    if (ashore)
+        Tell(player, "You reached the shore and climbed off.");
+}
+
+void BattlemonMgr::RideEnd(Player* player)
+{
+    Rider r;
+    {
+        std::lock_guard<std::mutex> g(s_lock);
+        auto it = s_riders.find(player->GetGUID());
+        if (it == s_riders.end())
+            return;
+        r = it->second;
+        s_riders.erase(it);
+    }
+    Stop(player, r, false);
+}
+
+bool BattlemonMgr::IsRideable(uint32 speciesId) const
+{
+    return KindOf(GetSpecies(speciesId)) != Ride::None;
+}
+
+// Rider seats: offsets per mount display (RideDisplayOffset + the Pokemon's display) in the mount model's units on top
+// of its attachment 0, and the bone the rider hangs from (-1: the bone under the seat); the addon applies them
+// through the client's EsteriaRideSetSeat. BM RIDESEAT <display> <x> <y> <z> <bone> per seat, then BM RIDESEATEND
+// <1 if the player may edit>; a GM's change goes to everyone online at once
+// (BM RIDESEAT, or BM RIDESEATCLR <display>). tools/stage_ride_mounts.py bakes saved seats into the models.
+void BattlemonMgr::RideSeatCommand(Player* player, std::string const& cmd, std::string const& arg)
+{
+    bool const gm = player->GetSession()->GetSecurity() >= SEC_GAMEMASTER;
+    if (cmd == "RIDESEATS")
+    {
+        if (QueryResult result = WorldDatabase.Query("SELECT display, x, y, z, bone FROM battlemon_ride_seat"))
+            do
+            {
+                Field* f = result->Fetch();
+                SendAddon(player, Acore::StringFormat("BM\tRIDESEAT\t{}\t{:.4f}\t{:.4f}\t{:.4f}\t{}",
+                                                      f[0].Get<uint32>(), f[1].Get<float>(), f[2].Get<float>(),
+                                                      f[3].Get<float>(), f[4].Get<int32>()));
+            } while (result->NextRow());
+        SendAddon(player, Acore::StringFormat("BM\tRIDESEATEND\t{}", gm ? 1 : 0));
+        return;
+    }
+    if (!gm)
+        return;
+    std::vector<std::string> parts;
+    for (std::string_view part : Acore::Tokenize(arg, '\t', true))
+        parts.emplace_back(part);
+    uint32 const display = parts.empty() ? 0 : static_cast<uint32>(std::strtoul(parts[0].c_str(), nullptr, 10));
+    // Pokemon displays reach 400979, so their mount displays run to 800979.
+    if (display <= RideDisplayOffset || display >= 2 * RideDisplayOffset)
+        return;
+    std::string message;
+    if (cmd == "RIDESEATCLEAR")
+    {
+        WorldDatabase.DirectExecute("DELETE FROM battlemon_ride_seat WHERE display = {}", display);
+        message = Acore::StringFormat("BM\tRIDESEATCLR\t{}", display);
+    }
+    else
+    {
+        if (parts.size() < 4)
+            return;
+        float v[3];
+        for (int i = 0; i < 3; ++i)
+        {
+            v[i] = std::strtof(parts[i + 1].c_str(), nullptr);
+            if (!std::isfinite(v[i]) || std::fabs(v[i]) > 3.0f)
+                return;
+        }
+        int32 const bone = parts.size() > 4 ? static_cast<int32>(std::strtol(parts[4].c_str(), nullptr, 10)) : -1;
+        if (bone < -1 || bone >= 1024)
+            return;
+        WorldDatabase.DirectExecute("REPLACE INTO battlemon_ride_seat (display, x, y, z, bone, author, updated) "
+                                    "VALUES ({}, {}, {}, {}, {}, '{}', {})", display, v[0], v[1], v[2], bone,
+                                    player->GetName(), GameTime::GetGameTime().count());
+        message = Acore::StringFormat("BM\tRIDESEAT\t{}\t{:.4f}\t{:.4f}\t{:.4f}\t{}", display, v[0], v[1], v[2],
+                                      bone);
+    }
+    for (auto const& [guid, other] : ObjectAccessor::GetPlayers())
+        if (other && other->IsInWorld())
+            DeliverAddon(other, message);
+}
+
+class BattlemonRidePlayerScript : public PlayerScript
+{
+public:
+    BattlemonRidePlayerScript() : PlayerScript("BattlemonRidePlayerScript", { PLAYERHOOK_ON_UPDATE,
+                                                                             PLAYERHOOK_ON_LOGOUT }) { }
+
+    void OnPlayerUpdate(Player* player, uint32 diff) override
+    {
+        sBattlemonMgr->RideTick(player, diff);
+    }
+
+    void OnPlayerLogout(Player* player) override
+    {
+        sBattlemonMgr->RideEnd(player);
+    }
+};
+
+void AddSC_battlemon_ride()
+{
+    new BattlemonRidePlayerScript();
+}

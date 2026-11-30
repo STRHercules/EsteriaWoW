@@ -17,14 +17,22 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 header = open(os.path.join(ROOT, 'src', 'BattlemonHeldItems.h'), encoding='utf-8').read()
 held = re.findall(r'\{"(\w+)", Kind::\w+,', header)
 assert len(held) == len(set(held)) > 30, held
+# Mega Stones are holdable too (BattlemonHeldItems::IsHoldable): the stone column of src/BattlemonMega.h.
+mega = open(os.path.join(ROOT, 'src', 'BattlemonMega.h'), encoding='utf-8').read()
+held += [s for s in re.findall(r'^    \{"(\w*)", "\w*", "\w+", "Mega ', mega, re.M) if s]
 
 catalog = set()
 for line in open(os.path.join(SQL, '2026_08_13_03_battlemon_catalog_items.sql'), encoding='utf-8'):
     if re.match(r"\(\d+, '", line):
         catalog.add(parse_row(line.strip())[1])
 shop = set()
-for path in glob.glob(os.path.join(SQL, '*shop*.sql')):
-    shop |= set(re.findall(r"^\('(\w+)',\s*\d+,\s*\d+\)", open(path, encoding='utf-8').read(), re.M))
+for path in glob.glob(os.path.join(SQL, '*.sql')):
+    text = open(path, encoding='utf-8').read()
+    # Later item files add rows to the catalog (id, internal name first); any file may add shop rows.
+    if not path.endswith('_catalog_items.sql') and 'INSERT INTO `battlemon_items`' in text:
+        catalog |= set(re.findall(r"^\(\d+, '(\w+)'", text, re.M))
+    if 'battlemon_shop' in text:
+        shop |= set(re.findall(r"^\('(\w+)',\s*\d+,\s*\d+\)", text, re.M))
 
 missing = [n for n in held if n not in catalog]
 assert not missing, 'held items not in the catalog: %s' % missing

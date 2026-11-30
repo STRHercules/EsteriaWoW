@@ -5,6 +5,8 @@ local ui
 -- 100 characters, and a shorter row ran them into the name above.
 local ROW = 56
 local VISIBLE = 8
+-- How many of each item the bag held at the last paint, so a purchase that lands can flash its row.
+local seen = {}
 
 local function itemName(internal)
     local def = (Battlemon.Items or {})[internal]
@@ -23,6 +25,7 @@ function Battlemon.RefreshShop()
     if not ui or not ui.frame:IsShown() then
         return
     end
+    local ES = Battlemon.ES
     local list = Battlemon.state.shop or {}
     local points = Battlemon.state.points or 0
     ui.points:SetText(string.format("|cffffd45a%d|r Battlemon Points", points))
@@ -38,19 +41,26 @@ function Battlemon.RefreshShop()
             local def = (Battlemon.Items or {})[e.internal]
             row.name:SetText(itemName(e.internal))
             row.desc:SetText((def and def.description) or "")
-            row.cost:SetText(string.format("|cffffd45a%d|r pts", e.cost))
-            row.owned:SetText(string.format("have %d", held(e.internal)))
+            row.cost:SetText(string.format("%d pts", e.cost))
+            local have = held(e.internal)
+            row.owned:SetText(string.format("have %d", have))
+            if seen[e.internal] and have > seen[e.internal] then
+                ES.Flash("bm-shop-buy" .. i, row.flash, ES.GOOD, 0.3)
+            end
+            seen[e.internal] = have
 
             local canOne = points >= e.cost
             local canFive = points >= e.cost * 5
             Battlemon.SetButtonEnabled(row.buy1, canOne)
             Battlemon.SetButtonEnabled(row.buy5, canFive)
             if canOne then
-                row.name:SetTextColor(0.96, 0.96, 0.98)
-                Battlemon.Fill(row.bg, 0.10, 0.11, 0.15, 1)
+                row.name:SetTextColor(ES.TEXT[1], ES.TEXT[2], ES.TEXT[3])
+                Battlemon.Fill(row.bg, ES.PANEL[1], ES.PANEL[2], ES.PANEL[3], 1)
+                Battlemon.Fill(row.stripe, ES.GOLD[1], ES.GOLD[2], ES.GOLD[3], 1)
             else
                 row.name:SetTextColor(0.55, 0.56, 0.60)
-                Battlemon.Fill(row.bg, 0.06, 0.07, 0.09, 1)
+                Battlemon.Fill(row.bg, 0.05, 0.06, 0.08, 1)
+                Battlemon.Fill(row.stripe, ES.GOLD_DIM[1], ES.GOLD_DIM[2], ES.GOLD_DIM[3], 0.5)
             end
         else
             row:Hide()
@@ -69,45 +79,28 @@ local function build()
     if ui then
         return ui
     end
+    local ES = Battlemon.ES
     local f = Battlemon.MakeWindow("BattlemonShopFrame", 848, 552)
 
-    local banner = f:CreateTexture(nil, "ARTWORK")
-    banner:SetPoint("TOPLEFT", 4, -4)
-    banner:SetPoint("TOPRIGHT", -4, -4)
-    banner:SetHeight(60)
-    banner:SetTexture(Battlemon.Media("bg_city"))
-    local shade = f:CreateTexture(nil, "ARTWORK")
-    shade:SetAllPoints(banner)
-    Battlemon.Fill(shade, 0, 0, 0, 0.45)
+    local _, hint = ES.Header(f, "POKé MART")
+    hint:SetText("Points come from winning battles. Use potions from the BAG during a fight.")
 
-    local title = Battlemon.Font(f, 20, "", 1, 0.90, 0.40)
-    title:SetPoint("TOP", 0, -14)
-    title:SetText("Poké Mart")
+    -- The wallet, as a chip in the header.
+    local purse = ES.Card(f, 190, 28)
+    purse:SetPoint("TOPRIGHT", -16, -16)
+    local points = ES.Text(purse, 13, ES.TEXT)
+    points:SetPoint("CENTER", 0, 0)
 
-    local points = Battlemon.Font(f, 13, "", 0.88, 0.92, 0.98)
-    points:SetPoint("TOP", title, "BOTTOM", 0, -4)
+    local listFrame = ES.Card(f, 816, VISIBLE * ROW + 8)
+    listFrame:SetPoint("TOPLEFT", 16, -68)
 
-    -- The shelf runs to the bottom edge, so the footnote lives up in the header.
-    local hint = Battlemon.Font(f, 12, "", 0.80, 0.84, 0.90)
-    hint:SetPoint("TOP", 0, -66)
-    hint:SetWidth(780)
-    hint:SetJustifyH("CENTER")
-    hint:SetText("Points come from winning battles. Potions are used from the BAG in combat; balls are thrown once the foe faints.")
-
-    local listFrame = CreateFrame("Frame", nil, f)
-    listFrame:SetPoint("TOPLEFT", 16, -86)
-    listFrame:SetSize(816, VISIBLE * ROW + 6)
-    local listBg = listFrame:CreateTexture(nil, "BACKGROUND")
-    listBg:SetAllPoints()
-    Battlemon.Fill(listBg, 0.03, 0.04, 0.06, 0.9)
-
-    local empty = Battlemon.Font(listFrame, 13, "", 0.7, 0.72, 0.78)
+    local empty = ES.Text(listFrame, 13, ES.MUTED)
     empty:SetPoint("CENTER")
     empty:SetText("The shelves are empty. Type /bm to reconnect.")
 
     local scroll = CreateFrame("ScrollFrame", "BattlemonShopScroll", listFrame, "FauxScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 2, -3)
-    scroll:SetPoint("BOTTOMRIGHT", -26, 3)
+    scroll:SetPoint("TOPLEFT", 2, -4)
+    scroll:SetPoint("BOTTOMRIGHT", -26, 4)
     scroll:SetScript("OnVerticalScroll", function(self, offset)
         FauxScrollFrame_OnVerticalScroll(self, offset, ROW, Battlemon.RefreshShop)
     end)
@@ -115,46 +108,48 @@ local function build()
     local rows = {}
     for i = 1, VISIBLE do
         local row = CreateFrame("Frame", nil, listFrame)
-        row:SetSize(784, ROW - 4)
+        row:SetSize(782, ROW - 4)
         row:SetPoint("TOPLEFT", 4, -((i - 1) * ROW) - 4)
-        row.bg = row:CreateTexture(nil, "BACKGROUND")
+        row.bg = ES.Solid(row, "BACKGROUND", ES.PANEL, 1)
         row.bg:SetAllPoints()
-        Battlemon.Fill(row.bg, 0.10, 0.11, 0.15, 1)
+        row.stripe = ES.Stripe(row)
+        row.flash = ES.Solid(row, "BORDER", ES.GOOD, 0)
+        row.flash:SetAllPoints()
 
-        row.name = Battlemon.Font(row, 15, "", 0.96, 0.96, 0.98)
-        row.name:SetPoint("TOPLEFT", 10, -7)
+        row.name = ES.Text(row, 14, ES.TEXT)
+        row.name:SetPoint("TOPLEFT", 14, -7)
         row.name:SetJustifyH("LEFT")
         row.name:SetWidth(240)
 
         -- Anchored below the name and growing down, so a blurb that wraps runs
         -- into the empty half of the row instead of back over the name.
-        row.desc = Battlemon.Font(row, 11, "", 0.72, 0.76, 0.82)
-        row.desc:SetPoint("TOPLEFT", 10, -27)
+        row.desc = ES.Text(row, 11, ES.MUTED)
+        row.desc:SetPoint("TOPLEFT", 14, -27)
         row.desc:SetJustifyH("LEFT")
         row.desc:SetJustifyV("TOP")
-        row.desc:SetWidth(460)
+        row.desc:SetWidth(456)
 
-        row.cost = Battlemon.Font(row, 14, "", 1, 0.86, 0.42)
+        row.cost = ES.Text(row, 14, ES.GOLD)
         row.cost:SetPoint("TOPLEFT", 500, -8)
         row.cost:SetJustifyH("LEFT")
 
-        row.owned = Battlemon.Font(row, 11, "", 0.70, 0.78, 0.70)
+        row.owned = ES.Text(row, 11, ES.MUTED)
         row.owned:SetPoint("TOPLEFT", 500, -30)
         row.owned:SetJustifyH("LEFT")
 
-        row.buy1 = Battlemon.MakeTextButton(row, 84, 32, "BUY", function()
+        row.buy1 = ES.Button(row, 84, 32, "BUY", function()
             if row.internal then
                 buy(row.internal, 1)
             end
-        end, 0.20, 0.30, 0.16)
-        row.buy1:SetPoint("RIGHT", -108, 0)
+        end, true)
+        row.buy1:SetPoint("RIGHT", -102, 0)
 
-        row.buy5 = Battlemon.MakeTextButton(row, 84, 32, "BUY x5", function()
+        row.buy5 = ES.Button(row, 84, 32, "BUY x5", function()
             if row.internal then
                 buy(row.internal, 5)
             end
-        end, 0.18, 0.24, 0.34)
-        row.buy5:SetPoint("RIGHT", -12, 0)
+        end)
+        row.buy5:SetPoint("RIGHT", -10, 0)
 
         rows[i] = row
     end
@@ -162,6 +157,7 @@ local function build()
     f:SetScript("OnShow", function()
         Battlemon.Send("SHOP")
         Battlemon.RefreshShop()
+        ES.Stagger("bm-shop-row", rows, 0.025)
     end)
 
     ui = { frame = f, scroll = scroll, rows = rows, points = points, empty = empty }

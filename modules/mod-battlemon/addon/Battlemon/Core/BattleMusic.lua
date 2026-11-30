@@ -48,7 +48,7 @@ end
 -- Safe to call repeatedly; only the first call while a battle's music is already playing does
 -- anything, so callers don't need to track whether they already started it.
 function BM.Start()
-    if currentTrack then
+    if currentTrack or not Battlemon.GetOption("music") then
         return
     end
     local track = pickTrack()

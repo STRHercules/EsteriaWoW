@@ -476,6 +476,7 @@ void BattlemonSidecarServer::ProcessInbound(BattlemonSidecarInbound const& cmd)
     session.guid = cmd.guid;
     session.playerGuid = ObjectGuid::Create<HighGuid::Player>(cmd.guid);
     session.player = ObjectAccessor::FindConnectedPlayer(session.playerGuid);
+    session.remote = true;
 
     sBattlemonMgr->HandleCommand(session, cmd.line);
     SendLines(cmd.connId, session.outbox);

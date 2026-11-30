@@ -116,7 +116,8 @@ void RandomMovementGenerator<Creature>::_setRandomLocation(Creature* creature)
             else
             {
                 if (levelZ > INVALID_HEIGHT)
-                    newZ = std::min<float>(levelZ - 2.0f, z + rand_norm() * _wanderDistance / 2.0f);
+                    // Esteria: swim level at the spawn depth (upstream rises 0-3 yards each move, then sinks home)
+                    newZ = std::min<float>(levelZ - 2.0f, z);
                 newZ = std::max<float>(ground, newZ);
             }
         }

@@ -7,39 +7,65 @@
 #include "TaskScheduler.h"
 #include <array>
 #include <deque>
+#include <iosfwd>
 #include <mutex>
 #include <unordered_map>
 #include <unordered_set>
 
 class Player;
 class Creature;
+struct BmCtx;
 
 class BattlemonBattles final : public BattlemonExtension
 {
 public:
     static BattlemonBattles& Instance();
     void LoadConfig();
+    void LoadTunables();
     void Update(uint32 diff);
     void Enqueue(ObjectGuid player, std::string const& message, bool disconnect = false);
     bool IsReserved(ObjectGuid guid) const override;
     bool OnPacket(Player* player, std::string const& payload) override;
     bool IsPlaybackBusy(ObjectGuid guid) const override;
     void OnCatalogReload() override;
+    bool StartWildDoubles(Player* player, std::vector<BattlemonBattler> const& foes, ObjectGuid source,
+                          bool skipCooldown) override;
     void Leave(Player* player);
-    void ChallengeTrainer(Player* player, Creature* trainer);
+    void ChallengeTrainer(Player* player, Creature* trainer, bool doubles = false);
+    // The Battle Tower (src/BattlemonFrontier.cpp): a battle at level 50 against `opponent` (summoned beside the
+    // player), three Pokemon a side, no bag; the result goes to BattlemonMgr::OnTowerResult.
+    void ChallengeTower(Player* player, Creature* opponent);
+    // Battle fuzzer (.bmb simulate): `count` bot-vs-bot battles with BuildFuzzTeam teams through the real duel code,
+    // checking HP, stage and PP bounds after every step. Returns the report lines.
+    // `verbose` also writes every battle line to Server.log ("Battlemon fuzz log"), to see which effects fired.
+    std::vector<std::string> Simulate(uint32 count, bool doubles, uint32 level, bool verbose = false);
 
 private:
-    enum class ActionKind { None, Move, Switch, Struggle };
+    enum class ActionKind { None, Move, Switch, Struggle, Item, Ball };
     struct Action
     {
         ActionKind kind = ActionKind::None;
-        uint8 index = 0;
+        uint8 index = 0;   // Item: the team slot it is used on
+        std::string item;  // Item: the bag item's internal name
+        bool mega = false; // Move: Mega Evolve first (MEGAMOVE)
+    };
+    // What a player puts up in a wagered duel; the winner takes both stakes (a draw gives them back).
+    enum WagerKind : uint8 { WAGER_NONE = 0, WAGER_GOLD = 1, WAGER_POKEMON = 2, WAGER_ITEM = 3 };
+    struct Wager
+    {
+        uint8 kind = WAGER_NONE;
+        uint32 amount = 0;  // gold: copper; item: count
+        uint32 ownedId = 0; // pink slip: battlemon_owned.id
+        std::string item;   // bag item internal name
     };
     struct Duel
     {
         uint64 id = 0;
         ObjectGuid trainer = ObjectGuid::Empty;
         uint32 trainerEntry = 0;
+        uint32 trainerSpawn = 0; // the creature's spawn guid: a roaming trainer's rematch key
+        std::array<BmBatonState, 2> baton = {};                    // singles: Baton Pass waiting for the replacement
+        std::array<std::array<BmBatonState, 2>, 2> batonPos = {};  // doubles: per side and position
         std::string trainerName;
         std::array<ObjectGuid, 2> players;
         std::array<std::vector<BattlemonBattler>, 2> teams;
@@ -48,24 +74,57 @@ private:
         std::array<bool, 2> forced = {};
         std::array<bool, 2> bots = {};
         BattlemonEncounter field;
+        // Double battle: two Pokemon per side. slots[side][position] is the team index of the battler out there
+        // (-1 = empty); picks are this turn's choices; forcedPos marks the positions owed a replacement.
+        bool doubles = false;
+        std::array<std::array<int8, 2>, 2> slots = {{{-1, -1}, {-1, -1}}};
+        struct Pick
+        {
+            bool set = false;
+            ActionKind kind = ActionKind::None;
+            uint8 index = 0;
+            int8 target = -1;
+            std::string item; // Item / Ball: the bag item
+        };
+        std::array<std::array<Pick, 2>, 2> picks;
+        std::array<std::array<bool, 2>, 2> forcedPos = {{{false, false}, {false, false}}};
         uint32 revision = 1;
         uint64 deadline = 0;
         uint64 botAt = 0;
+        bool sim = false;                     // a fuzzer battle: no players, both sides bots
+        mutable std::deque<std::string> simLog; // its last log lines
+        bool simVerbose = false;
+        bool wild = false;                    // a wild double battle: side 1 is two wild Pokemon, nobody's trainer
+        ObjectGuid wildSource = ObjectGuid::Empty;
+        bool wildSkipCooldown = false;
+        std::array<Wager, 2> stakes; // held in escrow (battlemon_wager_stake) until Finish
+        bool staked = false;
+        uint32 runRevision = 0;               // wild doubles: the turn of the last escape try
+        uint8 runAttempts = 0;
+        // Shift style (Options, trainer singles): the trainer's next Pokemon, announced and held back while the
+        // player decides whether to switch first; -1 when nothing is waiting.
+        int8 shiftNext = -1;
+        bool shiftAsked = false; // offered for this replacement already (cleared when the trainer's Pokemon comes in)
+        bool tower = false;      // a Battle Tower battle: level 50, no bag, no rewards but the streak
+        bool ranked = false;     // a ranked ladder battle between two players: level 50, Species Clause
     };
     struct Invite
     {
         ObjectGuid from;
         uint64 expires = 0;
+        bool doubles = false;
+        Wager wager; // the challenger's stake; the other side matches it (or picks a Pokemon for a pink slip)
+        bool ranked = false;
     };
     struct Scene
     {
-        std::array<ObjectGuid, 2> actors;
+        std::array<ObjectGuid, 4> actors;
         std::vector<ObjectGuid> effects;
-        std::array<uint32, 2> displays = {};
+        std::array<uint32, 4> displays = {};
         uint32 map = 0;
         uint32 instance = 0;
         Position origin;
-        std::array<Position, 2> homes;
+        std::array<Position, 4> homes;
         std::array<ObjectGuid, 2> participants;
         std::array<uint32, 2> previousPhases = {};
         uint32 phase = 0;
@@ -81,14 +140,39 @@ private:
         bool packet = false;
         bool deferred = false;
         ObjectGuid trainer = ObjectGuid::Empty;
+        bool doubles = false;
+        bool wild = false;
+        bool tower = false;
+    };
+    struct WildPending
+    {
+        std::vector<BattlemonBattler> foes;
+        ObjectGuid source;
+        bool skipCooldown = false;
     };
 
     BattlemonBattles();
     void Process(Input const& input);
     void Poll();
-    void Challenge(Player* player);
-    void Begin(Player* a, Player* b);
-    void BeginTrainer(Player* player, Creature* trainer);
+    void Challenge(Player* player, bool doubles, Wager const& wager, Player* named = nullptr, bool ranked = false);
+    void Begin(Player* a, Player* b, bool doubles, std::array<Wager, 2> const& stakes, bool ranked = false);
+    // Wagers: read "GOLD <gold>" / "PINK <owned id>" / "ITEM <item> <count>"; check a player can put one up; take
+    // both into escrow (false = neither taken); pay the winner, or give both back on a draw (winner < 0).
+    static bool ParseWager(std::istream& stream, Wager& wager);
+    bool CanStake(Player* player, Wager const& wager, std::string& why) const;
+    std::string DescribeWager(Wager const& wager) const;
+    bool TakeStakes(Duel& duel, std::array<Wager, 2> const& stakes);
+    void SettleStakes(Duel const& duel, int winner);
+    static void PayStake(ObjectGuid to, Wager const& wager);
+
+public:
+    // At startup: stakes left in escrow by a crash or restart go back to their owners.
+    static void RefundStakes();
+
+private:
+    void BeginTrainer(Player* player, Creature* trainer, bool doubles = false);
+    void BeginTower(Player* player, Creature* opponent);
+    void BeginWild(Player* player);
     bool DuelValid(Duel const& duel) const;
     void SubmitSide(Duel& duel, uint8 side, uint32 revision, Action action);
     void Submit(Player* player, uint32 revision, Action action);
@@ -97,6 +181,7 @@ private:
     void Finish(uint64 id, int winner, std::string const& reason);
     void CancelPlayer(ObjectGuid player);
     void BotChoose(Duel& duel, uint8 side);
+    bool SmartSwitch(Duel& duel, uint8 side);
     void Switch(Duel& duel, uint8 side, uint8 index);
     void Send(Player* player, std::string const& payload);
     void SendRaw(Player* player, std::string const& payload) const;
@@ -107,16 +192,49 @@ private:
     void Deliver(ObjectGuid player, std::string const& payload, uint64 at);
     void Broadcast(Duel const& duel, std::string const& payload);
     void ShowScene(Player* owner, BattlemonBattler const& a, BattlemonBattler const& b);
+    void ShowSceneN(Player* owner, std::array<BattlemonBattler const*, 4> const& battlers, bool doubles);
     void ClearScene(ObjectGuid owner);
     void EndScene(ObjectGuid owner);
     bool SceneValid(ObjectGuid owner) const;
-    void Animate(ObjectGuid owner, uint8 side, std::string const& move);
-    bool AnimateNative(ObjectGuid owner, uint8 side, std::string const& move);
+    void Animate(ObjectGuid owner, uint8 actor, uint8 target, std::string const& move);
+    bool AnimateNative(ObjectGuid owner, uint8 actor, uint8 target, std::string const& move);
     bool Eligible(Player* player) const;
     bool Near(Player* a, Player* b) const;
     bool PetMode(ObjectGuid guid) const;
     int Bench(Duel const& duel, uint8 side) const;
+
+    // Double battles (BattlemonBattlesDoubles.cpp)
+    struct DoublesAction
+    {
+        ActionKind kind = ActionKind::None;
+        uint8 index = 0;  // Item: the team slot it is used on
+        int8 target = -1; // Ball: the wild Pokemon's slot (2 or 3)
+        std::string item; // Item / Ball: the bag item
+        bool mega = false; // Move: Mega Evolve first (MEGAMOVE)
+    };
+    // Pauses the duel's playback (a ball wobbling): later packets wait behind it.
+    void HoldPlayback(Duel& duel, uint32 ms);
+    // Shift style: offer the player a free switch before the trainer's replacement comes in.
+    bool OfferShift(Duel& duel, int replacement);
+    void FinishShift(Duel& duel, int playerIndex);
+    // The player's Options battle speed as a factor on playback waits (1 normal, 0.65 fast, 0.4 fastest).
+    static float SpeedFactor(ObjectGuid player);
+    void StartDoubles(Duel& duel);
+    void BindActives(Duel& duel);
+    void InitDoublesContext(Duel& duel, BmCtx& context);
+    void SubmitDoubles(Player* player, uint32 revision, uint8 pos, DoublesAction action);
+    void SubmitDoublesSide(Duel& duel, uint8 side, uint32 revision, uint8 pos, DoublesAction action);
+    void ResolveDoubles(Duel& duel);
+    void PublishDoubles(Duel& duel);
+    void BotChooseDoubles(Duel& duel, uint8 side);
+    void SwitchDoubles(Duel& duel, uint8 side, uint8 pos, uint8 index);
+    bool OwesDoubles(Duel const& duel, uint8 side) const;
+    int BenchDoubles(Duel const& duel, uint8 side) const;
+    int ReservesDoubles(Duel const& duel, uint8 side) const;
+    bool AllChosenDoubles(Duel const& duel) const;
+    void AfterTurnDoubles(Duel& duel);
     static uint64 Now();
+    static std::string SimProblem(Duel const& duel);
 
     bool _enabled = true;
     bool _allowClassic = true;
@@ -133,6 +251,8 @@ private:
     uint32 _actorEntry = 60000;
     float _distance = 25.0f;
     uint64 _nextId = 1;
+    int _simWinner = -1;
+    std::deque<std::string> _simTail;
     TaskScheduler _scheduler;
     mutable std::mutex _queueMutex;
     struct Delivery
@@ -145,6 +265,7 @@ private:
     std::unordered_set<ObjectGuid> _timedPlayers;
     std::unordered_map<ObjectGuid, uint64> _playbackUntil;
     std::deque<Input> _inputs;
+    std::unordered_map<ObjectGuid, WildPending> _wildPending; // guarded by _queueMutex
     std::unordered_set<ObjectGuid> _reserved;
     std::unordered_map<ObjectGuid, bool> _preferences;
     std::unordered_map<ObjectGuid, uint64> _lastCommand;

@@ -10,6 +10,9 @@ for path in glob.glob(os.path.join(SQL, '*catalog_items.sql')):
     for name, pocket in re.findall(r"^\(\d+, '(\w+)', '(?:[^']|'')*', (?:'(?:[^']|'')*'|NULL), (\d+|NULL), ",
                                    open(path, encoding='utf-8').read(), re.M):
         items[name] = pocket
+for path in glob.glob(os.path.join(SQL, '*shop_hyper.sql')):
+    for name, pocket in re.findall(r"'(\w+)', '[^']*', '[^']*', (\d+), \d+", open(path, encoding='utf-8').read()):
+        items[name] = pocket
 assert len(items) > 600, len(items)
 
 shop = {}

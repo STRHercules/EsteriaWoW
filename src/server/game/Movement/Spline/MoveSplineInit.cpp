@@ -177,6 +177,9 @@ namespace Movement
         // mix existing state into new
         args.walk = unit->m_movementInfo.HasMovementFlag(MOVEMENTFLAG_WALKING);
         args.flags.flying = unit->m_movementInfo.HasMovementFlag((MovementFlags)(MOVEMENTFLAG_CAN_FLY | MOVEMENTFLAG_DISABLE_GRAVITY));
+        // Esteria: a swimming creature's path is 3D; without this the client pulls it down mid-path and it snaps back.
+        if (unit->IsCreature() && unit->m_movementInfo.HasMovementFlag(MOVEMENTFLAG_SWIMMING))
+            args.flags.flying = true;
     }
 
     void MoveSplineInit::SetFacing(Unit const* target)

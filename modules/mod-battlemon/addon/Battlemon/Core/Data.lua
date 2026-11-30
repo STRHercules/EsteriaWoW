@@ -90,6 +90,10 @@ function Battlemon.LoadData()
     end)
 
     section(raw, "moves", function(rows)
+        -- The catalog column is move_category; the pages read .category.
+        for _, row in ipairs(rows) do
+            row.category = row.category or row.move_category
+        end
         Battlemon.Moves = indexBy(rows, "id")
         Battlemon.MovesByInternal = indexBy(rows, "internal_name")
     end)

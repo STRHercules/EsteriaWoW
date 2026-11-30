@@ -25,7 +25,8 @@ PASSWORD = 'bmtest'
 
 MACROS = {  # macros that stand for column lists inside the C++ SQL strings
     'BM_IND_COLS': 'iv_hp, iv_atk, iv_def, iv_spa, iv_spd, iv_spe, ev_hp, ev_atk, ev_def, ev_spa, ev_spd, ev_spe, '
-                   'nature, ability_slot, ot_guid',
+                   'nature, ability_slot, ot_guid, friendship, hyper_mask, pokerus, pokerus_until, pp_ups, '
+                   'height_scalar, weight_scalar',
 }
 
 
@@ -143,9 +144,9 @@ def main():
         base = os.path.join(REPO, 'data', 'sql', 'base', 'db_world', 'item_template.sql')
         code, _, err = mysql('acore_world', path=base)
         assert code == 0, err
-        # the sidecar reads the core `characters` table by name; a two-column stand-in is enough to check that query
+        # the sidecar and wager payouts use the core `characters` table by name; a stand-in with those columns is enough
         mysql('acore_characters', 'CREATE TABLE characters (guid int unsigned NOT NULL PRIMARY KEY, '
-                                  'name varchar(12) NOT NULL);')
+                                  'name varchar(12) NOT NULL, money int unsigned NOT NULL DEFAULT 0);')
 
         files = [('acore_world', p) for p in sorted(glob.glob(os.path.join(ROOT, 'data/sql/db-world/base/*.sql')))] + \
                 [('acore_characters', p) for p in sorted(glob.glob(os.path.join(ROOT, 'data/sql/db-characters/base/*.sql')))]
@@ -161,7 +162,7 @@ def main():
         checks = {
             ('acore_world', 'SELECT COUNT(*) FROM battlemon_species_ev'): 1025,
             ('acore_world', 'SELECT COUNT(*) FROM item_template WHERE entry BETWEEN 960000 AND 963999'): 2050,
-            ('acore_world', 'SELECT COUNT(*) FROM battlemon_spawn_zone'): 59,
+            ('acore_world', 'SELECT COUNT(*) FROM battlemon_spawn_zone'): 62,  # 59 seeded + 3 from the habitats
         }
         for (db, sql), want in checks.items():
             got = one(db, sql)
@@ -178,7 +179,7 @@ def main():
         for db, sql, fname, line in found:
             if 'CASE id' in sql:   # assembled at runtime from pieces; checked by hand below
                 continue
-            by_db[db].append((re.sub(r'\{[^{}]*\}', '0', sql), fname, line))
+            by_db[db].append((re.sub(r"(LIMIT\s+|OFFSET\s+|')?\{[^{}]*\}", lambda m: (m.group(1) or '') + '0' if m.group(1) else "'0'", sql, flags=re.I), fname, line))
         for db, items in by_db.items():
             script, lines = [], {}
             for sql, fname, line in items:

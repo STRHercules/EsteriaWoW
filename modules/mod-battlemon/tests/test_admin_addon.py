@@ -22,8 +22,88 @@ receive('ADMIN\tSET\tweight_legendary\t1')
 receive('ADMIN\tZONE\t12\t1\t10\tNORMAL:3,GRASS:3')
 receive('ADMIN\tEND')
 
+-- Not a GM: the panel does not exist. /bm admin does nothing, the rail row stays hidden, nothing is sent.
+local before = #sent
+assert(Battlemon.ShowAdmin() == false and #sent == before, 'a player cannot open the GM panel')
+Battlemon.ShowHub()
+local gmRow = BM_BUTTON(BattlemonMainFrame, 'GM PANEL', 2)
+assert(gmRow and not gmRow.bmShown, 'the GM rail row is hidden for a player')
+
+-- The server flags a GM account right after HELLO; only then does the panel open.
+receive('HELLO\tOK')
+receive('GM\t3')
+Battlemon.RefreshMain()
+assert(gmRow.bmShown, 'the GM rail row shows for a GM')
+assert(Battlemon.ShowAdmin() == true and BattlemonAdminFrame.bmShown, 'a GM opens the panel')
+local asked = {}
+for i = before + 1, #sent do asked[sent[i]] = true end
+assert(asked['ADMIN\tGET'] and asked['ADMIN\tGET\tOPTS'], 'opening asks for the spawn state and the tuning tab')
+receive('ADMIN\tEND')
+
+-- Tuning: options arrive with live value, .conf value, kind, range and whether a GM override is in force.
+receive('ADMIN\tOPT\tBattlemon.WinPoints\t25\t10\tu\t0\t100000\t1')
+receive('ADMIN\tOPT\tBattlemon.Trade.Enable\t1\t1\tb\t0\t1\t0')
+receive('ADMIN\tEND')
+local opts = Battlemon.state.admin.opts
+assert(#opts.list == 2 and opts.byName['Battlemon.WinPoints'].live and opts.byName['Battlemon.WinPoints'].value == '25')
+click(button('RESET'))
+assert(sent[#sent] == 'ADMIN\tOPTRESET\tBattlemon.WinPoints', sent[#sent])
+click(button('ON'))
+assert(sent[#sent] == 'ADMIN\tOPT\tBattlemon.Trade.Enable\t0', 'a bool option toggles: ' .. sent[#sent])
+
+-- Player tools name their trainer; '.' means yourself.
+click(button('PLAYERS'))
+click(button('HEAL ALL'))
+assert(sent[#sent] == 'ADMIN\tHEAL\t', sent[#sent])
+_G['BattlemonAdmin_player']:SetText('Ash')
+_G['BattlemonAdmin_points']:SetText('-50')
+click(button('GIVE POINTS'))
+assert(sent[#sent] == 'ADMIN\tPOINTS\tAsh\t-50', sent[#sent])
+_G['BattlemonAdmin_item']:SetText('rarecandy')
+click(button('GIVE ITEM'))
+assert(sent[#sent] == 'ADMIN\tITEM\tAsh\tRARECANDY\t1', 'items are upper-cased, quantity defaults to 1')
+_G['BattlemonAdmin_species']:SetText('Pikachu'); _G['BattlemonAdmin_monLevel']:SetText('30')
+click(button('SHINY')); click(button('GIVE POKéMON'))
+assert(sent[#sent] == 'ADMIN\tMON\tAsh\tPikachu\t30\t1', sent[#sent])
+receive('ADMIN\tPLAYER\tAsh\t80\t0\t450\t12\t37\tPikachu Lv.30\t1\t0\tElwynn Forest')
+receive('ADMIN\tEND')
+assert(Battlemon.state.admin.player.points == 450 and Battlemon.state.admin.player.fighting)
+
+-- World and log.
+receive('ADMIN\tLIVE\t3\t40\t1\t1025\t2422')
+receive('ADMIN\tWHO\tAsh\t80\tElwynn Forest\t1')
+receive('ADMIN\tLOG\t1764000000\tGmName\tBattlemon.WinPoints = 25 (live)')
+receive('ADMIN\tEND')
+assert(Battlemon.state.admin.live.online == 3 and #Battlemon.state.admin.who == 1)
+-- Badges: a GM grants one, and the trainer card shows the count and cap.
+_G['BattlemonAdmin_badge']:SetText('3')
+click(button('GRANT BADGE'))
+assert(sent[#sent] == 'ADMIN\tBADGE\tAsh\t3\t1', sent[#sent])
+click(button('CLEAR BADGES'))
+assert(sent[#sent] == 'ADMIN\tBADGE\tAsh\t0\t0', sent[#sent])
+receive('ADMIN\tPLAYER\tAsh\t80\t0\t450\t12\t37\tPikachu Lv.30\t0\t0\tElwynn Forest\t7\t40')
+receive('ADMIN\tEND')
+assert(Battlemon.state.admin.player.badges == 7 and Battlemon.state.admin.player.cap == 40)
+
+-- The badge case on Home: the server's gym list and the player's badges.
+receive('BADGE\t1\tHearthstone Badge\tNORMAL\t25\tMarshal Corwin Hale - Goldshire\tBrakka the Unbroken - Razor Hill')
+receive('BADGE\t2\tVerdant Badge\tGRASS\t33\tSylvara Moonbrook - Darnassus\tHama Mistwalker - Thunder Bluff')
+receive('BADGES\t1\t25')
+local b = Battlemon.state.badges
+assert(b.mask == 1 and b.cap == 25 and b.list[2].name == 'Verdant Badge' and b.list[1].horde:find('Razor Hill'))
+Battlemon.ShowHub()
+receive('BADGEWON\t1')
+-- A League run in progress, then a Champion win.
+receive('BADGES\t255\t100\t0\t3')
+assert(Battlemon.state.badges.league == 3 and Battlemon.state.badges.champion == 0)
+receive('CHAMPION\t1')
+assert(Battlemon.state.badges.champion == 1)
 Battlemon.ShowAdmin()
-assert(sent[#sent]=='ADMIN\tGET', 'opening the panel asks for the current state: '..tostring(sent[#sent]))
+click(button('PLAYERS'))
+click(button('SUMMON RIVAL'))
+assert(sent[#sent] == 'ADMIN\tRIVAL\tAsh', sent[#sent])
+
+click(button('SPAWNS'))
 receive('ADMIN\tEND')
 local function box(name) return _G['BattlemonAdmin_'..name] end
 assert(box('level_mode'):GetText()=='0' and box('weight_normal'):GetText()=='94')
@@ -68,4 +148,4 @@ assert(box('zoneMin'):GetText()=='' and box('zoneTypes'):GetText()=='')
 Battlemon.state.admin = { settings = {} }
 Battlemon.RefreshAdmin()
 """)
-print('PASS: admin panel asks on open, saves single knobs and APPLY ALL (changed only, sanitised), saves the zone, shows a preview.')
+print('PASS: GM panel hidden for players and shown for GMs; tuning, player tools, live and log; spawn page.')

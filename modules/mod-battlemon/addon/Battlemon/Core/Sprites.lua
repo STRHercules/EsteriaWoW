@@ -19,7 +19,15 @@ function Battlemon.SetPokemonTexture(texture, folder, sprite, shiny)
     local model = texture.battlemonModel
     if not model then
         model = CreateFrame("PlayerModel", nil, texture:GetParent())
-        model:SetAllPoints(texture)
+        -- A square box centred on the texture: the client frames a model by its box's height, so a wide box pushed
+        -- models off centre and out of the bottom. The texture keeps its size for layout.
+        local side = math.min(texture:GetWidth() or 0, texture:GetHeight() or 0)
+        if side > 0 then
+            model:SetSize(side, side)
+            model:SetPoint("CENTER", texture, "CENTER", 0, 0)
+        else
+            model:SetAllPoints(texture)
+        end
         model:EnableMouse(false)
         texture.battlemonModel = model
         -- Texture regions have no OnHide script. These hooks prevent stale models
@@ -29,6 +37,17 @@ function Battlemon.SetPokemonTexture(texture, folder, sprite, shiny)
             if texture.battlemonModelPath then model:Show() end
         end)
         hooksecurefunc(texture, "SetAlpha", function(_, alpha) model:SetAlpha(alpha) end)
+        -- The 3.3.5 client drops a model frame's model whenever the page around it is hidden, and showing the page
+        -- again leaves an empty box. Load it again every time it comes into view.
+        model:SetScript("OnShow", function(self)
+            local current = texture.battlemonModelPath
+            if current then
+                self:SetModel(current)
+                self:SetModelScale(1)
+                self:SetPosition(0, 0, texture.battlemonPreviewZ or 0)
+                self:SetFacing(self.facing or self.bmFacing or 0.4)
+            end
+        end)
     end
     if texture.battlemonModelPath ~= path then
         model:SetModel(path)
@@ -38,7 +57,8 @@ function Battlemon.SetPokemonTexture(texture, folder, sprite, shiny)
         texture.battlemonModelPath = path
     end
     model:SetPosition(0, 0, texture.battlemonPreviewZ or 0)
-    model:SetFacing(folder == "Back" and math.pi or 0.4)
+    model.bmFacing = folder == "Back" and math.pi or 0.4
+    model:SetFacing(model.bmFacing)
     model:SetAlpha(texture:GetAlpha())
     if texture:IsShown() then model:Show() else model:Hide() end
     return true

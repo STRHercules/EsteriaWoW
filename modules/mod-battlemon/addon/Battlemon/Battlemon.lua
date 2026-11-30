@@ -12,6 +12,20 @@ local function slash(msg)
         Battlemon.Send("WILD")
         return
     end
+    -- /bm throw [great|ultra|master]: a ball at the targeted wild Pokemon, outside battle (macro or keybind it).
+    if cmd == "throw" then
+        local kind = string.match(msg, "^%S+%s+(%a+)") or ""
+        local balls = { great = "GREATBALL", ultra = "ULTRABALL", master = "MASTERBALL" }
+        Battlemon.Send("OWTHROW", balls[kind] or "POKEBALL")
+        return
+    end
+    -- /bm fish [old|good|super]: cast a Pokemon rod at the water in front of you (macro or keybind it).
+    if cmd == "fish" then
+        local kind = string.match(msg, "^%S+%s+(%a+)") or ""
+        local rods = { old = "OLDROD", good = "GOODROD", super = "SUPERROD" }
+        Battlemon.Send("FISH", rods[kind] or "")
+        return
+    end
     if cmd == "party" then
         Battlemon.Send("PARTY")
         Battlemon.ShowParty()
@@ -52,7 +66,34 @@ local function slash(msg)
         Battlemon.StartTrade(string.match(msg, "^%S+%s+(.-)%s*$"))
         return
     end
-    if cmd == "admin" then
+    if cmd == "ah" or cmd == "auction" then
+        Battlemon.ShowAuction()
+        return
+    end
+    if cmd == "wonder" then
+        Battlemon.ShowWonderTrade()
+        return
+    end
+    if cmd == "dexnav" or cmd == "nav" then
+        Battlemon.OpenDexNav()
+        return
+    end
+    -- /bm ride: the first party Pokemon big enough to carry you (again: get off).
+    if cmd == "ride" then
+        Battlemon.Send("RIDE", "0")
+        return
+    end
+    -- /bm ridefit: move the rider on the Pokemon you ride (GMs save it as the default seat).
+    if cmd == "ridefit" or cmd == "seat" then
+        Battlemon.ToggleRideFitter()
+        return
+    end
+    if cmd == "tower" then
+        Battlemon.OpenPanel("frontier")
+        return
+    end
+    -- Only a GM account is told the panel exists; for anyone else /bm admin falls through to the help.
+    if cmd == "admin" and Battlemon.state.gm then
         Battlemon.ShowAdmin()
         return
     end
@@ -71,7 +112,7 @@ local function slash(msg)
         return
     end
 
-    Battlemon.Print("Commands: /bm  |  /bm fight  |  /bm party  |  /bm bag  |  /bm dex  |  /bm music [theme]  |  /bm status  |  /bm debug")
+    Battlemon.Print("Commands: /bm  |  /bm fight  |  /bm party  |  /bm bag  |  /bm dex  |  /bm trade [player]  |  /bm wonder  |  /bm ah  |  /bm dexnav  |  /bm throw  |  /bm fish  |  /bm music [theme]  |  /bm status  |  /bm debug")
 end
 
 -- Each init step is isolated. Previously one failing step (the minimap button)
@@ -92,6 +133,7 @@ eventFrame:SetScript("OnEvent", function(_, event, name)
         BattlemonDB = BattlemonDB or {}
         if Battlemon.EnsureProfileDB then
             Battlemon.EnsureProfileDB()
+            Battlemon.ES.reduceMotion = Battlemon.GetOption("reduceMotion") and true or false
         end
         -- Not every 3.3.5 client exposes math.randomseed, and nothing on this
         -- side needs a particular sequence: the server rolls everything that

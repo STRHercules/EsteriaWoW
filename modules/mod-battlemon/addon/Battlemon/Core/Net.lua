@@ -132,12 +132,62 @@ netFrame:SetScript("OnEvent", function(_, event, ...)
     if not cmd or cmd == "" then
         return
     end
+    -- Options-driven reactions (the nickname prompt) see every line before it is routed.
+    if Battlemon.PacketTap then
+        pcall(Battlemon.PacketTap, cmd, a)
+    end
+    if cmd == "OPTION" then
+        -- A server-side setting (expshare, battlespeed) as the server stored it.
+        Battlemon.state.serverOptions = Battlemon.state.serverOptions or {}
+        Battlemon.state.serverOptions[a[2] or ""] = tonumber(a[3]) or 0
+        if Battlemon.RefreshOptions then
+            Battlemon.RefreshOptions()
+        end
+        return
+    end
     if cmd == "HELLO" then
         Battlemon.state.owned = {}
         Battlemon.state.dexOwned = {}
         Battlemon.state.dexShiny = {}
         Battlemon.state.partySlots = { 0, 0, 0, 0, 0, 0 }
         Battlemon.state.followerId = nil
+        -- A STATUS answer re-announces GM rights right after HELLO, so a demoted account loses the panel here.
+        Battlemon.state.gm = nil
+    elseif cmd == "BADGE" then
+        -- One gym: number, badge, type, the level cap it grants, "leader - town" for the Alliance and Horde gyms.
+        local b = Battlemon.state.badges or { mask = 0, cap = 100, list = {} }
+        Battlemon.state.badges = b
+        local gym = tonumber(a[2]) or 0
+        if gym >= 1 and gym <= 8 then
+            b.list[gym] = { name = a[3] or "", type = a[4] or "", cap = tonumber(a[5]) or 0,
+                            alliance = a[6] or "", horde = a[7] or "" }
+        end
+    elseif cmd == "BADGES" then
+        local b = Battlemon.state.badges or { mask = 0, cap = 100, list = {} }
+        Battlemon.state.badges = b
+        b.mask = tonumber(a[2]) or 0
+        b.cap = tonumber(a[3]) or 100
+        b.champion = tonumber(a[4]) or 0   -- times crowned Champion
+        b.league = tonumber(a[5]) or 0     -- the League stage a run is up to (0 = none)
+        if Battlemon.RefreshHub then
+            Battlemon.RefreshHub()
+        end
+    elseif cmd == "CHAMPION" then
+        local b = Battlemon.state.badges or { mask = 0, cap = 100, list = {} }
+        Battlemon.state.badges = b
+        b.champion = tonumber(a[2]) or 1
+        if Battlemon.CelebrateChampion then
+            Battlemon.CelebrateChampion(b.champion)
+        end
+    elseif cmd == "BADGEWON" then
+        if Battlemon.CelebrateBadge then
+            Battlemon.CelebrateBadge(tonumber(a[2]) or 0)
+        end
+    elseif cmd == "GM" then
+        Battlemon.state.gm = tonumber(a[2]) or 2
+        if Battlemon.RefreshMain then
+            Battlemon.RefreshMain()
+        end
     elseif cmd == "ADMIN" then
         local admin = Battlemon.state.admin
         local sub = a[2]
@@ -154,12 +204,48 @@ netFrame:SetScript("OnEvent", function(_, event, ...)
                 end
             end
             admin.odds = { level = tonumber(a[3]) or 0, list = list }
+        elseif sub == "OPT" then
+            -- name, live value, .conf value, kind (b/u/f), min, max, 1 when a GM override is in force
+            admin.opts = admin.opts or { list = {}, byName = {} }
+            local name = a[3] or ""
+            if not admin.opts.byName[name] then
+                table.insert(admin.opts.list, name)
+            end
+            admin.opts.byName[name] = { value = a[4] or "", conf = a[5] or "", kind = a[6] or "u",
+                                        lo = tonumber(a[7]) or 0, hi = tonumber(a[8]) or 0, live = a[9] == "1" }
+        elseif sub == "LIVE" then
+            admin.live = { online = tonumber(a[3]) or 0, bots = tonumber(a[4]) or 0, battles = tonumber(a[5]) or 0,
+                           species = tonumber(a[6]) or 0, forms = tonumber(a[7]) or 0 }
+            admin.who = {}
+        elseif sub == "WHO" then
+            admin.who = admin.who or {}
+            table.insert(admin.who, { name = a[3] or "", level = tonumber(a[4]) or 0, zone = a[5] or "",
+                                      fighting = a[6] == "1" })
+        elseif sub == "LOG" then
+            admin.log = admin.log or {}
+            table.insert(admin.log, { at = tonumber(a[3]) or 0, gm = a[4] or "", action = a[5] or "" })
+        elseif sub == "PLAYER" then
+            admin.player = { name = a[3] or "", level = tonumber(a[4]) or 0, sec = tonumber(a[5]) or 0,
+                             points = tonumber(a[6]) or 0, balls = tonumber(a[7]) or 0, owned = tonumber(a[8]) or 0,
+                             lead = a[9] or "", fighting = a[10] == "1", readyIn = tonumber(a[11]) or 0,
+                             zone = a[12] or "", badges = tonumber(a[13]) or 0, cap = tonumber(a[14]) or 100 }
         elseif sub == "END" and Battlemon.RefreshAdmin then
             Battlemon.RefreshAdmin()
         end
     elseif cmd == "LEARNOFFER" then
-        if Battlemon.ShowLearnOffer then
+        if Battlemon.GetOption and Battlemon.GetOption("learnMoves") == "skip" then
+            -- Options: never replace a move; the offer is declined as "Don't learn".
+            Battlemon.Send("LEARNREPLY", string.format("%d\t%s\t0", tonumber(a[2]) or 0, a[3] or ""))
+        elseif Battlemon.ShowLearnOffer then
             Battlemon.ShowLearnOffer(tonumber(a[2]) or 0, a[3] or "", { a[4] or "", a[5] or "", a[6] or "", a[7] or "" }, a[8] or "")
+        end
+    elseif cmd == "EVOLVEOFFER" then
+        local evolve = Battlemon.GetOption and Battlemon.GetOption("evolve") or "ask"
+        if evolve ~= "ask" then
+            -- Options: always evolve, or never (each offer answered "not now").
+            Battlemon.Send("EVOLVEREPLY", string.format("%d\t%d", tonumber(a[2]) or 0, evolve == "always" and 1 or 0))
+        elseif Battlemon.ShowEvolveOffer then
+            Battlemon.ShowEvolveOffer(tonumber(a[2]) or 0, a[3] or "", a[4] or "")
         end
     elseif cmd == "FOLLOW" then
         -- The Pokemon walking behind you (0 = none). Only announce a change, not the sync that follows login.
@@ -173,6 +259,9 @@ netFrame:SetScript("OnEvent", function(_, event, ...)
         end
         if Battlemon.RefreshParty then
             Battlemon.RefreshParty()
+        end
+        if Battlemon.RefreshSummary then
+            Battlemon.RefreshSummary()
         end
     elseif cmd == "CENTER" then
         if a[2] == "SHOP" and Battlemon.ShowShop then Battlemon.ShowShop()
@@ -214,7 +303,20 @@ netFrame:SetScript("OnEvent", function(_, event, ...)
             reviveIn = tonumber(a[15]) or 0,
             -- the item it is holding (battlemon_items.internal_name), empty for none
             held = a[16] or "",
+            nick = a[17] or "",
+            box = tonumber(a[18]) or 0,
+            -- Pokerus: 0 never had it, 1 infected (doubles EVs), 2 cured (immune)
+            pokerus = tonumber(a[19]) or 0,
+            -- size: 0-255 around 128; height = species x 0.8-1.2, weight follows (BattlemonStats.h)
+            heightScalar = tonumber(a[20]) or 128,
+            weightScalar = tonumber(a[21]) or 128,
         }
+    elseif cmd == "BOXES" then
+        Battlemon.state.boxes = {}
+        for i = 1, 8 do
+            Battlemon.state.boxes[i] = a[i + 1] or ""
+        end
+        if Battlemon.RefreshParty then Battlemon.RefreshParty() end
     elseif cmd == "BPARTY" then
         -- The battle's own view of the bench, one line per slot. The switch
         -- menu has to read this and never state.owned, whose HP is whatever was
@@ -348,8 +450,11 @@ netFrame:SetScript("OnEvent", function(_, event, ...)
     run(Battlemon.RefreshMain)
     run(Battlemon.RefreshHub)
     run(Battlemon.RefreshParty)
+    run(Battlemon.RefreshSummary)
     run(Battlemon.RefreshDex)
     run(Battlemon.RefreshMoves)
     run(Battlemon.RefreshShop)
     run(Battlemon.RefreshBag)
+    run(Battlemon.RefreshWonder) -- the list changes when a Wonder Trade's Pokemon arrives
+    run(Battlemon.RefreshAuction) -- its pickers follow the collection (escrow takes Pokemon out of it)
 end)

@@ -1,10 +1,14 @@
 #include "BattlemonFollower.h"
 #include "BattlemonMgr.h"
 #include "BattlemonSidecarServer.h"
+#include "BattlemonSpawns.h"
 #include "BattlemonTrade.h"
+#include "BattlemonTuning.h"
 
 #include "Chat.h"
 #include "ChatCommand.h"
+#include "DatabaseEnv.h"
+#include "GameTime.h"
 #include "Group.h"
 #include "Player.h"
 #include "PlayerScript.h"
@@ -47,11 +51,17 @@ public:
             return;
         _expireMs = 0;
         sBattlemonTrade->Expire();
+        sBattlemonSpawns->Update(static_cast<uint32>(GameTime::GetGameTime().count()));
     }
 
     void OnStartup() override
     {
+        // GM live overrides live in the world database, which is not up yet when the config first loads.
+        BattlemonTuning::LoadFromDb();
+        sBattlemonMgr->ApplyTuning();
         sBattlemonMgr->LoadCatalog();
+        sBattlemonFollower->LoadTitles();
+        sBattlemonMgr->LoadGarden();
     }
 
 private:
@@ -77,6 +87,7 @@ public:
             return;
 
         sBattlemonFollower->OnLogin(player);
+        sBattlemonMgr->CheckAchievements(player); // progress made before the achievements existed counts
 
         BattlemonAccount const acc = sBattlemonMgr->EnsureAccount(player);
         if (!sBattlemonMgr->Announce())
@@ -99,12 +110,14 @@ public:
             sBattlemonFollower->OnLogout(player);
             sBattlemonTrade->OnLogout(player);
             sBattlemonMgr->ClearEncounter(player->GetGUID());
+            sBattlemonMgr->ForgetWalker(player->GetGUID());
         }
     }
 
     void OnPlayerUpdate(Player* player, uint32 diff) override
     {
         sBattlemonFollower->Tick(player, diff);
+        sBattlemonMgr->WalkTick(player, diff);
     }
 
     // The follower belongs to the map the player is leaving; Tick summons a new one on arrival.
@@ -149,6 +162,7 @@ public:
             { "revoke", HandleRevoke, SEC_PLAYER, Console::No },
             { "follow", HandleFollow, SEC_PLAYER, Console::No },
             { "reload", HandleReload, SEC_ADMINISTRATOR, Console::Yes },
+            { "outbreak", HandleOutbreak, SEC_GAMEMASTER, Console::No },
         };
         static ChatCommandTable root = { { "battlemon", battlemonTable } };
         return root;
@@ -178,6 +192,44 @@ public:
             form ? form->name : "none", lead.level, sBattlemonMgr->PartyCount(acc.guid),
             sBattlemonMgr->BagCount(acc.guid, "POKEBALL"), acc.points,
             wait == 0 ? "READY" : Acore::StringFormat("in {}s", wait)));
+        auto const [have, need] = sBattlemonMgr->DexProgress(acc.guid);
+        BattlemonSpawns::Outbreak const outbreak = sBattlemonSpawns->CurrentOutbreak();
+        handler->SendSysMessage(Acore::StringFormat("Pokedex: {} of {} species{}.  Outbreak: {}", have, need,
+            sBattlemonMgr->HasShinyCharm(acc.guid) ? " (Shiny Charm)" : " (all of them earn the Shiny Charm)",
+            outbreak.until ? outbreak.species + " in " + outbreak.zone : "none"));
+        if (QueryResult eggs = CharacterDatabase.Query(
+                "SELECT COUNT(*), MIN(steps_left) FROM battlemon_egg WHERE guid = {}", acc.guid))
+            if (uint32 const n = eggs->Fetch()[0].Get<uint32>())
+                handler->SendSysMessage(Acore::StringFormat("Eggs: {} (the closest needs {} more steps; walk, ride or fly).",
+                                                            n, eggs->Fetch()[1].Get<uint32>()));
+        return true;
+    }
+
+    // .battlemon outbreak                   what is running
+    // .battlemon outbreak <species name>    start one of that species in your zone
+    // .battlemon outbreak stop              end it
+    static bool HandleOutbreak(ChatHandler* handler, Optional<Tail> arg)
+    {
+        Player* player = handler->GetSession() ? handler->GetSession()->GetPlayer() : nullptr;
+        std::string const what = arg ? std::string(*arg) : "";
+        if (what.empty())
+        {
+            BattlemonSpawns::Outbreak const o = sBattlemonSpawns->CurrentOutbreak();
+            uint32 const now = static_cast<uint32>(GameTime::GetGameTime().count());
+            handler->SendSysMessage(o.until
+                ? Acore::StringFormat("Outbreak: {} in {}, {} min left.", o.species, o.zone, (o.until - now + 59) / 60)
+                : std::string("No outbreak running. Usage: .battlemon outbreak <species> | stop"));
+            return true;
+        }
+        if (what == "stop")
+        {
+            sBattlemonSpawns->StopOutbreak();
+            handler->SendSysMessage("Outbreak stopped.");
+            return true;
+        }
+        std::string error;
+        if (!player || !sBattlemonSpawns->StartOutbreak(player->GetZoneId(), what, error))
+            handler->SendSysMessage(error.empty() ? std::string("Use it in game, in a zone.") : error);
         return true;
     }
 

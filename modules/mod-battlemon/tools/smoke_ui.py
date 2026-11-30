@@ -23,6 +23,8 @@ function GetCVar() return "1" end
 function SetCVar() end
 function PlayMusic() end
 function StopMusic() end
+StaticPopupDialogs = StaticPopupDialogs or {}
+function StaticPopup_Show() end
 function PlaySoundFile() end
 local frames = {}
 local nextId = 0
@@ -83,6 +85,22 @@ function FrameMT:IsVisible()
 end
 function FrameMT:SetParent(p) self.bmParent = p end
 function FrameMT:GetParent() return self.bmParent end
+function FrameMT:GetChildren()
+    local out = {}
+    for _, f in ipairs(frames) do
+        if f.bmParent == self and f.bmKind ~= "Texture" and f.bmKind ~= "FontString" then out[#out + 1] = f end
+    end
+    return unpack(out)
+end
+function FrameMT:IsProtected() return false end
+function FrameMT:GetName() return self.bmGlobal end
+function FrameMT:GetPoint() return "CENTER", UIParent, "CENTER", 0, 0 end
+function FrameMT:SetAlpha(a) self.bmAlpha = a end
+function FrameMT:GetAlpha() return self.bmAlpha or 1 end
+function InCombatLockdown() return false end
+-- A ScrollingMessageFrame keeps its lines so a test can read the battle log.
+function FrameMT:AddMessage(text) self.bmLines = self.bmLines or {}; self.bmLines[#self.bmLines + 1] = text end
+function FrameMT:Clear() self.bmLines = {} end
 function FrameMT:SetFrameStrata(s) self.bmStrata = s end
 function FrameMT:GetFrameStrata() return self.bmStrata end
 function FrameMT:SetFrameLevel(l) self.bmLevel = l end
@@ -138,6 +156,11 @@ function FauxScrollFrame_GetOffset() return 0 end
 function FauxScrollFrame_SetOffset() end
 function FauxScrollFrame_OnVerticalScroll() end
 GameTooltip = newFrame("Frame", "GameTooltip", UIParent)
+function hooksecurefunc(t, name, fn)
+    local old = t[name]
+    t[name] = function(...) local r = old and old(...); fn(...); return r end
+end
+function GetContainerItemLink() return nil end
 DEFAULT_CHAT_FRAME = { AddMessage = function() end }
 
 -- Most widgets are anonymous, so tests reach them through their label. Searches
@@ -252,7 +275,7 @@ Battlemon.ShowHub()
 local shell = _G.BattlemonMainFrame
 assertEq("shell exists", shell ~= nil, true)
 assertEq("shell shown", shell:IsShown(), true)
-assertEq("shell size", shell:GetWidth() .. "x" .. shell:GetHeight(), "868x632")
+assertEq("shell size", shell:GetWidth() .. "x" .. shell:GetHeight(), "1028x602")
 assertEq("home is the visible page", shownPages(), "BattlemonHubFrame")
 assertEq("hub reparented into the shell", _G.BattlemonHubFrame:GetParent() ~= UIParent, true)
 assertEq("hub is not draggable while embedded", _G.BattlemonHubFrame:IsMovable(), false)
@@ -260,7 +283,7 @@ assertEq("hub off the escape list", escCount("BattlemonHubFrame"), 0)
 assertEq("shell on the escape list", escCount("BattlemonMainFrame"), 1)
 
 -- Every tab builds its page and swaps cleanly.
-for _, key in ipairs({ "party", "moves", "dex", "shop", "bag", "home" }) do
+for _, key in ipairs({ "party", "summary", "moves", "dex", "shop", "bag", "home" }) do
     Battlemon.OpenPanel(key)
 end
 assertEq("one page visible after cycling tabs", select(2, string.gsub(shownPages(), ",", "")), 0)
@@ -276,7 +299,7 @@ assertEq("dragging an embedded page is inert", _G.BattlemonDexFrame:Drag(), fals
 Battlemon.battle = { player = { name = "Pikachu", hp = 18, maxhp = 18, moves = {} } }
 assertEq("party lead alone is not a battle", Battlemon.InBattle(), false)
 Battlemon.OpenPanel("home")
-local battleTab = BM_BUTTON(_G.BattlemonMainFrame, "BATTLE")
+local battleTab = BM_BUTTON(_G.BattlemonMainFrame, "BATTLE", 2)
 assertEq("battle tab disabled out of combat", battleTab.bmEnabled, false)
 
 -- The party MOVES button reads the same signal, and was stuck greyed out.
@@ -403,6 +426,12 @@ Battlemon.OpenPanel("battle")
 drain()
 Battlemon.After = realAfter
 
+-- Closing the battle mid-fight is a forfeit. It used to reach idle() and closeBattle() before they were defined
+-- and stop with a Lua error after sending RUN, leaving the page up.
+Battlemon.sent = {}
+assertEq("closing mid-fight forfeits", Battlemon.ForfeitBattle(), true)
+assertEq("the forfeit sends RUN", Battlemon.sent[1], "RUN")
+assertEq("the forfeit closes the battle page", _G.BattlemonFrame:IsShown(), false)
 -- Ending the battle hands focus back to Home rather than leaving a blank shell.
 Battlemon.battle = nil
 Battlemon.battleActive = nil
@@ -451,7 +480,7 @@ assertEq("party MOVES opens the manager", shownPages(), "BattlemonMoveFrame")
 -- rather than opening a manager with no Pokemon behind it.
 Battlemon.sent = {}
 Battlemon.OpenPanel("home")
-BM_BUTTON(_G.BattlemonMainFrame, "MOVES"):Click()
+BM_BUTTON(_G.BattlemonMainFrame, "MOVES", 2):Click()
 assertEq("moves tab opens the page", shownPages(), "BattlemonMoveFrame")
 assertEq("moves tab requests a pool", Battlemon.sent[#Battlemon.sent], "LEARNSET 7")
 
@@ -477,8 +506,8 @@ assertEq("no move edits mid-fight", shownPages(), "BattlemonFrame")
 Battlemon.battle = nil
 Battlemon.battleActive = nil
 Battlemon.state.bag.REVIVE = 2
-Battlemon.Items.REVIVE = { name = "Revive", battle_use = "OnPokemon" }
-Battlemon.Items.POKEBALL = { name = "Poké Ball", battle_use = "OnFoe" }
+Battlemon.Items.REVIVE = { name = "Revive", battle_use = "OnPokemon", pocket = "2" }
+Battlemon.Items.POKEBALL = { name = "Poké Ball", battle_use = "OnFoe", pocket = "3" }
 Battlemon.OpenPanel("bag")
 assertEq("bag page visible", shownPages(), "BattlemonBagFrame")
 Battlemon.sent = {}
@@ -489,6 +518,10 @@ Battlemon.RefreshBag()
 assertEq("a healthy Pokemon is not a revive target", BM_FIND("Abra").bmParent.usable, false)
 BM_FIND("Zubat").bmParent:Click()
 assertEq("reviving the fainted one is sent", Battlemon.sent[#Battlemon.sent], "BAGUSE REVIVE,8")
+BM_FIND("TAKE OUT 1"):GetParent():Click()
+assertEq("TAKE OUT turns one into a WoW item", Battlemon.sent[#Battlemon.sent], "BAGOUT REVIVE,1")
+BM_FIND("FROM WOW BAGS"):GetParent():Click()
+assertEq("FROM WOW BAGS puts them back", Battlemon.sent[#Battlemon.sent], "BAGIN ")
 
 -- The real entry point: a wild encounter arriving with the addon closed.
 Battlemon.battle = nil
@@ -504,11 +537,12 @@ assertEq("battle tab enabled during the encounter", Battlemon.InBattle(), true)
 return table.concat(log, "\n")
 """
 
-CORE = ["Core/Util.lua", "Core/UI.lua", "Core/Profile.lua", "Core/BattleMusic.lua"]
+CORE = ["Core/Util.lua", "Core/UI.lua", "Core/Style.lua", "Core/Profile.lua", "Core/BattleMusic.lua"]
 PANELS = [
     "UI/MainFrame.lua",
     "UI/HubFrame.lua",
     "UI/PartyFrame.lua",
+    "UI/SummaryFrame.lua",
     "UI/DexFrame.lua",
     "UI/MoveFrame.lua",
     "UI/ShopFrame.lua",

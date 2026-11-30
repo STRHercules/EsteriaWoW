@@ -1,0 +1,8 @@
+## Interface: 30300
+## Title: Battlemon Battles
+## Notes: World pet battles, Pokemon teams, wild encounters and player/playerbot duels.
+## Author: Battlemon; reference UI artwork credited in CREDITS.md
+## Version: 1.0.0
+## Dependencies: Battlemon
+## SavedVariables: BattlemonBattlesDB
+BattlemonBattles.lua

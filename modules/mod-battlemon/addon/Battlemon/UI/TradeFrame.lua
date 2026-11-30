@@ -46,6 +46,72 @@ local function paintCard(card, mon)
     card.info:SetText(describe(mon))
 end
 
+local function card(f, label, y)
+    local c = CreateFrame("Frame", nil, f)
+    c:SetSize(340, 120)
+    c:SetPoint("TOPRIGHT", -22, y)
+    local cbg = c:CreateTexture(nil, "BACKGROUND")
+    cbg:SetAllPoints()
+    Battlemon.Fill(cbg, 0.09, 0.11, 0.15, 1)
+    c.label = Battlemon.Font(c, 12, "", 1, 0.82, 0.30)
+    c.label:SetPoint("TOPLEFT", 10, -8)
+    c.label:SetText(label)
+    c.icon = c:CreateTexture(nil, "ARTWORK")
+    c.icon:SetSize(64, 64)
+    c.icon:SetPoint("LEFT", 12, -8)
+    c.name = Battlemon.Font(c, 15, "", 0.94, 0.95, 0.98)
+    c.name:SetPoint("TOPLEFT", 90, -30)
+    c.name:SetJustifyH("LEFT")
+    c.name:SetWidth(240)
+    c.info = Battlemon.Font(c, 12, "", 0.80, 0.84, 0.90)
+    c.info:SetPoint("TOPLEFT", 90, -54)
+    c.info:SetJustifyH("LEFT")
+    c.info:SetJustifyV("TOP")
+    c.info:SetWidth(240)
+    return c
+end
+
+-- The owned-Pokemon picker both windows share: a scrolling list on the left; clicking a row calls onPick(ownedId).
+local function ownedList(f, scrollName, onScroll, onPick)
+    local listFrame = CreateFrame("Frame", nil, f)
+    listFrame:SetPoint("TOPLEFT", 22, -58)
+    listFrame:SetSize(360, VISIBLE * ROW + 6)
+    local bg = listFrame:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    Battlemon.Fill(bg, 0.03, 0.04, 0.06, 0.9)
+    local scroll = CreateFrame("ScrollFrame", scrollName, listFrame, "FauxScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 2, -3)
+    scroll:SetPoint("BOTTOMRIGHT", -26, 3)
+    scroll:SetScript("OnVerticalScroll", function(self, offset)
+        FauxScrollFrame_OnVerticalScroll(self, offset, ROW, onScroll)
+    end)
+    local rows = {}
+    for i = 1, VISIBLE do
+        local btn = Battlemon.MakeOwnedRow(listFrame, ROW, onPick, nil)
+        btn:SetSize(328, ROW - 2)
+        btn:SetPoint("TOPLEFT", 4, -((i - 1) * ROW) - 4)
+        rows[i] = btn
+    end
+    return scroll, rows
+end
+
+local function paintList(scroll, rows, picked)
+    local list = Battlemon.GetSortedOwnedRows()
+    FauxScrollFrame_Update(scroll, #list, VISIBLE, ROW)
+    local offset = FauxScrollFrame_GetOffset(scroll) or 0
+    for i = 1, VISIBLE do
+        local row = list[offset + i]
+        local btn = rows[i]
+        if row then
+            btn:Show()
+            Battlemon.PaintOwnedRow(btn, row, picked, nil, "party")
+        else
+            btn:Hide()
+            btn.ownedId = nil
+        end
+    end
+end
+
 function Battlemon.RefreshTrade()
     if not ui or not ui.frame:IsShown() then
         return
@@ -56,20 +122,7 @@ function Battlemon.RefreshTrade()
     paintCard(ui.theirs, t.theirs)
     ui.theirsLabel:SetText((t.partner or "They") .. " offers")
 
-    local list = Battlemon.GetSortedOwnedRows()
-    FauxScrollFrame_Update(ui.scroll, #list, VISIBLE, ROW)
-    local offset = FauxScrollFrame_GetOffset(ui.scroll) or 0
-    for i = 1, VISIBLE do
-        local row = list[offset + i]
-        local btn = ui.rows[i]
-        if row then
-            btn:Show()
-            Battlemon.PaintOwnedRow(btn, row, selectedId, nil, "party")
-        else
-            btn:Hide()
-            btn.ownedId = nil
-        end
-    end
+    paintList(ui.scroll, ui.rows, selectedId)
 
     local anything = t.mine ~= nil or t.theirs ~= nil
     Battlemon.SetButtonEnabled(ui.offer, selectedId ~= 0)
@@ -96,55 +149,14 @@ local function build()
     local title = Battlemon.Font(f, 20, "", 1, 0.90, 0.40)
     title:SetPoint("TOP", 0, -16)
 
-    local listFrame = CreateFrame("Frame", nil, f)
-    listFrame:SetPoint("TOPLEFT", 22, -58)
-    listFrame:SetSize(360, VISIBLE * ROW + 6)
-    local bg = listFrame:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    Battlemon.Fill(bg, 0.03, 0.04, 0.06, 0.9)
-    local scroll = CreateFrame("ScrollFrame", "BattlemonTradeScroll", listFrame, "FauxScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 2, -3)
-    scroll:SetPoint("BOTTOMRIGHT", -26, 3)
-    scroll:SetScript("OnVerticalScroll", function(self, offset)
-        FauxScrollFrame_OnVerticalScroll(self, offset, ROW, function() Battlemon.RefreshTrade() end)
-    end)
-    local rows = {}
-    for i = 1, VISIBLE do
-        local btn = Battlemon.MakeOwnedRow(listFrame, ROW, function(ownedId)
+    local scroll, rows = ownedList(f, "BattlemonTradeScroll", function() Battlemon.RefreshTrade() end,
+        function(ownedId)
             selectedId = ownedId
             Battlemon.RefreshTrade()
-        end, nil)
-        btn:SetSize(328, ROW - 2)
-        btn:SetPoint("TOPLEFT", 4, -((i - 1) * ROW) - 4)
-        rows[i] = btn
-    end
+        end)
 
-    local function card(label, y)
-        local c = CreateFrame("Frame", nil, f)
-        c:SetSize(340, 120)
-        c:SetPoint("TOPRIGHT", -22, y)
-        local cbg = c:CreateTexture(nil, "BACKGROUND")
-        cbg:SetAllPoints()
-        Battlemon.Fill(cbg, 0.09, 0.11, 0.15, 1)
-        c.label = Battlemon.Font(c, 12, "", 1, 0.82, 0.30)
-        c.label:SetPoint("TOPLEFT", 10, -8)
-        c.label:SetText(label)
-        c.icon = c:CreateTexture(nil, "ARTWORK")
-        c.icon:SetSize(64, 64)
-        c.icon:SetPoint("LEFT", 12, -8)
-        c.name = Battlemon.Font(c, 15, "", 0.94, 0.95, 0.98)
-        c.name:SetPoint("TOPLEFT", 90, -30)
-        c.name:SetJustifyH("LEFT")
-        c.name:SetWidth(240)
-        c.info = Battlemon.Font(c, 12, "", 0.80, 0.84, 0.90)
-        c.info:SetPoint("TOPLEFT", 90, -54)
-        c.info:SetJustifyH("LEFT")
-        c.info:SetJustifyV("TOP")
-        c.info:SetWidth(240)
-        return c
-    end
-    local mine = card("You offer", -58)
-    local theirs = card("They offer", -192)
+    local mine = card(f, "You offer", -58)
+    local theirs = card(f, "They offer", -192)
     local theirsLabel = theirs.label
 
     local offer = Battlemon.MakeTextButton(f, 170, 36, "OFFER SELECTED", function()
@@ -208,14 +220,140 @@ local function buildInvite()
     return invite
 end
 
--- Slash and button entry point. With no name it uses your target, if that is a player.
+-- Wonder Trade ---------------------------------------------------------------------------------------------------
+-- Put one Pokémon up and get a random one back: from another trainer wonder-trading at the same moment, or else from
+-- the server's reserve. The server decides everything (TRADE WONDER id / WONDERCANCEL); this window shows three
+-- states: picking (idle), waiting for a partner (wait) and the result (done).
+
+local wonder
+local wonderPick = 0
+
+Battlemon.state.wonder = Battlemon.state.wonder or { phase = "idle" }
+
+local function wonderState()
+    return Battlemon.state.wonder
+end
+
+function Battlemon.RefreshWonder()
+    if not wonder or not wonder.frame:IsShown() then
+        return
+    end
+    local w = wonderState()
+    paintList(wonder.scroll, wonder.rows, wonderPick)
+    local result = wonder.result
+    if w.phase == "done" and w.got then
+        result.label:SetText("You received")
+        paintCard(result, w.got)
+        result.info:SetText(describe(w.got) .. "\nOT: " .. ((w.got.ot ~= "" and w.got.ot) or "unknown")
+            .. "\nFrom: " .. ((w.from ~= "" and w.from) or "the Wonder Trade reserve"))
+        wonder.status:SetText("Wonder Trade complete! Pick another Pokémon to go again.")
+    else
+        result.label:SetText("You offer")
+        local row = (Battlemon.state.owned or {})[w.phase == "wait" and w.offered or wonderPick]
+        paintCard(result, row and { formId = row.formId, level = row.level, shiny = row.shiny, gender = row.gender,
+                                    moves = row.move or {}, name = row.name })
+        if w.phase == "wait" then
+            wonder.status:SetText("Looking for another trainer… If nobody joins soon, a Pokémon comes from the "
+                .. "Wonder Trade reserve.")
+        else
+            wonder.status:SetText("Pick a Pokémon and press WONDER TRADE. You get a random Pokémon back, from another "
+                .. "trainer or the reserve.")
+        end
+    end
+    Battlemon.SetButtonEnabled(wonder.go, w.phase ~= "wait" and wonderPick ~= 0)
+    Battlemon.SetButtonEnabled(wonder.cancel, w.phase == "wait")
+end
+
+local function buildWonder()
+    if wonder then
+        return wonder
+    end
+    local f = Battlemon.MakeWindow("BattlemonWonderFrame", 780, 540)
+    local title = Battlemon.Font(f, 20, "", 1, 0.90, 0.40)
+    title:SetPoint("TOP", 0, -16)
+    title:SetText("Wonder Trade")
+    local scroll, rows = ownedList(f, "BattlemonWonderScroll", function() Battlemon.RefreshWonder() end,
+        function(ownedId)
+            local w = wonderState()
+            if w.phase == "wait" then
+                return -- the offer is with the server; cancel first to change it
+            end
+            wonderPick = ownedId
+            w.phase = "idle"
+            Battlemon.RefreshWonder()
+        end)
+    local result = card(f, "You offer", -58)
+    result:SetHeight(170)
+    local status = Battlemon.Font(f, 13, "", 0.92, 0.94, 0.98)
+    status:SetPoint("TOPRIGHT", -22, -250)
+    status:SetWidth(340)
+    status:SetJustifyH("LEFT")
+    local go = Battlemon.MakeTextButton(f, 200, 46, "WONDER TRADE", function()
+        if wonderPick ~= 0 then
+            send("WONDER", tostring(wonderPick))
+        end
+    end, 0.20, 0.34, 0.16)
+    go:SetPoint("BOTTOMRIGHT", -22, 24)
+    local cancel = Battlemon.MakeTextButton(f, 150, 46, "STOP WAITING", function()
+        send("WONDERCANCEL")
+    end, 0.34, 0.18, 0.16)
+    cancel:SetPoint("RIGHT", go, "LEFT", -12, 0)
+    f:SetScript("OnShow", function()
+        Battlemon.Send("PARTY")
+        Battlemon.RefreshWonder()
+    end)
+    f:Hide()
+    wonder = { frame = f, scroll = scroll, rows = rows, result = result, status = status, go = go, cancel = cancel }
+    return wonder
+end
+
+function Battlemon.BuildWonder()
+    return buildWonder().frame
+end
+
+-- A page of the main window (its WONDER TRADE row), or its own window in separate-windows mode.
+function Battlemon.ShowWonderTrade()
+    if Battlemon.Unified() then
+        Battlemon.OpenPanel("wonder")
+        Battlemon.RefreshWonder()
+        return
+    end
+    local w = buildWonder()
+    if not w.frame:IsShown() then
+        w.frame:Show()
+        Battlemon.ES.PopIn("bm-wonder", w.frame)
+    end
+    Battlemon.RefreshWonder()
+end
+
+Battlemon.OnNet("WONDER", function(a)
+    local w = wonderState()
+    if a[2] == "WAIT" then
+        w.phase, w.offered = "wait", tonumber(a[3]) or 0
+    elseif a[2] == "DONE" then
+        w.phase, w.from, w.offered = "done", a[3] or "", 0
+        w.got = { formId = tonumber(a[4]) or 0, level = tonumber(a[5]) or 1, shiny = (a[6] == "1"),
+                  gender = a[7] or "N", moves = { a[8] or "", a[9] or "", a[10] or "", a[11] or "" }, name = a[12] or "", ot = a[13] or "" }
+        wonderPick = 0
+        Battlemon.ShowWonderTrade()
+    elseif a[2] == "END" then
+        w.phase, w.offered = "idle", 0
+        Battlemon.Print("Wonder Trade: " .. (a[3] or "ended."))
+    end
+    Battlemon.RefreshWonder()
+end)
+
+-- Slash and button entry point. With no name it uses your target, if that is a player; with neither it opens
+-- Wonder Trade.
 function Battlemon.StartTrade(name)
     name = name and string.gsub(name, "^%s*(.-)%s*$", "%1") or ""
     if name == "" and UnitExists and UnitExists("target") and UnitIsPlayer("target") then
         name = UnitName("target") or ""
     end
     if name == "" then
-        Battlemon.Print("Usage: |cffffff00/bm trade <player>|r (or target a player first).")
+        Battlemon.Print("Usage: |cffffff00/bm trade <player>|r (or target a player first). With nobody to trade "
+            .. "with, Wonder Trade is open: |cffffff00/bm wonder|r.")
+        Battlemon.ShowWonderTrade()
         return
     end
     send("INVITE", name)
@@ -227,6 +365,7 @@ Battlemon.OnNet("TRADEINVITE", function(a)
     local w = buildInvite()
     w.text:SetText((a[2] or "Someone") .. " wants to trade Pokémon with you.")
     w.frame:Show()
+    Battlemon.ES.PopIn("bm-tradeinvite", w.frame)
 end)
 
 Battlemon.OnNet("TRADE", function(a)
@@ -241,6 +380,7 @@ Battlemon.OnNet("TRADE", function(a)
     if not w.frame:IsShown() then
         selectedId = 0
         w.frame:Show()
+        Battlemon.ES.PopIn("bm-trade", w.frame)
     end
     Battlemon.RefreshTrade()
 end)

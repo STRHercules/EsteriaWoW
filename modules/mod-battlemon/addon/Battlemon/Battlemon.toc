@@ -26,10 +26,13 @@ Data\Models4.lua
 Data\Models5.lua
 Data\Models6.lua
 Data\Models7.lua
+Data\Habitat.lua
+Data\Wild.lua
 
 # Core
 Core\Util.lua
 Core\UI.lua
+Core\Style.lua
 Core\CSV.lua
 Core\Data.lua
 Core\Formulas.lua
@@ -44,6 +47,7 @@ Core\Profile.lua
 UI\MainFrame.lua
 UI\HubFrame.lua
 UI\PartyFrame.lua
+UI\SummaryFrame.lua
 UI\TeamsFrame.lua
 UI\DexFrame.lua
 UI\MoveFrame.lua
@@ -52,8 +56,19 @@ UI\BagFrame.lua
 UI\BattleFrame.lua
 UI\AdminFrame.lua
 UI\LearnPrompt.lua
+UI\LevelUpToast.lua
+UI\OptionsFrame.lua
+UI\PenFrame.lua
+UI\EggFrame.lua
+UI\ChallengeFrame.lua
+UI\FrontierFrame.lua
+UI\RideFitterFrame.lua
+UI\TrainerCardFrame.lua
+UI\EvolvePrompt.lua
 UI\TradeFrame.lua
+UI\AuctionFrame.lua
 UI\ItemPicker.lua
+UI\DexNavFrame.lua
 
 # Bootstrap
 Battlemon.lua

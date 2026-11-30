@@ -113,7 +113,8 @@ def skin_positions(vertices, weights, transforms):
     return result
 
 
-def prepare(model_path, animation_paths, height=1.0, fps=30, static_bind_pose=False, source_transform=None):
+def prepare(model_path, animation_paths, height=1.0, fps=30, static_bind_pose=False, source_transform=None,
+            extra_sequences=(), checks=True):
     model = read_bmd(model_path)
     if not len(model['vertices']) or len(model['bones']) > 256:
         raise ValueError('Empty model or too many bones for one skin section')
@@ -198,7 +199,8 @@ def prepare(model_path, animation_paths, height=1.0, fps=30, static_bind_pose=Fa
     source_error = 0.0
     unlimited_error = 0.0
     from source_skinning import source_positions
-    for matrices in animations.values():
+    # checks=False (fly_clip.py) skips the four-weight error measure and the posed bounds of Stand/Walk/Run.
+    for matrices in (animations.values() if checks else ()):
         original = source_positions(model['vertices'], raw_source_weights, matrices)
         unlimited = skin_positions(model['vertices'], source_weights, matrices)
         reduced = skin_positions(model['vertices'], weights, matrices)
@@ -206,7 +208,8 @@ def prepare(model_path, animation_paths, height=1.0, fps=30, static_bind_pose=Fa
         unlimited_error = max(unlimited_error, float(np.linalg.norm(unlimited-reduced, axis=2).max()) * scale * source_scale)
     sequences = []
     all_positions = []
-    for sequence_id, name, speed in [(0, 'idle', 0), (4, 'walk', 2.5), (5, 'walk', 7.0)]:
+    # extra_sequences: (id, animation name, speed) after Stand/Walk/Run, e.g. tools/pixelmon/fly_clip.py.
+    for sequence_id, name, speed in [(0, 'idle', 0), (4, 'walk', 2.5), (5, 'walk', 7.0), *extra_sequences]:
         matrices = conversion @ animations[name] @ inv_conversion
         times = np.rint(np.arange(len(matrices)) * 1000/fps).astype(int)
         # Explicit final key closes the loop without referencing another sequence.
@@ -217,7 +220,10 @@ def prepare(model_path, animation_paths, height=1.0, fps=30, static_bind_pose=Fa
         for f in range(1, len(quats)):
             signs = np.sum(quats[f-1] * quats[f], axis=1) < 0
             quats[f, signs] *= -1
-        posed = skin_positions(vertices, weights, matrices)
+        if not checks and sequence_id in (0, 4, 5):
+            posed = vertices[None, :, :3]
+        else:
+            posed = skin_positions(vertices, weights, matrices)
         all_positions.append(posed)
         sequences.append(dict(id=sequence_id, name=name, speed=speed, duration=duration,
                               times=times, translations=matrices[:, :, :3, 3], rotations=quats,

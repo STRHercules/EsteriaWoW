@@ -16,6 +16,8 @@ struct BattlemonSession
     uint32 guid = 0;
     ObjectGuid playerGuid;
     Player* player = nullptr;
+    // True for a Pocketmon (sidecar) connection; the in-game addon leaves it false.
+    bool remote = false;
     std::vector<std::string> outbox;
 };
 

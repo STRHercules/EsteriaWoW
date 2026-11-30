@@ -22,6 +22,95 @@ function Battlemon.EnsureProfileDB()
     if type(BattlemonDB.battleMusicTheme) ~= "string" then
         BattlemonDB.battleMusicTheme = "random"
     end
+    if type(BattlemonDB.options) ~= "table" then
+        BattlemonDB.options = {}
+    end
+end
+
+-- Options kept on this client (BattlemonDB.options). The server-side ones (expshare, battlespeed) live in
+-- Battlemon.state.serverOptions and change through Battlemon.SetServerOption.
+local OPTION_DEFAULTS = {
+    transition = true,       -- the curtain cut into and out of a battle
+    toasts = true,           -- catch and encounter cards
+    levelUpWindow = true,    -- the level-up stats box
+    announcements = true,    -- [Battlemon] world announcements (outbreaks) in chat
+    nickname = true,         -- offer a nickname after a catch
+    learnMoves = "ask",      -- ask | skip: a fifth move offer is declined without asking
+    evolve = "ask",          -- ask | always | never
+    music = true,            -- battle music
+    cries = true,            -- Pokémon cries (battle start, send-outs, faints, the Pokédex)
+    uiSounds = true,         -- button clicks
+    uiScale = 1.0,
+    reduceMotion = false,
+}
+
+function Battlemon.GetOption(key)
+    Battlemon.EnsureProfileDB()
+    local value = BattlemonDB.options[key]
+    if value == nil then
+        return OPTION_DEFAULTS[key]
+    end
+    return value
+end
+
+function Battlemon.SetOption(key, value)
+    Battlemon.EnsureProfileDB()
+    BattlemonDB.options[key] = value
+    if key == "reduceMotion" then
+        Battlemon.ES.reduceMotion = value and true or false
+    elseif key == "uiScale" and Battlemon.ApplyUIScale then
+        Battlemon.ApplyUIScale()
+    end
+end
+
+function Battlemon.GetServerOption(key, fallback)
+    local opts = Battlemon.state.serverOptions or {}
+    return opts[key] ~= nil and opts[key] or fallback
+end
+
+function Battlemon.SetServerOption(key, value)
+    Battlemon.Send("OPTION", key .. "\t" .. tostring(value))
+end
+
+-- A Pokémon's cry (Cries/<species id>.mp3, made by tools/build_cries.py; missing ones are simply silent). Cries
+-- asked for together play one after another rather than over each other. now: skip the queue (the Dex button).
+local cryQueue, cryFrame, cryNext = {}, nil, 0
+local CRY_GAP = 1.1
+local function playNow(speciesId)
+    pcall(PlaySoundFile, "Interface\\AddOns\\Battlemon\\Cries\\" .. speciesId .. ".mp3")
+end
+function Battlemon.PlayCry(speciesId, fainted, now)
+    speciesId = tonumber(speciesId)
+    if not speciesId or speciesId <= 0 or not Battlemon.GetOption("cries") or not PlaySoundFile then
+        return
+    end
+    local clock = GetTime and GetTime() or 0
+    if now or (clock >= cryNext and #cryQueue == 0) then
+        playNow(speciesId)
+        cryNext = clock + CRY_GAP
+        return
+    end
+    cryQueue[#cryQueue + 1] = speciesId
+    if not cryFrame and CreateFrame then
+        cryFrame = CreateFrame("Frame")
+        cryFrame:SetScript("OnUpdate", function(self)
+            local t = GetTime()
+            if t < cryNext or #cryQueue == 0 then
+                if #cryQueue == 0 then self:Hide() end
+                return
+            end
+            playNow(table.remove(cryQueue, 1))
+            cryNext = t + CRY_GAP
+        end)
+    end
+    if cryFrame then cryFrame:Show() end
+end
+
+-- The click every Battlemon button makes, unless Options turned UI sounds off.
+function Battlemon.ClickSound()
+    if Battlemon.GetOption("uiSounds") then
+        pcall(PlaySound, "igMainMenuOptionCheckBoxOn")
+    end
 end
 
 function Battlemon.IsFavorite(ownedId)
@@ -86,6 +175,69 @@ function Battlemon.CyclePartySort()
     return Battlemon.partySortMode
 end
 
+-- What a Pokemon is called: its nickname, else its form / species name.
+function Battlemon.OwnedName(row)
+    if row and (row.nick or "") ~= "" then
+        return row.nick
+    end
+    return row and Battlemon.FormName(row.formId, row.name) or "???"
+end
+
+-- A name that fits a small label: the form note in brackets goes first ("Charizard (Zombie, Statue form)" ->
+-- "Charizard"), then the end is cut. The full name stays on the Summary.
+function Battlemon.ShortName(row, maxChars)
+    local name = Battlemon.OwnedName(row)
+    maxChars = maxChars or 18
+    if string.len(name) > maxChars then
+        name = string.gsub(name, "%s*%b()", "")
+    end
+    if string.len(name) > maxChars then
+        name = string.sub(name, 1, maxChars - 2) .. ".."
+    end
+    return name
+end
+
+-- The name of storage box n (1-8): what the player called it, else "Box n".
+function Battlemon.BoxName(n)
+    local name = ((Battlemon.state.boxes or {})[n]) or ""
+    return name ~= "" and name or ("Box " .. n)
+end
+
+-- Pokerus on a row: a purple PKRS tag while infected, a small smiley once cured.
+function Battlemon.PokerusTag(row)
+    if (row and row.pokerus) == 1 then
+        return "  |cffc070ffPKRS|r"
+    elseif (row and row.pokerus) == 2 then
+        return "  |cff9a80c0:)|r"
+    end
+    return ""
+end
+
+-- Rows that match a storage box (0 = every box) and a search text (name, nickname, species, type or held item).
+function Battlemon.FilterOwnedRows(rows, box, search)
+    local needle = string.lower(string.gsub(search or "", "^%s*(.-)%s*$", "%1"))
+    if (box or 0) == 0 and needle == "" then
+        return rows
+    end
+    local out = {}
+    for _, row in ipairs(rows) do
+        local ok = (box or 0) == 0 or (row.box or 0) == box
+        if ok and needle ~= "" then
+            local form = (Battlemon.Forms or {})[row.formId or 0]
+            local species = form and (Battlemon.Species or {})[form.species_id]
+            local item = (Battlemon.Items or {})[row.held or ""]
+            local hay = string.lower(table.concat({ row.nick or "", Battlemon.FormName(row.formId, row.name) or "",
+                species and species.name or "", species and species.type1 or "", species and species.type2 or "",
+                item and item.name or "" }, " "))
+            ok = string.find(hay, needle, 1, true) ~= nil
+        end
+        if ok then
+            table.insert(out, row)
+        end
+    end
+    return out
+end
+
 function Battlemon.GetSortedOwnedRows(mode)
     mode = mode or Battlemon.partySortMode or "Default"
     local rows = {}
@@ -95,7 +247,7 @@ function Battlemon.GetSortedOwnedRows(mode)
 
     local names = {}
     for i = 1, #rows do
-        names[rows[i]] = string.lower(Battlemon.FormName(rows[i].formId, rows[i].name) or "")
+        names[rows[i]] = string.lower(Battlemon.OwnedName(rows[i]))
     end
 
     table.sort(rows, function(a, b)
@@ -261,30 +413,39 @@ function Battlemon.OwnedFaintTag(row)
     return string.format("   |cffd05050FAINTED|r |cff8a8f99%dm|r", math.ceil(secs / 60))
 end
 
+-- The Pixelmon item art installed by tools/stage_item_icons.py (Interface\Icons\BM_<INTERNAL>.blp).
+function Battlemon.ItemIcon(internal)
+    return "Interface\\Icons\\BM_" .. (internal or "")
+end
+Battlemon.HELD_BADGE = "Interface\\Icons\\BM_HeldItem"
+
 function Battlemon.PaintOwnedRow(btn, row, selectedId, slotNum, slotStyle)
     btn.ownedId = row.id
     Battlemon.SetPokemonTexture(btn.icon, "Front", Battlemon.FormSprite(row.formId, row.sprite), row.shiny)
-    btn.name:SetText(Battlemon.ShinyName(Battlemon.FormName(row.formId, row.name), row.shiny))
+    if (row.held or "") ~= "" then btn.held:Show() else btn.held:Hide() end
+    local shown = Battlemon.ShortName(row, 22)
+    btn.name:SetText(Battlemon.ShinyName(shown, row.shiny))
 
     local slotText = ""
     if slotNum then
         if slotStyle == "draft" then
-            slotText = string.format("   |cffffd45aSLOT %d|r", slotNum)
+            slotText = string.format("  |cffffd45aS%d|r", slotNum)
         else
-            slotText = string.format("   |cffffd45aslot %d|r", slotNum)
+            slotText = string.format("  |cffffd45aS%d|r", slotNum)
         end
     end
-    btn.info:SetText(string.format("Lv.%d   |cff6f7480#%d|r%s%s",
-        row.level or 1, row.id or 0, slotText, Battlemon.OwnedFaintTag(row)))
+    local boxText = (row.box or 0) > 0 and ("  |cff8a8f99B" .. row.box .. "|r") or ""
+    btn.info:SetText(string.format("Lv.%d  |cff6f7480#%d|r%s%s%s%s",
+        row.level or 1, row.id or 0, slotText, boxText, Battlemon.PokerusTag(row), Battlemon.OwnedFaintTag(row)))
 
     local fav = Battlemon.IsFavorite(row.id)
     btn.star:SetText(fav and "|cffffd200*|r" or "|cff6f7480*|r")
 
     if row.id == selectedId then
-        Battlemon.Fill(btn.bg, 0.34, 0.28, 0.10, 1)
+        Battlemon.Fill(btn.bg, 0.20, 0.15, 0.06, 1)
         btn.name:SetTextColor(1, 0.92, 0.55)
     else
-        Battlemon.Fill(btn.bg, 0.12, 0.13, 0.17, 1)
+        Battlemon.Fill(btn.bg, 0.075, 0.085, 0.115, 1)
         btn.name:SetTextColor(0.94, 0.95, 0.98)
     end
 end
@@ -308,12 +469,19 @@ function Battlemon.MakeOwnedRow(parent, rowH, onSelect, onStar)
     end)
 
     btn.icon = btn:CreateTexture(nil, "ARTWORK")
-    btn.icon:SetSize(30, 30)
+    btn.icon:SetSize(36, 36)
     btn.icon:SetPoint("LEFT", 20, 0)
+    -- The held-item badge on the portrait's corner.
+    btn.held = btn:CreateTexture(nil, "OVERLAY")
+    btn.held:SetSize(14, 14)
+    btn.held:SetPoint("BOTTOMRIGHT", btn.icon, "BOTTOMRIGHT", 2, -2)
+    btn.held:SetTexture(Battlemon.HELD_BADGE)
+    btn.held:Hide()
     btn.name = Battlemon.Font(btn, 14, "", 0.94, 0.95, 0.98)
-    btn.name:SetPoint("LEFT", 54, 0)
+    btn.name:SetPoint("LEFT", 60, 0)
     btn.name:SetJustifyH("LEFT")
-    btn.name:SetWidth(190)
+    btn.name:SetWidth(180)
+    btn.name:SetHeight(16)
     btn.info = Battlemon.Font(btn, 12, "", 0.78, 0.82, 0.88)
     btn.info:SetPoint("RIGHT", -8, 0)
     btn.info:SetJustifyH("RIGHT")

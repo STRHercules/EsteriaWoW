@@ -7,7 +7,7 @@ local selectedSlot = 1
 local filter = ""
 local freeOnly = false
 local ROW = 24
-local VISIBLE = 15
+local VISIBLE = 17
 
 -- The server refuses move changes mid-battle; mirror that in the UI so the
 -- button never looks available when it isn't. BattleFrame owns the answer.
@@ -111,6 +111,7 @@ function Battlemon.RefreshMoves()
     if not ui or not ui.frame:IsShown() then
         return
     end
+    local ES = Battlemon.ES
     local ls = learnset()
     local row = (Battlemon.state.owned or {})[ownedId]
 
@@ -120,8 +121,9 @@ function Battlemon.RefreshMoves()
             row.level or 1, pointsLeft(), ls.cost or 0))
         Battlemon.SetPokemonTexture(ui.icon, "Front", Battlemon.FormSprite(row.formId, row.sprite), row.shiny)
         ui.icon:Show()
+        ES.Turntable(ui.icon, 0.3)
     else
-        ui.title:SetText("Moves")
+        ui.title:SetText("MOVES")
         ui.sub:SetText("")
         ui.icon:Hide()
     end
@@ -133,17 +135,21 @@ function Battlemon.RefreshMoves()
             btn.name:SetText("(empty)")
             btn.name:SetTextColor(0.55, 0.56, 0.60)
             btn.info:SetText("")
+            btn.pill:SetType("")
+            Battlemon.Fill(btn.stripe, ES.GOLD_DIM[1], ES.GOLD_DIM[2], ES.GOLD_DIM[3], 0.4)
         else
             btn.name:SetText(moveLabel(picks[i]))
-            btn.name:SetTextColor(Battlemon.TypeRGB(mv and mv.type))
+            btn.name:SetTextColor(ES.TEXT[1], ES.TEXT[2], ES.TEXT[3])
             btn.info:SetText(mv and string.format("%s   ·   Pow %s   ·   PP %s",
                 mv.category or "", tostring(mv.power or "-"), tostring(mv.pp or "-")) or "")
+            btn.pill:SetType(mv and mv.type or "")
+            local r, g, b = Battlemon.TypeRGB(mv and mv.type)
+            Battlemon.Fill(btn.stripe, r, g, b, 1)
         end
-        if i == selectedSlot then
-            Battlemon.Fill(btn.bg, 0.34, 0.28, 0.10, 1)
-        else
-            Battlemon.Fill(btn.bg, 0.11, 0.12, 0.16, 1)
-        end
+        local chosen = i == selectedSlot
+        local fill = chosen and { 0.16, 0.12, 0.05 } or ES.PANEL
+        Battlemon.Fill(btn.bg, fill[1], fill[2], fill[3], 1)
+        ES.Tint(btn.lines, chosen and ES.GOLD or ES.GOLD_DIM, 1)
     end
 
     local list = poolEntries()
@@ -156,8 +162,10 @@ function Battlemon.RefreshMoves()
             btn:Show()
             btn.internal = e.entry.internal
             btn.name:SetText(e.name)
-            btn.name:SetTextColor(Battlemon.TypeRGB(e.def and e.def.type))
             local mv = e.def
+            local r, g, b = Battlemon.TypeRGB(mv and mv.type)
+            btn.name:SetTextColor(r, g, b)
+            Battlemon.Fill(btn.stripe, r, g, b, 1)
             btn.info:SetText(mv and string.format("%s  ·  %s  ·  Pow %s  ·  PP %s",
                 mv.type or "", mv.category or "", tostring(mv.power or "-"), tostring(mv.pp or "-")) or "")
             if not e.entry.tutor then
@@ -173,9 +181,11 @@ function Battlemon.RefreshMoves()
                 btn.tag:SetTextColor(1, 0.82, 0.36)
             end
             if isPicked(e.entry.internal) then
-                Battlemon.Fill(btn.bg, 0.16, 0.26, 0.16, 1)
+                Battlemon.Fill(btn.bg, 0.08, 0.14, 0.09, 1)
+                btn.check:Show()
             else
-                Battlemon.Fill(btn.bg, 0.08, 0.09, 0.12, 1)
+                Battlemon.Fill(btn.bg, ES.INK[1], ES.INK[2], ES.INK[3], 1)
+                btn.check:Hide()
             end
         else
             btn:Hide()
@@ -195,53 +205,57 @@ function Battlemon.RefreshMoves()
     end
     Battlemon.SetButtonEnabled(ui.save, ls.ready and cost <= pointsLeft())
     ui.freeBtn.text:SetText(freeOnly and "ALL MOVES" or "FREE ONLY")
+    if freeOnly then
+        ES.Tint(ui.freeBtn.lines, ES.GOOD, 1)
+    else
+        ES.Tint(ui.freeBtn.lines, ES.GOLD_DIM, 1)
+    end
 end
 
 local function build()
     if ui then
         return ui
     end
+    local ES = Battlemon.ES
     local f = Battlemon.MakeWindow("BattlemonMoveFrame", 848, 552)
 
-    local banner = f:CreateTexture(nil, "ARTWORK")
-    banner:SetPoint("TOPLEFT", 4, -4)
-    banner:SetPoint("TOPRIGHT", -4, -4)
-    banner:SetHeight(62)
-    banner:SetTexture(Battlemon.Media("bg_mountain"))
-    local shade = f:CreateTexture(nil, "ARTWORK")
-    shade:SetAllPoints(banner)
-    Battlemon.Fill(shade, 0, 0, 0, 0.45)
+    local title, sub = ES.Header(f, "MOVES")
 
-    local icon = f:CreateTexture(nil, "OVERLAY")
-    icon:SetSize(44, 44)
-    icon:SetPoint("TOPLEFT", 16, -8)
-
-    local title = Battlemon.Font(f, 20, "", 1, 0.90, 0.40)
-    title:SetPoint("TOP", 0, -14)
-    title:SetText("Moves")
-
-    local sub = Battlemon.Font(f, 12, "", 0.86, 0.90, 0.96)
-    sub:SetPoint("TOP", title, "BOTTOM", 0, -4)
+    -- Left column: the Pokémon on a small turntable, then its four slots.
+    local stage = ES.Card(f, 300, 132)
+    stage:SetPoint("TOPLEFT", 16, -68)
+    local scene = ES.Gradient(stage:CreateTexture(nil, "BORDER"), "VERTICAL", ES.INK, 1, { 0.12, 0.10, 0.06 }, 1)
+    scene:SetPoint("TOPLEFT", 1, -1)
+    scene:SetPoint("BOTTOMRIGHT", -1, 1)
+    local icon = stage:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(296, 128)
+    icon:SetPoint("CENTER")
 
     local slots = {}
     for i = 1, 4 do
         local btn = CreateFrame("Button", nil, f)
-        btn:SetSize(300, 54)
-        btn:SetPoint("TOPLEFT", 18, -78 - ((i - 1) * 60))
-        btn.bg = btn:CreateTexture(nil, "BACKGROUND")
+        btn:SetSize(300, 58)
+        btn:SetPoint("TOPLEFT", 16, -208 - ((i - 1) * 64))
+        btn.bg = ES.Solid(btn, "BACKGROUND", ES.PANEL, 1)
         btn.bg:SetAllPoints()
-        Battlemon.Fill(btn.bg, 0.11, 0.12, 0.16, 1)
-        btn.slot = Battlemon.Font(btn, 11, "", 1, 0.82, 0.30)
-        btn.slot:SetPoint("TOPLEFT", 8, -6)
+        btn.lines = ES.Border(btn, ES.GOLD_DIM)
+        btn.stripe = ES.Stripe(btn)
+        btn.slot = ES.Text(btn, 10, ES.GOLD)
+        btn.slot:SetPoint("TOPLEFT", 12, -7)
         btn.slot:SetText("MOVE " .. i)
-        btn.name = Battlemon.Font(btn, 15, "", 0.94, 0.95, 0.98)
-        btn.name:SetPoint("TOPLEFT", 66, -6)
+        btn.pill = ES.TypePill(btn, 64)
+        btn.pill:SetPoint("TOPRIGHT", -8, -7)
+        btn.name = ES.Text(btn, 14, ES.TEXT)
+        btn.name:SetPoint("TOPLEFT", 12, -22)
         btn.name:SetJustifyH("LEFT")
-        btn.info = Battlemon.Font(btn, 11, "", 0.76, 0.80, 0.86)
-        btn.info:SetPoint("BOTTOMLEFT", 66, 7)
+        btn.info = ES.Text(btn, 11, ES.MUTED)
+        btn.info:SetPoint("BOTTOMLEFT", 12, 6)
         btn.info:SetJustifyH("LEFT")
         btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        btn:SetScript("OnEnter", function(self) ES.Tint(self.lines, ES.GOLD, 1) end)
+        btn:SetScript("OnLeave", function() Battlemon.RefreshMoves() end)
         btn:SetScript("OnClick", function(_, button)
+            Battlemon.ClickSound()
             if button == "RightButton" then
                 picks[i] = ""
             end
@@ -251,12 +265,32 @@ local function build()
         slots[i] = btn
     end
 
-    local search = CreateFrame("EditBox", "BattlemonMoveSearch", f, "InputBoxTemplate")
-    search:SetSize(240, 20)
-    search:SetPoint("TOPLEFT", 344, -80)
-    search:SetAutoFocus(false)
+    local hint = ES.Text(f, 11, ES.MUTED)
+    hint:SetPoint("TOPLEFT", 18, -466)
+    hint:SetWidth(296)
+    hint:SetJustifyH("LEFT")
+
+    local save = ES.Button(f, 180, 36, "SAVE MOVES", function()
+        local parts = { tostring(ownedId) }
+        for i = 1, 4 do
+            table.insert(parts, picks[i])
+        end
+        Battlemon.Send("SETMOVES", table.concat(parts, ","))
+    end, true)
+    save:SetPoint("BOTTOMLEFT", 16, 16)
+
+    local revert = ES.Button(f, 112, 36, "REVERT", function()
+        resetPicks()
+        Battlemon.RefreshMoves()
+    end)
+    revert:SetPoint("LEFT", save, "RIGHT", 8, 0)
+
+    -- Right column: search, the free-only toggle, and the move pool.
+    local search = ES.EditBox(f, 360, 26, "BattlemonMoveSearch", "Search by move or type")
+    search:SetPoint("TOPLEFT", 332, -68)
     search:SetMaxLetters(24)
     search:SetScript("OnTextChanged", function(self)
+        self.bmSync(self)
         filter = self:GetText() or ""
         if ui then
             FauxScrollFrame_SetOffset(ui.scroll, 0)
@@ -272,28 +306,18 @@ local function build()
         self:ClearFocus()
     end)
 
-    local freeBtn
-    freeBtn = Battlemon.MakeTextButton(f, 106, 22, "FREE ONLY", function()
+    local freeBtn = ES.Button(f, 124, 26, "FREE ONLY", function()
         freeOnly = not freeOnly
-        if freeOnly then
-            freeBtn:SetTint(0.16, 0.30, 0.18)
-        else
-            freeBtn:SetTint(0.18, 0.20, 0.27)
-        end
         Battlemon.RefreshMoves()
     end)
-    freeBtn:SetPoint("TOPRIGHT", -18, -78)
+    freeBtn:SetPoint("TOPRIGHT", -16, -68)
 
-    local listFrame = CreateFrame("Frame", nil, f)
-    listFrame:SetPoint("TOPLEFT", 336, -108)
-    listFrame:SetSize(494, VISIBLE * ROW + 6)
-    local listBg = listFrame:CreateTexture(nil, "BACKGROUND")
-    listBg:SetAllPoints()
-    Battlemon.Fill(listBg, 0.03, 0.04, 0.06, 0.9)
+    local listFrame = ES.Card(f, 500, VISIBLE * ROW + 10)
+    listFrame:SetPoint("TOPLEFT", 332, -102)
 
     local scroll = CreateFrame("ScrollFrame", "BattlemonMoveScroll", listFrame, "FauxScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 2, -3)
-    scroll:SetPoint("BOTTOMRIGHT", -26, 3)
+    scroll:SetPoint("TOPLEFT", 2, -5)
+    scroll:SetPoint("BOTTOMRIGHT", -26, 5)
     scroll:SetScript("OnVerticalScroll", function(self, offset)
         FauxScrollFrame_OnVerticalScroll(self, offset, ROW, Battlemon.RefreshMoves)
     end)
@@ -301,51 +325,56 @@ local function build()
     local rows = {}
     for i = 1, VISIBLE do
         local btn = CreateFrame("Button", nil, listFrame)
-        btn:SetSize(462, ROW - 2)
-        btn:SetPoint("TOPLEFT", 4, -((i - 1) * ROW) - 4)
-        btn.bg = btn:CreateTexture(nil, "BACKGROUND")
+        btn:SetSize(464, ROW - 2)
+        btn:SetPoint("TOPLEFT", 6, -((i - 1) * ROW) - 5)
+        btn.bg = ES.Solid(btn, "BACKGROUND", ES.INK, 1)
         btn.bg:SetAllPoints()
-        Battlemon.Fill(btn.bg, 0.08, 0.09, 0.12, 1)
-        btn.name = Battlemon.Font(btn, 13, "", 0.94, 0.95, 0.98)
-        btn.name:SetPoint("LEFT", 6, 0)
+        btn.hover = ES.Solid(btn, "BORDER", ES.GOLD, 0)
+        btn.hover:SetAllPoints()
+        btn.stripe = ES.Stripe(btn)
+        btn.check = ES.Text(btn, 12, ES.GOOD)
+        btn.check:SetPoint("LEFT", 8, 0)
+        btn.check:SetText("+")
+        btn.check:Hide()
+        btn.name = ES.Text(btn, 13, ES.TEXT)
+        btn.name:SetPoint("LEFT", 20, 0)
         btn.name:SetJustifyH("LEFT")
         btn.name:SetWidth(140)
-        btn.info = Battlemon.Font(btn, 11, "", 0.74, 0.78, 0.84)
-        btn.info:SetPoint("LEFT", 150, 0)
+        btn.info = ES.Text(btn, 11, ES.MUTED)
+        btn.info:SetPoint("LEFT", 164, 0)
         btn.info:SetJustifyH("LEFT")
-        btn.info:SetWidth(240)
-        btn.tag = Battlemon.Font(btn, 11, "", 1, 0.82, 0.36)
-        btn.tag:SetPoint("RIGHT", -6, 0)
+        btn.info:SetWidth(236)
+        btn.tag = ES.Text(btn, 11, ES.GOLD)
+        btn.tag:SetPoint("RIGHT", -8, 0)
         btn.tag:SetJustifyH("RIGHT")
+        btn:SetScript("OnEnter", function(self)
+            Battlemon.Fill(self.hover, ES.GOLD[1], ES.GOLD[2], ES.GOLD[3], 0.08)
+            local mv = moveDef(self.internal)
+            if mv and mv.description and GameTooltip then
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:SetText(mv.name or self.internal, 1, 0.82, 0)
+                GameTooltip:AddLine(string.format("Accuracy %s", tostring(mv.accuracy or "-")), 0.8, 0.8, 0.8)
+                GameTooltip:AddLine(mv.description, 1, 1, 1, true)
+                GameTooltip:Show()
+            end
+        end)
+        btn:SetScript("OnLeave", function(self)
+            Battlemon.Fill(self.hover, ES.GOLD[1], ES.GOLD[2], ES.GOLD[3], 0)
+            if GameTooltip then GameTooltip:Hide() end
+        end)
         btn:SetScript("OnClick", function(self)
             if self.internal then
+                Battlemon.ClickSound()
                 assign(self.internal)
             end
         end)
         rows[i] = btn
     end
 
-    -- Kept inside the move-slot column: the list runs almost to the bottom edge
-    -- on the right, so there is no full-width footer to sit in.
-    local hint = Battlemon.Font(f, 12, "", 0.82, 0.86, 0.92)
-    hint:SetPoint("TOPLEFT", 20, -330)
-    hint:SetWidth(300)
-    hint:SetJustifyH("LEFT")
-
-    local save = Battlemon.MakeTextButton(f, 180, 40, "SAVE MOVES", function()
-        local parts = { tostring(ownedId) }
-        for i = 1, 4 do
-            table.insert(parts, picks[i])
-        end
-        Battlemon.Send("SETMOVES", table.concat(parts, ","))
-    end, 0.20, 0.30, 0.16)
-    save:SetPoint("BOTTOMLEFT", 20, 24)
-
-    local revert = Battlemon.MakeTextButton(f, 110, 40, "REVERT", function()
-        resetPicks()
-        Battlemon.RefreshMoves()
+    f:SetScript("OnShow", function()
+        ES.FadeIn("bm-moves-stage", stage, 0.25)
+        ES.Stagger("bm-moves-slot", slots, 0.05)
     end)
-    revert:SetPoint("LEFT", save, "RIGHT", 12, 0)
 
     ui = {
         frame = f, slots = slots, rows = rows, scroll = scroll, search = search,

@@ -8,7 +8,7 @@ import re
 ROOT = Path(__file__).resolve().parents[1]
 cmake = (ROOT / 'CMakeLists.txt').read_text(encoding='utf-8')
 configs = json.loads((ROOT / 'tests/legacy_config_options.json').read_text(encoding='utf-8'))
-NEW_OPTION_PREFIXES = ('Battlemon.Follower.', 'Battlemon.Trade.', 'Battlemon.Breeding.')
+NEW_OPTION_PREFIXES = ('Battlemon.Follower.', 'Battlemon.Trade.', 'Battlemon.Breeding.', 'Battlemon.Pokerus', 'Battlemon.HyperTrain')
 registered = re.findall(r'AC_ADD_CONFIG_FILE\("\$\{CMAKE_CURRENT_LIST_DIR\}/conf/([^"\n]+)"\)', cmake)
 assert len(registered) == len(set(registered)) == 3
 assert set(registered) == set(configs)

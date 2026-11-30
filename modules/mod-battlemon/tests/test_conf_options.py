@@ -8,8 +8,9 @@ code = ''.join(open(os.path.join(ROOT, 'src', f), encoding='utf-8').read()
                for f in ('BattlemonFollower.cpp', 'BattlemonTrade.cpp', 'BattlemonMgr.cpp'))
 conf = open(os.path.join(ROOT, 'conf', 'mod_battlemon.conf.dist'), encoding='utf-8').read()
 pattern = r'Battlemon\.(?:Follower|Trade|Breeding)\.\w+'
-used = sorted(set(re.findall(r'GetOption<\w+>\("(' + pattern + r')"', code)))
-assert len(used) == 11, used
+# The loaders read through BattlemonTuning::Option, which layers the GM panel's live overrides on the .conf.
+used = sorted(set(re.findall(r'(?:GetOption|BattlemonTuning::Option)<\w+>\("(' + pattern + r')"', code)))
+assert len(used) == 21, used
 for name in used:
     assert re.search(r'^' + re.escape(name) + r' = ', conf, re.M), name + ' is read but not documented'
 documented = set(re.findall(r'^(' + pattern + r') = ', conf, re.M))

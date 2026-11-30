@@ -5,16 +5,17 @@ Battlemon = Battlemon or {}
 -- layout serving both the unified window and the separate-windows mode.
 
 local PAD = 10
--- A bare strip above the tabs. The pages cover the whole content area and eat
+-- A bare strip above the pages. The pages cover the whole content area and eat
 -- their own mouse input, so without it there is nowhere left to grab and drag.
-local TITLE_H = 24
-local TAB_H = 28
-local TAB_GAP = 2
-local TAB_DROP = 8
+local TITLE_H = 30
+-- The rail down the left: one row per page, in the look of the Incarnations screen.
+local RAIL_W = 150
+local RAIL_ROW_H = 29 -- fifteen pages above the GM and battle rows
+local RAIL_GAP = 2
 -- Fits the widest page (Pokedex, 848x552) and the battle scene (780x540).
 local CONTENT_W, CONTENT_H = 848, 552
-local FRAME_W = CONTENT_W + PAD * 2
-local FRAME_H = CONTENT_H + TITLE_H + TAB_H + TAB_DROP + PAD * 2
+local FRAME_W = RAIL_W + CONTENT_W + PAD * 3
+local FRAME_H = CONTENT_H + TITLE_H + PAD * 2
 
 local SHELL_NAME = "BattlemonMainFrame"
 
@@ -29,6 +30,10 @@ local PAGES = {
     { key = "party",  label = "PARTY",
       build = function() return Battlemon.BuildParty() end,
       refresh = function() return Battlemon.RefreshParty and Battlemon.RefreshParty() end },
+    -- The summary of one Pokemon: portrait, info, stats and moves. Opened from the party (STATS), never bare.
+    { key = "summary", label = "SUMMARY",
+      build = function() return Battlemon.BuildSummary() end,
+      refresh = function() return Battlemon.RefreshSummary and Battlemon.RefreshSummary() end },
     { key = "teams",  label = "TEAMS",
       build = function() return Battlemon.BuildTeams() end,
       refresh = function() return Battlemon.RefreshTeams and Battlemon.RefreshTeams() end },
@@ -47,6 +52,35 @@ local PAGES = {
     { key = "shop",   label = "SHOP",
       build = function() return Battlemon.BuildShop() end,
       refresh = function() return Battlemon.RefreshShop and Battlemon.RefreshShop() end },
+    { key = "wonder", label = "WONDER TRADE",
+      build = function() return Battlemon.BuildWonder() end,
+      refresh = function() return Battlemon.RefreshWonder and Battlemon.RefreshWonder() end },
+    { key = "auction", label = "AUCTION HOUSE",
+      build = function() return Battlemon.BuildAuction() end,
+      refresh = function() return Battlemon.RefreshAuction and Battlemon.RefreshAuction() end },
+    -- Anyone's Trainer Card (CARD); your own is edited here.
+    { key = "card", label = "TRAINER CARD",
+      build = function() return Battlemon.BuildCard() end,
+      refresh = function() return Battlemon.RefreshCard and Battlemon.RefreshCard() end },
+    -- The Breeding Pen: status from anywhere, changes only at a pen (PENOPEN brings it up there).
+    { key = "pen", label = "BREEDING PEN",
+      build = function() return Battlemon.BuildPen() end,
+      refresh = function() return Battlemon.RefreshPen and Battlemon.RefreshPen() end },
+    -- Eggs: carried ones are Pokemon Egg items that hatch as you walk; the box keeps the rest.
+    { key = "eggs", label = "EGG BOX",
+      build = function() return Battlemon.BuildEggs() end,
+      refresh = function() return Battlemon.RefreshEggs and Battlemon.RefreshEggs() end },
+    -- Post-game: the Battle Tower and the ranked ladder.
+    { key = "frontier", label = "BATTLE FRONTIER",
+      build = function() return Battlemon.BuildFrontier() end,
+      refresh = function() return Battlemon.RefreshFrontier and Battlemon.RefreshFrontier() end },
+    { key = "options", label = "OPTIONS",
+      build = function() return Battlemon.BuildOptions() end,
+      refresh = function() return Battlemon.RefreshOptions and Battlemon.RefreshOptions() end },
+    -- The GM panel: its rail row exists only while the server says this account is a GM.
+    { key = "admin",  label = "GM PANEL", gmOnly = true,
+      build = function() return Battlemon.BuildAdmin() end,
+      refresh = function() return Battlemon.RefreshAdmin and Battlemon.RefreshAdmin() end },
     { key = "battle", label = "BATTLE", battleOnly = true,
       build = function() return Battlemon.BuildBattle() end },
 }
@@ -135,63 +169,107 @@ local function updateTabs()
         local btn = main.tabs[page.key]
         if btn then
             Battlemon.SetButtonEnabled(btn, (not page.battleOnly) or battleLive())
-            if page.key == current then
-                btn:SetTint(0.44, 0.28, 0.52)
-            else
-                btn:SetTint(0.16, 0.17, 0.24)
+            btn:SetActive(page.key == current)
+            if page.gmOnly then
+                if st.gm then btn:Show() else btn:Hide() end
             end
         end
     end
+end
+
+-- One rail row: a flat button with a gold bar on its left edge while its page is open.
+local function railButton(parent, page)
+    local ES = Battlemon.ES
+    local btn = ES.Button(parent, RAIL_W - 8, RAIL_ROW_H, page.label, function()
+        if page.open then
+            page.open()
+        else
+            Battlemon.OpenPanel(page.key)
+        end
+    end)
+    btn.bar = ES.Solid(btn, "OVERLAY", ES.GOLD, 1)
+    btn.bar:SetPoint("TOPLEFT", 0, 0)
+    btn.bar:SetPoint("BOTTOMLEFT", 0, 0)
+    btn.bar:SetWidth(3)
+    btn.bar:Hide()
+    btn.text:ClearAllPoints()
+    btn.text:SetPoint("LEFT", 14, 1)
+    btn.text:SetJustifyH("LEFT")
+    btn.text:SetFont(ES.FONT, 13, "")
+    btn.SetActive = function(self, on)
+        if on then
+            self.bar:Show()
+            Battlemon.Fill(self.bg, 0.16, 0.12, 0.05, 1)
+            self.text:SetTextColor(ES.GOLD[1], ES.GOLD[2], ES.GOLD[3])
+        else
+            self.bar:Hide()
+            Battlemon.Fill(self.bg, ES.PANEL[1], ES.PANEL[2], ES.PANEL[3], 0.92)
+            self.text:SetTextColor(ES.TEXT[1], ES.TEXT[2], ES.TEXT[3])
+        end
+    end
+    return btn
 end
 
 local function buildShell()
     if main then
         return main
     end
+    local ES = Battlemon.ES
     local f = Battlemon.MakeWindow(SHELL_NAME, FRAME_W, FRAME_H)
 
     local titleBar = f:CreateTexture(nil, "ARTWORK")
-    titleBar:SetPoint("TOPLEFT", 4, -4)
-    titleBar:SetPoint("TOPRIGHT", -4, -4)
-    titleBar:SetHeight(TITLE_H + 2)
-    Battlemon.Fill(titleBar, 0.11, 0.09, 0.14, 1)
+    titleBar:SetPoint("TOPLEFT", 1, -1)
+    titleBar:SetPoint("TOPRIGHT", -1, -1)
+    titleBar:SetHeight(TITLE_H)
+    Battlemon.Fill(titleBar, ES.PANEL[1], ES.PANEL[2], ES.PANEL[3], 1)
+    local titleRule = f:CreateTexture(nil, "OVERLAY")
+    titleRule:SetPoint("TOPLEFT", titleBar, "BOTTOMLEFT", 0, 0)
+    titleRule:SetPoint("TOPRIGHT", titleBar, "BOTTOMRIGHT", 0, 0)
+    titleRule:SetHeight(1)
+    Battlemon.Fill(titleRule, ES.GOLD_DIM[1], ES.GOLD_DIM[2], ES.GOLD_DIM[3], 1)
 
-    local title = Battlemon.Font(f, 14, "", 1, 0.88, 0.38)
-    title:SetPoint("TOPLEFT", 14, -9)
-    title:SetText("Battlemon")
+    local title = ES.Text(f, 15, ES.GOLD)
+    title:SetPoint("TOPLEFT", 16, -9)
+    title:SetText("BATTLEMON")
 
     -- Worth carrying in the title bar: with one window the wallet would
     -- otherwise only be readable on Home and in the shop.
-    local purse = Battlemon.Font(f, 12, "", 0.86, 0.90, 0.96)
+    local purse = ES.Text(f, 12, ES.TEXT)
     purse:SetPoint("TOPRIGHT", -36, -9)
     purse:SetJustifyH("RIGHT")
 
+    local rail = CreateFrame("Frame", nil, f)
+    rail:SetSize(RAIL_W, CONTENT_H)
+    rail:SetPoint("TOPLEFT", PAD, -(PAD + TITLE_H))
+    local railBg = ES.Solid(rail, "BACKGROUND", ES.INK, 0.92)
+    railBg:SetAllPoints()
+    ES.Border(rail, ES.GOLD_DIM)
+
     local tabs = {}
-    local n = #PAGES
-    local tw = math.floor((CONTENT_W - TAB_GAP * (n - 1)) / n)
-    -- Rounding leaves a few pixels over; spend them on the outer margins so the
-    -- strip stays centred on the content below it.
-    local x0 = PAD + math.floor((CONTENT_W - (n * tw + (n - 1) * TAB_GAP)) / 2)
-    for i = 1, n do
+    local row = 0
+    for i = 1, #PAGES do
         local page = PAGES[i]
-        local btn = Battlemon.MakeTextButton(f, tw, TAB_H, page.label, function()
-            if page.open then
-                page.open()
-            else
-                Battlemon.OpenPanel(page.key)
-            end
-        end, 0.16, 0.17, 0.24)
-        btn:SetPoint("TOPLEFT", x0 + (i - 1) * (tw + TAB_GAP), -(PAD + TITLE_H))
-        btn.text:SetFont("Fonts\\FRIZQT__.TTF", 13, "")
+        local btn = railButton(rail, page)
+        if page.battleOnly then
+            -- The battle row sits at the foot of the rail, away from the browsing pages.
+            btn:SetPoint("BOTTOMLEFT", 4, 4)
+        elseif page.gmOnly then
+            -- Just above it, apart from the ordinary pages.
+            btn:SetPoint("BOTTOMLEFT", 4, 8 + RAIL_ROW_H)
+            btn:Hide()
+        else
+            btn:SetPoint("TOPLEFT", 4, -(4 + row * (RAIL_ROW_H + RAIL_GAP)))
+            row = row + 1
+        end
+        btn:SetActive(false)
         tabs[page.key] = btn
     end
 
     local content = CreateFrame("Frame", nil, f)
     content:SetSize(CONTENT_W, CONTENT_H)
-    content:SetPoint("TOPLEFT", PAD, -(PAD + TITLE_H + TAB_H + TAB_DROP))
-    local contentBg = content:CreateTexture(nil, "BACKGROUND")
+    content:SetPoint("TOPLEFT", PAD * 2 + RAIL_W, -(PAD + TITLE_H))
+    local contentBg = ES.Solid(content, "BACKGROUND", ES.INK, 0.92)
     contentBg:SetAllPoints()
-    Battlemon.Fill(contentBg, 0.03, 0.04, 0.06, 0.92)
 
     f:SetScript("OnHide", function(self)
         if self.bmSuppressForfeit then
@@ -224,6 +302,7 @@ local function panelFor(page)
         buildShell()
         embed(f, main.content)
     end
+    Battlemon.ApplyUIScale()
     return f
 end
 
@@ -243,6 +322,9 @@ function Battlemon.OpenPanel(key)
     end
 
     buildShell()
+    if not main.frame:IsShown() then
+        Battlemon.ES.PopIn("bm-shell", main.frame)
+    end
     main.frame:Show()
     local f = panelFor(page)
     if not f then
@@ -251,8 +333,12 @@ function Battlemon.OpenPanel(key)
     if current and current ~= key and panels[current] then
         panels[current]:Hide()
     end
+    local changed = current ~= key
     current = key
     f:Show()
+    if changed then
+        Battlemon.ES.Tween("bm-page", 0.16, 0, function(p) f:SetAlpha(p) end)
+    end
     updateTabs()
     if page.refresh then
         pcall(page.refresh)
@@ -284,6 +370,35 @@ end
 function Battlemon.RefreshMain()
     if main and main.frame:IsShown() then
         updateTabs()
+    end
+end
+
+-- Options: the window scale for the shell and every page (split windows too).
+function Battlemon.ApplyUIScale()
+    local scale = Battlemon.GetOption and Battlemon.GetOption("uiScale") or 1
+    if main then
+        main.frame:SetScale(scale)
+    end
+    for _, f in pairs(panels) do
+        if not f.bmEmbedded then
+            f:SetScale(scale)
+        else
+            f:SetScale(1) -- an embedded page scales with the shell
+        end
+    end
+end
+
+-- Options: put the shell and every split window back in the middle of the screen.
+function Battlemon.ResetWindows()
+    for _, f in pairs(panels) do
+        if not f.bmEmbedded then
+            f:ClearAllPoints()
+            f:SetPoint("CENTER")
+        end
+    end
+    if main then
+        main.frame:ClearAllPoints()
+        main.frame:SetPoint("CENTER")
     end
 end
 

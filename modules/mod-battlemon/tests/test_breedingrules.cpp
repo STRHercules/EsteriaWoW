@@ -87,6 +87,19 @@ int main()
     auto full = MergeMoves({"A", "B", "C", "D"}, {"E", "F"});         // the oldest fall off
     CHECK(full.size() == 4 && full[0] == "C" && full[3] == "F");
     CHECK(MergeMoves({"A"}, {"", "B"}).size() == 2);
+
+    // Breeding Pen: egg cycles set the pace, compatibility speeds it up or slows it down, within 1-6 hours.
+    CHECK(PenIntervalSeconds(1280, 50, 1, 6) == 3600);                // Magikarp, a fair pair: the fastest
+    CHECK(PenIntervalSeconds(10240, 50, 1, 6) == 6 * 3600);           // Dratini: the slowest
+    CHECK(PenIntervalSeconds(30720, 70, 1, 6) == 6 * 3600 * 5 / 7);   // still capped, then a good pair is quicker
+    CHECK(PenIntervalSeconds(5120, 70, 1, 6) < PenIntervalSeconds(5120, 50, 1, 6));
+    CHECK(PenIntervalSeconds(5120, 20, 1, 6) > PenIntervalSeconds(5120, 50, 1, 6));
+    CHECK(PenIntervalSeconds(1280, 70, 1, 6) == 3600);                // never under the minimum
+    uint32_t carry = 0;
+    CHECK(PenEggs(0, 3 * 3600 + 60, 3600, 3, carry) == 3 && carry == 0);  // full: nothing carries
+    CHECK(PenEggs(0, 3600 + 60, 3600, 3, carry) == 1 && carry == 60);
+    CHECK(PenEggs(2, 10 * 3600, 3600, 3, carry) == 3 && carry == 0);
+    CHECK(PenEggs(0, 59, 0, 3, carry) == 3);                          // a zero interval cannot divide by zero
     std::puts("ok");
     return 0;
 }

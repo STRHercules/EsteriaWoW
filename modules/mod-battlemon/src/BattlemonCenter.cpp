@@ -3,6 +3,7 @@
 #include "BattlemonBall.h"
 #include "BattlemonCenter.h"
 #include "BattlemonMgr.h"
+#include "BattlemonProgress.h"
 #include "Chat.h"
 #include "Creature.h"
 #include "CreatureScript.h"
@@ -37,8 +38,21 @@ public:
         if (sBattlemonMgr->BreedingEnabled())
             AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Visit the Pokemon Day Care.", GOSSIP_SENDER_MAIN,
                 BattlemonCenter::DayCare);
+        // The daily and weekly Battlemon quests (world quest_template 96000-96099).
+        if (creature->IsQuestGiver())
+            player->PrepareQuestMenu(creature->GetGUID());
         SendGossipMenuFor(player, DEFAULT_GOSSIP_MESSAGE, creature->GetGUID());
         return true;
+    }
+
+    // Battlemon quests also pay Battlemon Points.
+    bool OnQuestReward(Player* player, Creature* /*creature*/, Quest const* quest, uint32 /*opt*/) override
+    {
+        using namespace BattlemonProgress;
+        if (!quest || quest->GetQuestId() < QUEST_FIRST || quest->GetQuestId() > QUEST_LAST)
+            return false;
+        sBattlemonMgr->AddPoints(player, quest->IsWeekly() ? WEEKLY_POINTS : DAILY_POINTS);
+        return false;
     }
 
     // One page of the player's stored (non-party) Pokemon; picking one seals it.
@@ -91,7 +105,14 @@ public:
     void ShowDaycarePutList(Player* player, Creature* creature, uint32 page)
     {
         ClearGossipMenuFor(player);
-        std::vector<BattlemonOwned> const boxed = sBattlemonMgr->LoadBoxed(player->GetGUID().GetCounter());
+        // The party first (as in the games), then the boxes.
+        uint32 const guid = player->GetGUID().GetCounter();
+        std::vector<BattlemonOwned> boxed;
+        for (uint8 slot = 1; slot <= 6; ++slot)
+            if (BattlemonOwned const row = sBattlemonMgr->LoadOwnedById(sBattlemonMgr->PartyOwnedId(guid, slot)); row.id)
+                boxed.push_back(row);
+        for (BattlemonOwned const& row : sBattlemonMgr->LoadBoxed(guid))
+            boxed.push_back(row);
         uint32 const first = page * BattlemonBall::PAGE_SIZE;
         if (boxed.empty() || first >= boxed.size())
             AddGossipItemFor(player, GOSSIP_ICON_CHAT, "You have no stored Pokemon to leave.", GOSSIP_SENDER_MAIN,
@@ -275,24 +296,53 @@ public:
 
     bool OnGossipHello(Player* player, Creature* creature) override
     {
-        if (!sBattlemonMgr->ShouldHandle(player) || !BattlemonNpcTrainers::Find(creature->GetEntry()))
+        if (!sBattlemonMgr->ShouldHandle(player) || !sBattlemonMgr->IsTrainer(creature->GetEntry()))
             return false;
         ClearGossipMenuFor(player);
-        AddGossipItemFor(player, GOSSIP_ICON_BATTLE, "Challenge this Pokemon Trainer.", GOSSIP_SENDER_MAIN, 1);
-        AddGossipItemFor(player, GOSSIP_ICON_VENDOR, "Browse Pokemon supplies.", GOSSIP_SENDER_MAIN, 2);
+        BattlemonMgr::TrainerDef const* def = sBattlemonMgr->GetTrainer(creature->GetEntry());
+        if (def)
+        {
+            // Gym leaders and roaming trainers speak first; one that will not fight yet says why and stops there.
+            std::string why;
+            if (!sBattlemonMgr->CanChallenge(player, creature, why))
+            {
+                creature->Whisper(why, LANG_UNIVERSAL, player);
+                CloseGossipMenuFor(player);
+                return true;
+            }
+            creature->Whisper(sBattlemonMgr->TrainerGreeting(player, creature), LANG_UNIVERSAL, player);
+        }
+        bool const gym = def && def->kind == BattlemonMgr::TRAINER_GYM;
+        bool const league = def && def->kind == BattlemonMgr::TRAINER_LEAGUE;
+        AddGossipItemFor(player, GOSSIP_ICON_BATTLE, gym ? "Challenge the Gym Leader."
+                         : league ? "Begin the battle." : "Challenge this Pokemon Trainer.", GOSSIP_SENDER_MAIN, 1);
+        // Gym and League battles are always singles; the server refuses a double one as well.
+        if (!sBattlemonMgr->SinglesOnly(creature->GetEntry()))
+            AddGossipItemFor(player, GOSSIP_ICON_BATTLE, "Challenge this Pokemon Trainer to a double battle.",
+                             GOSSIP_SENDER_MAIN, 3);
+        // Some roaming trainers have a gift for you, or want to trade (src/BattlemonGifts.cpp).
+        sBattlemonMgr->AddNpcExtras(player, creature);
+        // The new trainers leave supplies to the Battlemon Steward beside every gym.
+        if (!def)
+            AddGossipItemFor(player, GOSSIP_ICON_VENDOR, "Browse Pokemon supplies.", GOSSIP_SENDER_MAIN, 2);
         SendGossipMenuFor(player, DEFAULT_GOSSIP_MESSAGE, creature->GetGUID());
         return true;
     }
 
     bool OnGossipSelect(Player* player, Creature* creature, uint32 sender, uint32 action) override
     {
+        if (sender != GOSSIP_SENDER_MAIN && creature->IsWithinDistInMap(player, INTERACTION_DISTANCE)
+            && sBattlemonMgr->NpcExtraSelect(player, creature, sender, action))
+            return true;
         ClearGossipMenuFor(player);
         CloseGossipMenuFor(player);
         if (sender != GOSSIP_SENDER_MAIN || !creature->IsWithinDistInMap(player, INTERACTION_DISTANCE)
-            || !BattlemonNpcTrainers::Find(creature->GetEntry()))
+            || !sBattlemonMgr->IsTrainer(creature->GetEntry()))
             return false;
         if (action == 1)
             BattlemonBattles::Instance().ChallengeTrainer(player, creature);
+        else if (action == 3)
+            BattlemonBattles::Instance().ChallengeTrainer(player, creature, true);
         else if (action == 2)
             sBattlemonMgr->UseCenterService(player, BattlemonCenter::Shop);
         return true;

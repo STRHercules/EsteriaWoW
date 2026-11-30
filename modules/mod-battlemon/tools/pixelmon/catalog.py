@@ -102,6 +102,21 @@ def select_animations(definition):
     return animations, duplicate
 
 
+def fly_clip(source, definition, animations, movement, flying_group):
+    """A separate flight clip for this mesh, or None: its own 'fly' (when walk is not already it), else the flying
+    group's when that group draws the same single model."""
+    if 'fly' in animations and movement != 'fly':
+        return str(resource_path(source, animations['fly']))
+    models = (flying_group or {}).get('models', [])
+    if isinstance(models, dict) and set(models) == {'smooth'}:
+        models = models['smooth']
+    if isinstance(models, list) and len(models) == 1 and models[0].get('model') == definition.get('model'):
+        clips, _ = select_animations(models[0])
+        if 'fly' in clips:
+            return str(resource_path(source, clips['fly']))
+    return None
+
+
 def resolve_appearance(source, form, species, shiny):
     source_form, gender = choose_form(form, species)
     genders = {g['gender']: g for g in source_form.get('genderProperties', [])}
@@ -142,6 +157,9 @@ def resolve_appearance(source, form, species, shiny):
     else:
         raise Unsupported('ambiguous_model_predicates')
     definitions = chosen.get('models', [])
+    # Pixelmon swaps to a 'pixelmon:flying' group in the air; its flight clip fits the chosen mesh when it is the same.
+    flying_group = next((g for g in groups if g is not chosen
+                         and g.get('model_predicate', {}).get('type') == 'pixelmon:flying'), None)
     if isinstance(definitions, dict) and set(definitions) == {'smooth'}:
         definitions = definitions['smooth']
     if not isinstance(definitions, list):
@@ -231,6 +249,8 @@ def resolve_appearance(source, form, species, shiny):
                 emissive=str(resource_path(source, definition['emissive'])) if definition.get('emissive') else None,
                 animations={key: str(resource_path(source, animations[value]))
                             for key, value in [('idle', 'idle'), ('walk', movement)]} if animations else {},
+                # A separate flight clip (not already standing in for walk), for flying mounts.
+                fly_animation=fly_clip(source, definition, animations, movement, flying_group) if not parts else None,
                 fps=30*increment, source_form=source_form['name'], source_palette=palette['name'],
                 gender=group['gender'], notes=notes,
                 parts=parts, source_motion=source_motion, legacy_texture_transparency=legacy_transparency,

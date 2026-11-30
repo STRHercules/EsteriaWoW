@@ -21,8 +21,14 @@ local function moveLine(internal)
     if not def then
         return ""
     end
-    return string.format("%s   ·   %s   ·   Pow %s   ·   Acc %s   ·   PP %s", def.type or "", def.category or "",
-        tostring(def.power or "-"), tostring(def.accuracy or "-"), tostring(def.pp or "-"))
+    local parts = {}
+    for _, part in ipairs({ def.type or "", def.category or "", "Pow " .. tostring(def.power or "-"),
+                            "Acc " .. tostring(def.accuracy or "-"), "PP " .. tostring(def.pp or "-") }) do
+        if part ~= "" then
+            parts[#parts + 1] = part
+        end
+    end
+    return table.concat(parts, "   ·   ")
 end
 
 local function reply(slot)
@@ -38,31 +44,40 @@ local function build()
     if ui then
         return ui
     end
-    local f = Battlemon.MakeWindow("BattlemonLearnFrame", 520, 330)
-    local title = Battlemon.Font(f, 18, "", 1, 0.90, 0.40)
+    local ES = Battlemon.ES
+    -- 520 x 380: title, the new move's numbers, the question, four two-line move cards, then Don't learn.
+    local f = Battlemon.MakeWindow("BattlemonLearnFrame", 520, 380)
+    local title = ES.Text(f, 18, ES.GOLD)
     title:SetPoint("TOP", 0, -18)
     title:SetWidth(480)
-    local detail = Battlemon.Font(f, 12, "", 0.80, 0.86, 0.94)
-    detail:SetPoint("TOP", 0, -48)
+    local detail = ES.Text(f, 12, ES.MUTED)
+    detail:SetPoint("TOP", 0, -46)
     detail:SetWidth(480)
-    local ask = Battlemon.Font(f, 13, "", 0.92, 0.94, 0.98)
-    ask:SetPoint("TOP", 0, -76)
+    local ask = ES.Text(f, 13, ES.TEXT)
+    ask:SetPoint("TOP", 0, -70)
     ask:SetWidth(480)
     ask:SetText("It already knows four moves. Forget one to make room?")
 
     local buttons = {}
     for slot = 1, 4 do
-        local b = Battlemon.MakeTextButton(f, 460, 40, "", function()
+        local b = ES.Button(f, 460, 46, "", function()
             reply(slot)
-        end, 0.16, 0.20, 0.28)
-        b:SetPoint("TOP", 0, -102 - (slot - 1) * 46)
-        b.text:SetFont("Fonts\\FRIZQT__.TTF", 12, "")
+        end)
+        b:SetPoint("TOP", 0, -96 - (slot - 1) * 52)
+        b.text:ClearAllPoints()
+        b.text:SetPoint("TOPLEFT", 14, -7)
+        b.text:SetWidth(432)
+        b.text:SetJustifyH("LEFT")
+        b.sub = ES.Text(b, 11, ES.MUTED)
+        b.sub:SetPoint("BOTTOMLEFT", 14, 7)
+        b.sub:SetWidth(432)
+        b.sub:SetJustifyH("LEFT")
         buttons[slot] = b
     end
-    local decline = Battlemon.MakeTextButton(f, 460, 36, "", function()
+    local decline = ES.Button(f, 460, 34, "", function()
         reply(0)
-    end, 0.30, 0.18, 0.16)
-    decline:SetPoint("BOTTOM", 0, 18)
+    end)
+    decline:SetPoint("BOTTOM", 0, 16)
 
     f:Hide()
     ui = { frame = f, title = title, detail = detail, buttons = buttons, decline = decline }
@@ -80,9 +95,10 @@ function Battlemon.ShowLearnOffer(ownedId, move, known, pokemon)
     w.detail:SetText(moveLine(move))
     for slot = 1, 4 do
         local current = known[slot] or ""
-        w.buttons[slot].text:SetText(string.format("Forget %s     |cff9aa4b0%s|r", moveName(current),
-            current ~= "" and moveLine(current) or ""))
+        w.buttons[slot].text:SetText("Forget " .. moveName(current))
+        w.buttons[slot].sub:SetText(current ~= "" and moveLine(current) or "")
     end
     w.decline.text:SetText(string.format("Don't learn %s", moveName(move)))
     w.frame:Show()
+    Battlemon.ES.PopIn("bm-learn", w.frame)
 end

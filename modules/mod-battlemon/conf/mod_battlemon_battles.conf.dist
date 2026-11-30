@@ -23,3 +23,9 @@ BattlemonBattles.ActorEntry = 60000
 # Native WoW missiles, impacts and sounds; visual packets only, never WoW spell damage.
 # 0 restores the previous Pixelmon sprite adaptation. Existing configs default to 1.
 BattlemonBattles.NativeSpellVisuals = 1
+
+# Battle fuzzer: at boot, run this many random bot-vs-bot single battles and as many double battles (level 50, whole
+# move catalog) and log the report ("Battlemon fuzz" lines). 0 = off. In game, GMs can run .bmb simulate instead.
+BattlemonBattles.FuzzOnStartup = 0
+# 1 also writes every line of those battles to Server.log ("Battlemon fuzz log"), to check which effects fired.
+BattlemonBattles.FuzzVerbose = 0

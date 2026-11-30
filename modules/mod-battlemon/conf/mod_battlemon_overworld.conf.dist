@@ -15,10 +15,47 @@ BattlemonOverworld.FormPool = 0
 BattlemonOverworld.RefreshMin = 480
 BattlemonOverworld.RefreshMax = 900
 
+# A world Pokemon a player battled (and ran from, or that broke out of a ball) keeps its species while it is in the
+# battle and for this many seconds after anyone last dealt with it; only then can the rotation above change it.
+# Caught or defeated, it despawns and comes back later as a new Pokemon.
+BattlemonOverworld.InteractHold = 900
+
 #
 # Model size / height
 #
-# Source model size is retained. Height applies additional species scaling,
+# TrueScale (default): every Pokemon stands its own height in metres (species height x its individual size,
+# 0.8-1.2) next to a human male of HumanMeters, whose model is HumanYards tall at scale 1. Pokemon models are
+# built 1 yard tall. Heights are kept between MinMeters and MaxMeters so tiny ones stay clickable and giants fit
+# the world. Scale, ScaleFromHeight, ScaleAtMeters, ScaleMin and ScaleMax below only apply with TrueScale = 0.
+#
+#
+# Alpha, Boss and packs (Legends-style). AlphaChance percent of world Pokemon are Alphas: AlphaScale times bigger,
+# AlphaLevels higher, three perfect IVs, a little stronger, half as easy to catch, tinted by the aura AlphaAura
+# (22518 "Glowy (Red)"; 0 = none). One spawn point in BossSpotEvery is a Boss spot: its Pokemon is a Boss (BossScale,
+# BossLevels higher, perfect IVs, twice the HP, a tenth as easy to catch, aura BossAura) until it is beaten, then an
+# ordinary Pokemon for BossRespawnHours. HordeChance percent of land Pokemon come with HordeMin-HordeMax of their
+# species around them (the pack, each fought on its own).
+#
+BattlemonOverworld.AlphaChance = 1.0
+BattlemonOverworld.AlphaScale = 2.0
+BattlemonOverworld.AlphaLevels = 10
+BattlemonOverworld.AlphaAura = 22518
+BattlemonOverworld.BossSpotEvery = 200
+BattlemonOverworld.BossScale = 3.0
+BattlemonOverworld.BossLevels = 20
+BattlemonOverworld.BossAura = 0
+BattlemonOverworld.BossRespawnHours = 3
+BattlemonOverworld.HordeChance = 2.5
+BattlemonOverworld.HordeMin = 3
+BattlemonOverworld.HordeMax = 5
+#
+BattlemonOverworld.TrueScale = 1
+BattlemonOverworld.HumanMeters = 1.80
+BattlemonOverworld.HumanYards = 2.03
+BattlemonOverworld.MinMeters = 0.3
+BattlemonOverworld.MaxMeters = 6.0
+#
+# Without TrueScale: source model size is retained. Height applies additional species scaling,
 # then clamps it to the configured minimum and maximum.
 # Scale / Hover are applied after that. Nudge replaces the final values.
 #

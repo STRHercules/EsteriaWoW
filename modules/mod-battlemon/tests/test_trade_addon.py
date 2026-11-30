@@ -23,10 +23,7 @@ receive('OWNED\t9002\t2971\t20\t0\tN\t40\tTACKLE\t\t\t\tPecharunt\tBM3D_2971\t1\
 receive('OWNEDEND')
 receive('PARTYSLOTS\t9001\t0\t0\t0\t0\t0')
 
--- Starting a trade names the partner; with no name and no target it explains itself and sends nothing.
-local before=#sent
-Battlemon.StartTrade('')
-assert(#sent==before and string.find(printed[#printed],'Usage',1,true), 'no name, no target: usage only')
+-- Starting a trade names the partner.
 Battlemon.StartTrade('  Bob ')
 assert(last()=='TRADE\tINVITE\tBob', last())
 
@@ -74,5 +71,13 @@ click(button('CANCEL TRADE')); assert(last()=='TRADE\tCANCEL')
 receive('TRADEEND\tTrade complete!')
 assert(not BattlemonTradeFrame.bmShown and next(Battlemon.state.trade)==nil)
 assert(string.find(printed[#printed],'Trade complete!',1,true), printed[#printed])
+
+-- With no name and no player targeted it explains itself, sends no invitation and opens Wonder Trade instead.
+local before=#sent
+Battlemon.StartTrade('')
+assert(string.find(printed[#printed],'Usage',1,true), 'no name, no target: usage')
+assert(BattlemonWonderFrame.bmShown and sent[#sent]=='PARTY' and #sent==before+1, 'no name, no target: Wonder Trade')
+BattlemonWonderFrame:Hide()
 """)
-print('PASS: trade window: invite/decline/accept, offer from the box, both-confirm flow resets on change, cancel, end.')
+print('PASS: trade window: invite/decline/accept, offer from the box, both-confirm flow resets on change, cancel, end, '
+      'no name opens Wonder Trade.')

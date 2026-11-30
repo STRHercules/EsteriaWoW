@@ -4,6 +4,7 @@
 // The rules of a Pokemon-for-Pokemon trade, apart from the networking and the database. Header-only and free of
 // core types so tests/test_traderules.cpp can compile it on its own.
 
+#include <cstddef>
 #include <cstdint>
 
 namespace BattlemonTradeRules
@@ -50,6 +51,30 @@ inline void NewParty(uint32_t (&party)[6], uint32_t gave, uint32_t received)
             packed[n++] = party[i];
     for (int i = 0; i < 6; ++i)
         party[i] = packed[i];
+}
+
+// Wonder Trade's reserve stash is seeded with `count` Pokemon drawn from `candidates` species/forms (sorted, with
+// legendaries and mythicals already left out). The i-th seed takes candidate SeedPick(i, ...), spread evenly over the
+// whole list so every part of the Dex is there and nothing repeats until every candidate has been used once.
+inline size_t SeedPick(size_t i, size_t count, size_t candidates)
+{
+    if (!count || !candidates)
+        return 0;
+    return static_cast<size_t>(uint64_t(i % count) * candidates / count);
+}
+
+// Its level, from minLevel to maxLevel. Stepping by a prime keeps levels unrelated to Dex order (early species are
+// not all low level) while still using every level in the range.
+inline uint32_t SeedLevel(size_t i, uint32_t minLevel, uint32_t maxLevel)
+{
+    if (maxLevel <= minLevel)
+        return minLevel;
+    uint32_t const span = maxLevel - minLevel + 1;
+    auto gcd = [](uint32_t a, uint32_t b) { while (b) { uint32_t const t = a % b; a = b; b = t; } return a; };
+    uint32_t step = 37;
+    while (gcd(span, step) != 1) // a shared factor with the span would skip some levels
+        ++step;
+    return minLevel + static_cast<uint32_t>((uint64_t(i) * step) % span);
 }
 } // namespace BattlemonTradeRules
 
