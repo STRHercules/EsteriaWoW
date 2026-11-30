@@ -52,10 +52,18 @@ function Battlemon.RefreshHub()
             local r, g, bl = Battlemon.TypeRGB(info and info.type)
             Battlemon.Fill(b.bg, r, g, bl, 1)
             ES.Tint(b.lines, ES.GOLD, 1)
-            b.num:SetTextColor(0.05, 0.05, 0.07)
+            -- Flat lettering on the coloured chip, as on the type pills: a shadow under it reads as a smudge. Dark
+            -- text on light types, white on dark ones (Dragon, Ghost).
+            b.num:SetShadowOffset(0, 0)
+            if 0.299 * r + 0.587 * g + 0.114 * bl > 0.55 then
+                b.num:SetTextColor(0.06, 0.06, 0.08)
+            else
+                b.num:SetTextColor(1, 1, 1)
+            end
         else
             Battlemon.Fill(b.bg, ES.INK[1], ES.INK[2], ES.INK[3], 1)
             ES.Tint(b.lines, ES.GOLD_DIM, 0.6)
+            b.num:SetShadowOffset(1, -1)
             b.num:SetTextColor(ES.MUTED[1], ES.MUTED[2], ES.MUTED[3])
         end
     end
