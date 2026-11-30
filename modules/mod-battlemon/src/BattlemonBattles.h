@@ -35,6 +35,9 @@ public:
     // The Battle Tower (src/BattlemonFrontier.cpp): a battle at level 50 against `opponent` (summoned beside the
     // player), three Pokemon a side, no bag; the result goes to BattlemonMgr::OnTowerResult.
     void ChallengeTower(Player* player, Creature* opponent);
+    // Legendary raids (src/BattlemonRaidBattle.cpp): clicking the raid legendary joins its lobby (a WoW group joins
+    // together); the battle starts when four have joined or the lobby time runs out, NPC partners filling the rest.
+    void JoinRaid(Player* player, Creature* boss);
     // Battle fuzzer (.bmb simulate): `count` bot-vs-bot battles with BuildFuzzTeam teams through the real duel code,
     // checking HP, stage and PP bounds after every step. Returns the report lines.
     // `verbose` also writes every battle line to Server.log ("Battlemon fuzz log"), to see which effects fired.
@@ -143,6 +146,7 @@ private:
         bool doubles = false;
         bool wild = false;
         bool tower = false;
+        bool raid = false; // `trainer` is the raid legendary clicked
     };
     struct WildPending
     {
@@ -235,6 +239,55 @@ private:
     void AfterTurnDoubles(Duel& duel);
     static uint64 Now();
     static std::string SimProblem(Duel const& duel);
+
+    // Legendary raids: up to four trainers, one Pokemon each, against one boss (BattlemonRaids).
+    struct RaidSeat
+    {
+        ObjectGuid player = ObjectGuid::Empty; // empty: an NPC partner (or nobody, when `used` is false)
+        bool used = false;
+        std::string trainer;
+        std::vector<BattlemonBattler> team; // a player's whole party (only the first fights); a partner's one
+        Action action;
+        uint8 down = 0;    // 1: fainted, sits out the next round, then comes back at full HP
+        int32 damage = 0;  // dealt to the boss
+    };
+    struct Raid
+    {
+        uint64 id = 0;
+        uint32 bossId = 0;
+        uint32 formId = 0;
+        bool shiny = false;
+        uint32 mapId = 0;
+        Position origin;
+        std::array<RaidSeat, 4> seats;
+        std::vector<BattlemonBattler> boss; // one battler, a vector for BmCtx::teams
+        BattlemonEncounter field;
+        bool started = false;
+        bool aura = false;
+        uint32 faintsLeft = 0;
+        uint32 revision = 1;
+        uint64 lobbyUntil = 0;
+        uint64 endsAt = 0;
+        uint64 deadline = 0;
+        uint64 botAt = 0;
+    };
+    static BattlemonBattler* RaidMon(Raid& raid, uint8 seat); // the seat's fighting Pokemon, null for none
+    static bool RaidAllChosen(Raid const& raid);
+    void JoinRaidNow(Player* player, Creature* boss);
+    void BeginRaid(Raid& raid);
+    void SubmitRaid(Player* player, uint32 revision, Action action);
+    void ResolveRaid(Raid& raid);
+    void PublishRaid(Raid& raid);
+    void FinishRaid(uint64 id, bool won, std::string const& reason);
+    void LeaveRaid(ObjectGuid player, std::string const& why);
+    void PollRaids();
+    void BroadcastRaid(Raid const& raid, std::string const& payload);
+    void RaidAutoChoose(Raid& raid, bool humansToo);
+    void RaidSeatMove(Raid& raid, BmCtx& ctx, uint8 seat);
+    void RaidBossMove(Raid& raid, BmCtx& ctx);
+    std::unordered_map<uint64, Raid> _raids;
+    std::unordered_map<ObjectGuid, uint64> _raidByPlayer;
+    std::vector<ObjectGuid> _raidViewers; // whose scenes show the action being run
 
     bool _enabled = true;
     bool _allowClassic = true;

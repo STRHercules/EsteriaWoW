@@ -251,7 +251,8 @@ void BattlemonBattles::Send(Player* player, std::string const& payload)
     std::string const command = payload.substr(0, payload.find('\t'));
     bool const presentation = command == "P" || command == "E" || command == "AIL" || command == "WEATHER"
         || command == "P2" || command == "E2" || command == "EMPTY" || command == "NEED" || command == "MTGT"
-        || command == "DOUBLES" || command == "FIELD" || command == "TEAM" || command == "TEAMCLEAR" || command == "TURN" || command == "LOG" || command == "END";
+        || command == "DOUBLES" || command == "FIELD" || command == "TEAM" || command == "TEAMCLEAR" || command == "TURN" || command == "LOG"
+        || command == "END" || command == "RAID" || command == "RALLY";
     uint64 const at = PlaybackAt(player->GetGUID());
     if (presentation && at > Now())
         Deliver(player->GetGUID(), "BMB\t" + payload, at);
@@ -323,6 +324,11 @@ void BattlemonBattles::Process(Input const& input)
     if (input.wild)
     {
         BeginWild(player);
+        return;
+    }
+    if (input.raid)
+    {
+        JoinRaidNow(player, player->GetMap()->GetCreature(input.trainer));
         return;
     }
     if (!input.trainer.IsEmpty())
@@ -408,6 +414,12 @@ void BattlemonBattles::Process(Input const& input)
         }
         Send(player, Acore::StringFormat("MODE\t{}\t{}\t{}", PetMode(input.player) ? "pet" : "classic",
             _enabled && _allowClassic ? 1 : 0, _enabled && _duelsEnabled ? 1 : 0));
+        if (auto it = _raidByPlayer.find(input.player); it != _raidByPlayer.end() && _raids.at(it->second).started)
+        {
+            Raid& raid = _raids.at(it->second);
+            Send(player, "START	DUEL	" + std::string(raid.shiny ? "Shiny " : "") + raid.boss[0].name + "	RAID");
+            PublishRaid(raid);
+        }
         if (auto it = _byPlayer.find(input.player); it != _byPlayer.end())
         {
             Duel& duel = _duels.at(it->second);
@@ -426,6 +438,11 @@ void BattlemonBattles::Process(Input const& input)
     }
     if (command == "FORFEIT")
     {
+        if (_raidByPlayer.count(input.player))
+        {
+            LeaveRaid(input.player, "You left the raid.");
+            return;
+        }
         // As in the games there is no running from a trainer or another player. WoW combat still ends the battle
         // (the client forfeits on entering combat), as does leaving or logging out (CancelPlayer elsewhere).
         if (auto it = _byPlayer.find(input.player); it != _byPlayer.end() && player->IsInCombat()
@@ -576,6 +593,16 @@ void BattlemonBattles::Process(Input const& input)
         std::string kind;
         if (!(stream >> revision >> kind >> index) || index > 6)
             return;
+        if (_raidByPlayer.count(input.player))
+        {
+            if ((kind == "MOVE" || kind == "MEGAMOVE") && index >= 1 && index <= 4)
+                SubmitRaid(player, revision, {ActionKind::Move, static_cast<uint8>(index - 1)});
+            else if (kind == "STRUGGLE" && index == 0)
+                SubmitRaid(player, revision, {ActionKind::Struggle, 0});
+            else
+                Send(player, "ERROR	In a raid your Pokemon can only fight: no switching or items.");
+            return;
+        }
         if ((kind == "MOVE" || kind == "MEGAMOVE") && index >= 1 && index <= 4)
             Submit(player, revision, {ActionKind::Move, static_cast<uint8>(index - 1), {}, kind == "MEGAMOVE"});
         else if (kind == "SWITCH" && index >= 1)
@@ -1945,6 +1972,7 @@ void BattlemonBattles::Finish(uint64 id, int winner, std::string const& reason)
 
 void BattlemonBattles::CancelPlayer(ObjectGuid player)
 {
+    LeaveRaid(player, "You left the raid.");
     if (auto it = _byPlayer.find(player); it != _byPlayer.end())
         for (ObjectGuid participant : _duels.at(it->second).players)
             ClearPlayback(participant);
@@ -1979,6 +2007,8 @@ void BattlemonBattles::OnCatalogReload()
         ClearPlayback(player);
     while (!_duels.empty())
         Finish(_duels.begin()->first, -1, "Pet battles reset for a configuration or catalog reload.");
+    while (!_raids.empty())
+        FinishRaid(_raids.begin()->first, false, "Raids reset for a configuration or catalog reload.");
     while (!_scenes.empty())
         ClearScene(_scenes.begin()->first);
     for (auto const& invite : _invites)
@@ -2055,6 +2085,7 @@ void BattlemonBattles::Poll()
             }
         }
     }
+    PollRaids();
     std::vector<ObjectGuid> finishedScenes;
     for (auto const& entry : _scenes)
         if (entry.second.ending && (now >= entry.second.animationAt || !SceneValid(entry.first)))
@@ -2066,7 +2097,7 @@ void BattlemonBattles::Poll()
         auto scene = _scenes.find(preference.first);
         if (scene != _scenes.end() && scene->second.ending)
             continue;
-        if (_byPlayer.count(preference.first))
+        if (_byPlayer.count(preference.first) || _raidByPlayer.count(preference.first))
             continue;
         Player* player = ObjectAccessor::FindPlayer(preference.first);
         BattlemonEncounter encounter;

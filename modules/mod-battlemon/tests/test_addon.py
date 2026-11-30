@@ -119,7 +119,7 @@ fire('CHAT_MSG_ADDON','BM','CATCH\t1\t3\t3','WHISPER','Tester')
 assert(PB.state.catch and PB.ui.capture == nil)
 assert(PB.ui.choices:IsShown() and #PB.ui.choices.entries==2, 'capture choices must open automatically')
 assert(not PB.ui.choices.close:IsShown(), 'capture is resolved by a ball or skip, not closing')
-PB.ui.choices.rows[1]:Click();assert(sent[#sent][2]=='BALL\tPOKEBALL')
+PB.ui.choices.rows[2]:Click();assert(sent[#sent][2]=='BALL\tPOKEBALL')
 assert(not PB.ui.choices:IsShown(), 'ball drawer should close after selection')
 fire('CHAT_MSG_ADDON','BM','END\tWIN','WHISPER','Tester')
 assert(not PB.state.active and MainMenuBar:IsShown() and not MultiBarBottomLeft:IsShown())
@@ -193,6 +193,22 @@ end
 PB.state.player.moves[1].data.type='UNRECOGNIZED'; PB.Refresh()
 assert(PB.ui.moves[1].pbSkin=='UNKNOWN')
 PB.Receive('END\tRUN')
+-- A legendary raid: a singles duel against the boss with the partner strip, timer and faints; moves only; Leave asks.
+PB.Receive('START\tDUEL\tMewtwo\tRAID'); PB.Receive(player); PB.Receive(enemy)
+PB.Receive('TEAMCLEAR'); PB.Receive('TEAM\t1\tPikachu\t8\t40\t50\t1')
+PB.Receive('RAID\t540\t3\t4')
+PB.Receive('RALLY\t1\tTester\tPikachu\t8\t40\t50\t0\t1')
+PB.Receive('RALLY\t2\tRanger Mira\tLapras\t65\t0\t230\t1\t0')
+PB.Receive('TURN\t30\tCHOOSE\t45'); PB.Refresh()
+assert(PB.state.raid and PB.ui.rally:IsShown(), 'raid partner strip not shown')
+assert(string.find(PB.ui.title:GetText(),'Raid: Mewtwo',1,true), PB.ui.title:GetText())
+assert(string.find(PB.ui.rally.rows[2]:GetText(),'recovering',1,true), PB.ui.rally.rows[2]:GetText())
+assert(string.find(PB.ui.phase:GetText(),'Faints 3/4',1,true), PB.ui.phase:GetText())
+assert(not PB.ui.change.bmEnabled and not PB.ui.items.bmEnabled, 'raid offers switching or the bag')
+PB.ui.moves[1]:Click(); assert(sent[#sent][2]=='ACTION\t30\tMOVE\t1', sent[#sent][2])
+assert(PB.ui.leave:GetText()=='Leave raid' and PB.ui.leave.bmEnabled, 'raid cannot be left')
+popup=nil; PB.ui.leave:Click(); assert(popup=='BATTLEMON_BATTLES_LEAVE_RAID', tostring(popup))
+PB.Receive('END\tWIN'); assert(not PB.state.active and not PB.ui.rally:IsShown(), 'raid strip left up after the end')
 -- MEGA: only with the Mega Stone held and a Mega Ring in the bag; on, the next move goes as MEGAMOVE, once a battle.
 Battlemon.Items = Battlemon.Items or {}; Battlemon.Items.VENUSAURITE = {name='Venusaurite', flags='MegaStone,Fling_80'}
 Battlemon.state.owned = Battlemon.state.owned or {}; Battlemon.state.owned[1] = {id=1, held='VENUSAURITE'}
@@ -212,9 +228,9 @@ Battlemon.state.bag={POKEBALL=3,GREATBALL=2,ULTRABALL=1,MASTERBALL=1}
 fire('CHAT_MSG_ADDON','BM','CATCH\t1\t3\t3','WHISPER','Tester')
 assert(#PB.ui.choices.entries==5 and PB.ui.choices.pageSize==5)
 for i,kind in ipairs({'POKEBALL','GREATBALL','ULTRABALL','MASTERBALL'}) do
- assert(PB.ui.choices.rows[i].entry.icon==kind, 'Ball icon does not match item')
+ assert(PB.ui.choices.rows[i+1].entry.icon==kind, 'Ball icon does not match item') -- row 1 is Skip capture
 end
-PB.ui.choices.rows[4]:Click(); assert(sent[#sent][2]=='BALL\tMASTERBALL')
+PB.ui.choices.rows[5]:Click(); assert(sent[#sent][2]=='BALL\tMASTERBALL')
 PB.Receive('END\tWIN')
 fire('CHAT_MSG_ADDON','BM','WILD','WHISPER','Tester')
 fire('CHAT_MSG_ADDON','BM',player,'WHISPER','Tester')

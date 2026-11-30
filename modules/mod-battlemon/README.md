@@ -363,6 +363,28 @@ edges, flat buttons whose border lights on hover, a left rail of pages with a go
 between pages. Every page picks up the window and button look from the shared helpers; the pages themselves
 (Home, Party, Teams, Moves, Pokédex, Bag, Shop, the battle scene) are laid out as before and are the next to rebuild.
 
+## Legendary raids
+
+Every `Battlemon.Raid.EveryMinutes` a legendary or mythical (any of them, random) takes over one generated wild spot
+(entry 60002) in a zone whose spawn rule lists one of its types, at `Battlemon.Raid.Scale` times its size, for
+`Battlemon.Raid.Minutes`; the server is told where. GMs: `.battlemon raid start [name]` (the spot nearest them),
+`.battlemon raid stop`, `.battlemon raid`.
+
+Clicking it opens a lobby (a WoW group within 40 yards joins together) that starts after `LobbySeconds` or with four
+trainers; NPC partners take empty places. It is one battle: each trainer's lead (level `MinLevel`+) against a boss at
+`Level` with perfect IVs and `HpMultiplier` times its HP. Moves only, no switching, bag or running; the boss acts
+twice a round below half HP and flares its aura once at half HP (raised stats wiped, its status cured, +1 Def / Sp.
+Def). A fainted Pokemon sits out a round and comes back at full HP; `Faints` of those or `Seconds` of battle and the
+raid is lost. A win gives each trainer EXP and EVs for the lead, 1-6 Poke Balls by their share of the damage and that
+many throws at `CatchPercent` times the ball's bonus (Master Ball sure) at a copy with three perfect IVs; once per
+character per legendary.
+
+Code: `src/BattlemonRaid.cpp` (the world boss, the reward), `src/BattlemonRaidBattle.cpp` (the battle: it re-binds
+the double-battle engine's four slots per action), `src/BattlemonRaidRules.h` (`tests/test_raidrules.py`). Protocol:
+`START DUEL <boss> RAID`, then the singles lines plus `RAID <seconds> <faints left> <faints max>` and
+`RALLY <seat> <trainer> <pokemon> <level> <hp> <maxhp> <recovering> <you>`. Shortcuts: partners are not drawn in each
+player's scene; a boss spread move is announced once per pair of targets.
+
 ## Addon source and checks
 
 The Battlemon addon's Lua source (`addon/Battlemon/Core`, `UI`, `Battlemon.lua`, `Battlemon.toc`) is kept in this

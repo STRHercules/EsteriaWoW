@@ -91,7 +91,8 @@ public:
 
     // Alpha and Boss world Pokemon (Legends-style): 0 normal, 1 Alpha (red, about twice the size, higher level),
     // 2 Boss (a few fixed spots, three times the size, perfect IVs, back a few hours after it is beaten).
-    enum Rank : uint8 { RANK_NORMAL = 0, RANK_ALPHA = 1, RANK_BOSS = 2 };
+    // 3 is a raid legendary (BattlemonRaids): its own look and size, never refreshed while the raid is up.
+    enum Rank : uint8 { RANK_NORMAL = 0, RANK_ALPHA = 1, RANK_BOSS = 2, RANK_RAID = 3 };
     uint8 RankOf(ObjectGuid guid) const;
     // A beaten or caught world Pokemon: a Boss spot rests for BossRespawnHours.
     void OnDefeated(Creature* creature);

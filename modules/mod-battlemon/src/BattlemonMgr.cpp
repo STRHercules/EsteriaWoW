@@ -2,6 +2,8 @@
 #include "BattlemonTuning.h"
 #include "BattlemonTrainerProgression.h"
 #include "BattlemonMgr.h"
+#include "BattlemonRaid.h"
+#include "BattlemonRaidRules.h"
 #include "BattlemonCenter.h"
 #include "BattlemonFollower.h"
 #include "BattlemonHeldItems.h"
@@ -2991,6 +2993,7 @@ void BattlemonMgr::FinishWin(Player* player, BattlemonEncounter& enc)
     enc.active = false;
     enc.catchPending = false;
     enc.catchThrowsLeft = 0;
+    enc.raidBalls = 0;
     enc.forcedSwitch = false;
     DespawnSource(player, enc);
     SendAddon(player, "BM\tEND\tWIN");
@@ -4667,7 +4670,9 @@ void BattlemonMgr::ThrowBall(Player* player, std::string const& ballArg)
         SendAddon(player, "BM\tMSG\tChoose a Pokémon to send out first.");
         return;
     }
-    if (!midFight && _catchThrows && !enc.catchThrowsLeft)
+    bool const limited = _catchThrows || enc.raidBalls; // a raid catch always counts its throws
+    uint32 const throwsMax = enc.raidBalls ? enc.raidBalls : _catchThrows;
+    if (!midFight && limited && !enc.catchThrowsLeft)
     {
         SendAddon(player, "BM\tMSG\tIt got away!");
         FinishWin(player, enc);
@@ -4687,6 +4692,9 @@ void BattlemonMgr::ThrowBall(Player* player, std::string const& ballArg)
     uint32 const odds = midFight
         ? StandingCatchOdds(enc.enemy, ball, MakeBallContext(player, enc.turn, enc.fished, ActiveBattler(enc)))
             / (enc.wary ? 2 : 1)
+        : enc.raidBalls
+        ? BattlemonRaidRules::CatchOdds(sBattlemonRaids->GetSettings().catchPercent, BallMultiplier(ball),
+                                        ball == "MASTERBALL")
         : static_cast<uint32>(_catchChance * BallMultiplier(ball) * 1000.f)
             / (ball == "MASTERBALL" ? 1 : CatchDivisor(enc.enemy));
     auto say = [&](std::string const& text) { SendAddon(player, "BM\tMSG\t" + text); };
@@ -4702,7 +4710,7 @@ void BattlemonMgr::ThrowBall(Player* player, std::string const& ballArg)
             FinishWin(player, enc);
         return;
     }
-    if (!midFight && _catchThrows)
+    if (!midFight && limited)
         --enc.catchThrowsLeft;
     if (caught)
     {
@@ -4724,7 +4732,7 @@ void BattlemonMgr::ThrowBall(Player* player, std::string const& ballArg)
         WildFoeTurn(player, enc, cur);
         return;
     }
-    if (_catchThrows && !enc.catchThrowsLeft)
+    if (limited && !enc.catchThrowsLeft)
     {
         SendAddon(player, "BM\tMSG\tIt got away!");
         FinishWin(player, enc);
@@ -4737,7 +4745,7 @@ void BattlemonMgr::ThrowBall(Player* player, std::string const& ballArg)
         return;
     }
     SendAddon(player, std::string("BM\tCATCH\t1\t") + std::to_string(uint32(enc.catchThrowsLeft))
-                          + "\t" + std::to_string(uint32(_catchThrows)));
+                          + "\t" + std::to_string(throwsMax));
 }
 
 void BattlemonMgr::SkipCatch(Player* player)

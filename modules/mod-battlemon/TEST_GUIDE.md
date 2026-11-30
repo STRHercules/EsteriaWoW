@@ -473,6 +473,25 @@ GM tools help: PLAYERS > give items (balls, nectars, key items) and Pokemon; TUN
 - [ ] Ranked: two players, one targets the other and presses Challenge target (ranked): the invite says ranked; both
       teams are Lv. 50; the ratings change and the top ten fills.
 
+## 11j. Legendary raids (built 2026-11-30, not deployed)
+
+GM: `.battlemon raid start Mewtwo` puts it on the wild spot nearest you (`.battlemon raid` shows it, `stop` ends it).
+A lead of level 40+ (`Battlemon.Raid.MinLevel`); for a quick solo run set `Battlemon.Raid.LobbySeconds` low.
+
+- [ ] The legendary stands at three times its size on the spot, with the server-wide announcement; after
+      `.battlemon raid stop` the spot turns back into an ordinary wild Pokemon within a few seconds.
+- [ ] Click it alone: "Raid on Mewtwo: 1/4 trainers. It starts in 20s"; then the battle HUD opens titled "Raid: Mewtwo"
+      with three NPC partners in the strip under the nameplate. In a WoW group, members within 40 yards join with you.
+- [ ] Each round you pick a move (Pokemon and Bag are greyed out); partners and the boss act; the log reads well with
+      four attackers. The boss acts twice a round below half HP; at half HP "aura flared" and your boosts are gone.
+- [ ] A fainted Pokemon shows "recovering" in the strip, sits out a round and comes back at full HP; the phase line's
+      faints count down; at zero, or when the timer runs out, the raid is lost.
+- [ ] Win: "... defeated the legendary" to the server, then a catch prompt with 1-6 throws (more for more damage) and
+      that many Poke Balls added; a Master Ball always catches. Clicking the legendary again: "already beaten".
+- [ ] Leave raid asks first; leaving ends the battle for you and the others fight on. Walking 100+ yards away or WoW
+      combat also takes you out.
+- [ ] Scenes: each player sees their own Pokemon against the boss (partners are not drawn in your scene).
+
 ## 12. Followers
 
 - [ ] FOLLOW (Party or Summary): it walks behind you, titled "<Your name>'s Follower", hides while riding or in a

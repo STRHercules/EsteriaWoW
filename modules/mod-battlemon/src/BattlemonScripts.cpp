@@ -1,5 +1,6 @@
 #include "BattlemonFollower.h"
 #include "BattlemonMgr.h"
+#include "BattlemonRaid.h"
 #include "BattlemonSidecarServer.h"
 #include "BattlemonSpawns.h"
 #include "BattlemonTrade.h"
@@ -42,6 +43,7 @@ public:
         sBattlemonMgr->LoadConfig();
         sBattlemonFollower->LoadConfig();
         sBattlemonTrade->LoadConfig();
+        sBattlemonRaids->LoadConfig();
     }
 
     void OnUpdate(uint32 diff) override
@@ -52,6 +54,7 @@ public:
         _expireMs = 0;
         sBattlemonTrade->Expire();
         sBattlemonSpawns->Update(static_cast<uint32>(GameTime::GetGameTime().count()));
+        sBattlemonRaids->Update(static_cast<uint32>(GameTime::GetGameTime().count()));
     }
 
     void OnStartup() override
@@ -163,6 +166,7 @@ public:
             { "follow", HandleFollow, SEC_PLAYER, Console::No },
             { "reload", HandleReload, SEC_ADMINISTRATOR, Console::Yes },
             { "outbreak", HandleOutbreak, SEC_GAMEMASTER, Console::No },
+            { "raid", HandleRaid, SEC_GAMEMASTER, Console::No },
         };
         static ChatCommandTable root = { { "battlemon", battlemonTable } };
         return root;
@@ -229,6 +233,42 @@ public:
         }
         std::string error;
         if (!player || !sBattlemonSpawns->StartOutbreak(player->GetZoneId(), what, error))
+            handler->SendSysMessage(error.empty() ? std::string("Use it in game, in a zone.") : error);
+        return true;
+    }
+
+    // .battlemon raid                 what is up
+    // .battlemon raid start [name]    a raid legendary (random if no name) on the wild spot nearest you
+    // .battlemon raid stop            end it
+    static bool HandleRaid(ChatHandler* handler, Optional<Tail> arg)
+    {
+        Player* player = handler->GetSession() ? handler->GetSession()->GetPlayer() : nullptr;
+        std::string what = arg ? std::string(*arg) : "";
+        if (what.empty())
+        {
+            BattlemonRaids::Boss const b = sBattlemonRaids->Current();
+            uint32 const now = static_cast<uint32>(GameTime::GetGameTime().count());
+            handler->SendSysMessage(b.id
+                ? Acore::StringFormat("Raid: {}{} Lv.{} in {} (spawn {}), {} min left.", b.shiny ? "shiny " : "",
+                                      b.name, b.level, b.zone, b.spawnId, b.until > now ? (b.until - now + 59) / 60 : 0)
+                : std::string("No raid up. Usage: .battlemon raid start [legendary] | stop"));
+            return true;
+        }
+        if (what == "stop")
+        {
+            sBattlemonRaids->Stop("has been sent away by a Game Master.");
+            handler->SendSysMessage("Raid stopped.");
+            return true;
+        }
+        if (what.rfind("start", 0) != 0)
+        {
+            handler->SendSysMessage("Usage: .battlemon raid start [legendary] | stop");
+            return true;
+        }
+        what = what.size() > 6 ? what.substr(6) : "";
+        std::string error;
+        if (!player || !sBattlemonRaids->Start(what, player->GetZoneId(), player->GetMapId(), player->GetPositionX(),
+                                               player->GetPositionY(), player->GetPositionZ(), error))
             handler->SendSysMessage(error.empty() ? std::string("Use it in game, in a zone.") : error);
         return true;
     }

@@ -467,6 +467,7 @@ struct BattlemonEncounter
     uint8 runAttempts = 0;           // escape tries this encounter (BattlemonWild::CanEscape)
     uint16 turn = 0;                 // turns played (Quick Ball, Timer Ball)
     bool fished = false;             // hooked with a rod (Lure Ball, Dive Ball)
+    uint8 raidBalls = 0;             // a legendary raid's catch: the throws it allows (0: not a raid)
     bool ballFetched = false;        // Ball Fetch has brought a Poke Ball back this encounter
     // After a wild double battle: EXP and EVs are already paid, and the other foe waits for its own catch prompt.
     bool rewardsDone = false;

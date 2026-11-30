@@ -176,3 +176,22 @@ Battlemon.Breeding.HatchLevel = 1
 # copper (8 badges and a Lv.100 lead: 12 gold at 10); and PointsPercent of your Battlemon Points. 0 turns either off.
 Battlemon.Blackout.MoneyMultiplier = 10
 Battlemon.Blackout.PointsPercent = 5
+
+# Legendary raids. Every EveryMinutes (0: only by a GM, .battlemon raid start [name]) a legendary or mythical takes
+# over a wild spot in a zone that fits its types for Minutes, Scale times its true size, announced to the server.
+# Clicking it opens a lobby (a WoW group joins together) that starts after LobbySeconds or with four trainers; NPC
+# partners fill empty places. Each trainer brings their lead (at least MinLevel). The boss is Level, perfect IVs,
+# HpMultiplier times its HP, acts twice a round below half HP and flares its aura once at half HP. A fainted Pokemon
+# sits out a round and comes back; Faints of those, or Seconds of battle, and the raid is lost. Winners get 1-6 Poke
+# Balls by their share of the damage and that many throws at CatchPercent times the ball's bonus (a Master Ball is
+# sure), once per character per legendary.
+Battlemon.Raid.EveryMinutes = 180
+Battlemon.Raid.Minutes = 60
+Battlemon.Raid.Scale = 3.0
+Battlemon.Raid.LobbySeconds = 20
+Battlemon.Raid.MinLevel = 40
+Battlemon.Raid.Level = 70
+Battlemon.Raid.HpMultiplier = 8
+Battlemon.Raid.Faints = 4
+Battlemon.Raid.Seconds = 600
+Battlemon.Raid.CatchPercent = 20

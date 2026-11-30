@@ -592,8 +592,9 @@ local function finish(result)
 end
 
 -- As in the games: you may run from wild Pokemon (the server rolls the escape), never from a trainer or a player.
+-- A raid may be left (the others fight on).
 local function canRun()
-    return state.kind ~= "DUEL" or state.opponent == "Wild Pokemon"
+    return state.kind ~= "DUEL" or state.opponent == "Wild Pokemon" or state.raid
 end
 
 local function standingShiny()
@@ -612,7 +613,9 @@ local function endBattle()
         return
     end
     local shiny = standingShiny()
-    if shiny then
+    if state.raid then
+        StaticPopup_Show("BATTLEMON_BATTLES_LEAVE_RAID")
+    elseif shiny then
         StaticPopup_Show("BATTLEMON_BATTLES_RUN_SHINY", shiny.name or "Pokemon")
     else
         StaticPopup_Show("BATTLEMON_BATTLES_FORFEIT")
@@ -625,6 +628,11 @@ end
 
 StaticPopupDialogs["BATTLEMON_BATTLES_FORFEIT"] = {
     text = "Run from this battle?", button1 = "Run", button2 = "Stay",
+    timeout = 0, whileDead = true, hideOnEscape = true, OnAccept = run,
+}
+
+StaticPopupDialogs["BATTLEMON_BATTLES_LEAVE_RAID"] = {
+    text = "Leave the raid? You can't rejoin this battle.", button1 = "Leave", button2 = "Stay",
     timeout = 0, whileDead = true, hideOnEscape = true, OnAccept = run,
 }
 
@@ -878,6 +886,14 @@ local function build()
     for side = 1, 2 do
         ui.bars[side] = healthBlock(side, -22, 46, 40, 19)
     end
+    -- A legendary raid's partners (RALLY lines): four trainers and their Pokemon under the nameplate card.
+    local rally = panel(root, 660, 54); rally:SetPoint("TOP", top, "BOTTOM", 0, -6); rally:SetScale(scale)
+    rally.rows = {}
+    for i = 1, 4 do
+        rally.rows[i] = text(rally, "GameFontHighlightSmall", 16 + ((i - 1) % 2) * 322, -10 - math.floor((i - 1) / 2) * 18)
+        rally.rows[i]:SetWidth(310); rally.rows[i]:SetJustifyH("LEFT")
+    end
+    rally:Hide(); ui.rally = rally
     for side = 1, 2 do
         ui.bars[side + 2] = healthBlock(side, -72, 46, 40, 19)
         ui.bars[side + 2].holder:Hide()
@@ -1019,7 +1035,18 @@ function PB.Refresh()
     local phase = state.phase
     local remaining = math.max(0, math.ceil((state.deadline or 0) - GetTime()))
     local wildDuel = state.kind == "DUEL" and state.opponent == "Wild Pokemon"
-    ui.title:SetText((state.kind == "DUEL" and not wildDuel) and ("Duel: " .. (state.opponent or "Trainer")) or "Wild Pokemon")
+    ui.title:SetText(state.raid and ("Raid: " .. (state.opponent or "Legendary"))
+        or (state.kind == "DUEL" and not wildDuel) and ("Duel: " .. (state.opponent or "Trainer")) or "Wild Pokemon")
+    if state.raid and state.active then
+        for i, row in ipairs(ui.rally.rows) do
+            local r = state.rally[i]
+            row:SetText(r and ((r.self and "|cffe8c46b" or "") .. r.trainer .. (r.self and "|r" or "") .. ": " .. r.pokemon
+                .. " Lv." .. r.level .. "  " .. (r.down and "|cffff6060recovering|r" or (r.hp .. "/" .. r.maxhp))) or "")
+        end
+        ui.rally:Show()
+    else
+        ui.rally:Hide()
+    end
     local doubles = state.doubles and state.kind == "DUEL"
     local choosingMon = phase == "SWITCH" or phase == "SHIFT"
     if state.active and not choosingMon and not state.catch and phase == "CHOOSE" and megaReady() then
@@ -1034,6 +1061,11 @@ function PB.Refresh()
         or phase == "SWITCH" and "Choose your next Pokemon" or (phase == "WAIT" or busy or playback) and "Playing the turn..."
         or "Choose a move or switch Pokemon"
     if state.active and state.kind == "DUEL" then prompt = prompt .. "  |  " .. remaining .. "s" end
+    if state.active and state.raid and state.raidInfo then
+        local left = math.max(0, math.floor(state.raidInfo.left - (GetTime() - state.raidInfo.at)))
+        prompt = prompt .. string.format("  |  Raid %d:%02d  |  Faints %d/%d", math.floor(left / 60), left % 60,
+            state.raidInfo.faints, state.raidInfo.max)
+    end
     if state.active and doubles and phase ~= "WAIT" and not busy and not playback and not state.catch then
         local current = actor()
         prompt = (phase == "SWITCH" and "Choose a replacement for " or "Choose for ") .. (current and current.name or "your Pokemon")
@@ -1106,7 +1138,7 @@ function PB.Refresh()
     local fallback = actor() and not usable and phase == "CHOOSE" and not state.catch and state.active
     if fallback then ui.struggle:Show() else ui.struggle:Hide() end
     if fallback and not blocked() then setEnabled(ui.struggle, true) else setEnabled(ui.struggle, false) end
-    if blocked() or state.catch then setEnabled(ui.change, false) else setEnabled(ui.change, true) end
+    if blocked() or state.catch or state.raid then setEnabled(ui.change, false) else setEnabled(ui.change, true) end
     if phase == "SWITCH" and state.active and not state.switchSent then ui.party:Show() end
     local shifting = phase == "SHIFT" and state.active and not blocked()
     if shifting then ui.keep:Show(); ui.keep:SetText("Keep " .. ((actor() or {}).name or "this Pokemon")) else ui.keep:Hide() end
@@ -1114,7 +1146,7 @@ function PB.Refresh()
     if not state.active then ui.party:Hide(); ui.choices:Hide() end
     -- A pick waiting on the server closes the switch list; it only reopens if the server still wants a switch.
     if busy or playback or phase == "WAIT" then ui.choices:Hide(); ui.party:Hide() end
-    ui.leave:SetText(state.active and (canRun() and "Run away" or "Can't run") or "Close")
+    ui.leave:SetText(state.active and (state.raid and "Leave raid" or canRun() and "Run away" or "Can't run") or "Close")
     setEnabled(ui.leave, not state.active or canRun())
 end
 
@@ -1143,6 +1175,7 @@ local function start(kind, opponent, trainer)
         hidingClassic = false
     end
     state.active = true; state.kind = kind; state.opponent = opponent; state.trainer = trainer == "TRAINER"
+    state.raid = trainer == "RAID"; state.rally = {}; state.raidInfo = nil
     state.phase = "CHOOSE"; state.team = {}; state.catch = false; state.weather = ""; state.switchSent = false
     state.player = nil; state.enemy = nil; busy = false; playback = false
     state.doubles = false; state.player2 = nil; state.enemy2 = nil; state.need = 0; state.cur = 1
@@ -1343,6 +1376,15 @@ function PB.Receive(message)
         state.team[tonumber(a[2])] = {name = a[3], level = tonumber(a[4]), hp = tonumber(a[5]),
             maxhp = tonumber(a[6]), active = (tonumber(a[7]) or 0) > 0}
     elseif command == "DOUBLES" then state.doubles = true
+    elseif command == "RAID" then
+        -- RAID <seconds left> <faints left> <faints allowed>
+        state.raidInfo = {left = tonumber(a[2]) or 0, faints = tonumber(a[3]) or 0, max = tonumber(a[4]) or 0,
+            at = GetTime()}
+    elseif command == "RALLY" then
+        -- RALLY <seat> <trainer> <pokemon> <level> <hp> <maxhp> <recovering 0/1> <you 0/1>
+        state.rally = state.rally or {}
+        state.rally[tonumber(a[2]) or 1] = {trainer = a[3] or "?", pokemon = a[4] or "?", level = tonumber(a[5]) or 1,
+            hp = tonumber(a[6]) or 0, maxhp = tonumber(a[7]) or 1, down = a[8] == "1", self = a[9] == "1"}
     elseif command == "P2" or command == "E2" then
         state[command == "P2" and "player2" or "enemy2"] = BM.ParseBattler(a)
         cryFor(command == "P2" and "player2" or "enemy2", state[command == "P2" and "player2" or "enemy2"])

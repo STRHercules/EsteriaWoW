@@ -2,7 +2,9 @@
 #include "BattlemonTuning.h"
 
 #include "BattlemonFollower.h"
+#include "BattlemonBattles.h"
 #include "BattlemonMgr.h"
+#include "BattlemonRaid.h"
 #include "BattlemonSpawns.h"
 #include "BattlemonModelCatalog.h"
 #include "Config.h"
@@ -120,6 +122,15 @@ bool BattlemonOverworld::TryStartFromCreature(Player* player, Creature* creature
         return false;
     if (!sBattlemonMgr->GetBattlemonForm(formId))
         return false;
+    // The raid legendary: clicking it joins (or opens) the raid lobby instead of a wild battle.
+    uint32 raidForm = 0;
+    uint32 raidLevel = 0;
+    bool raidShiny = false;
+    if (sBattlemonRaids->IsRaidSpot(creature->GetSpawnId(), raidForm, raidShiny, raidLevel))
+    {
+        BattlemonBattles::Instance().JoinRaid(player, creature);
+        return true;
+    }
 
     StartLinkedWild(player, formId, shiny, creature->GetGUID());
     return true;
@@ -480,6 +491,27 @@ void BattlemonOverworld::MorphCreature(Creature* creature, uint32 avoidFormId)
     uint32 level = RollLevel(creature->GetZoneId());
     BattlemonWild::Habitat const habitat = HabitatOf(creature);
     ObjectGuid::LowType const spot = creature->GetSpawnId();
+    uint32 raidForm = 0;
+    bool raidShiny = false;
+    if (sBattlemonRaids->IsRaidSpot(spot, raidForm, raidShiny, level))
+    {
+        {
+            std::lock_guard<std::mutex> g(_lock);
+            _rank[creature->GetGUID()] = RANK_RAID;
+            _tracked[creature->GetGUID()] = Tracked{ RandomRefreshMs(), spot, raidForm };
+        }
+        DismissHorde(creature);
+        ApplyLook(creature, raidForm, raidShiny, 0.0f, -1.0f, -1.0f);
+        creature->SetLevel(level);
+        creature->SetNpcFlag(UNIT_NPC_FLAG_GOSSIP);
+        creature->SetUnitFlag(UNIT_FLAG_NON_ATTACKABLE);
+        creature->SetUnitFlag(UNIT_FLAG_IMMUNE_TO_PC);
+        creature->SetFaction(35);
+        for (uint32 aura : { _alphaAura, _bossAura })
+            if (aura)
+                creature->RemoveAurasDueToSpell(aura);
+        return;
+    }
     uint8 rank = RANK_NORMAL;
     {
         std::lock_guard<std::mutex> g(_lock);
@@ -569,6 +601,11 @@ void BattlemonOverworld::TickCreature(Creature* creature, uint32 diff)
     bool shiny = false;
     if (!ParseDisplay(creature->GetDisplayId(), shown, shiny))
         return;
+    // A raid starting on this spot, or ending on it, changes its look at once; while it is up it never refreshes.
+    uint32 raidForm = 0;
+    uint32 raidLevel = 0;
+    bool raidShiny = false;
+    bool const raid = sBattlemonRaids->IsRaidSpot(creature->GetSpawnId(), raidForm, raidShiny, raidLevel);
 
     uint32 avoid = 0;
     {
@@ -576,6 +613,12 @@ void BattlemonOverworld::TickCreature(Creature* creature, uint32 diff)
         auto it = _tracked.find(creature->GetGUID());
         if (it == _tracked.end())
             return;
+        auto const rank = _rank.find(creature->GetGUID());
+        bool const shownAsRaid = rank != _rank.end() && rank->second == RANK_RAID;
+        if (raid && shownAsRaid)
+            return;
+        if (raid != shownAsRaid)
+            it->second.remainingMs = 0; // morph below, now
         // Locked in a battle (or a throw): it keeps its species, and the hold starts over when the battle ends.
         if (creature->HasUnitFlag(UNIT_FLAG_NOT_SELECTABLE))
         {
@@ -634,7 +677,8 @@ uint8 BattlemonOverworld::RankOf(ObjectGuid guid) const
 float BattlemonOverworld::RankScale(ObjectGuid guid) const
 {
     uint8 const rank = RankOf(guid);
-    return rank == RANK_BOSS ? _bossScale : rank == RANK_ALPHA ? _alphaScale : 1.0f;
+    return rank == RANK_RAID ? sBattlemonRaids->GetSettings().scale : rank == RANK_BOSS ? _bossScale
+        : rank == RANK_ALPHA ? _alphaScale : 1.0f;
 }
 
 // Fixed Boss spots: one spawn id in BossSpotEvery, by a hash so they spread over the world and never move.

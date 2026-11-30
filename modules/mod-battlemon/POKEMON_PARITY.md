@@ -32,7 +32,7 @@ how anything looks. **The play-test checklist is `TEST_GUIDE.md`.**
 | Abilities: working battle effects | 100% | All 303 have code (Illusion, Commander and Symbiosis since 2026-11-29) |
 | Held items in battle | ~95% | 214 table entries: boosters, Plates, Memories, Drives, Gems, Choice items, 46 berries, the Gen 8-9 items, 47 Mega Stones, EV, stat and evolution items; left: Z-Crystals |
 | Field effects (hazards, screens, terrain, rooms) | ~80% | Singles and doubles; see "Field effects" |
-| Battle formats | ~65% | Singles everywhere; doubles in trainer, bot and player duels (see "Doubles") and, by chance (`Battlemon.WildDoubleChance`, 10%), against two wild Pokemon, always in the overworld HUD; wagers on player duels; no triples/rotation |
+| Battle formats | ~70% | Singles everywhere; four-trainer legendary raids (2026-11-30); doubles in trainer, bot and player duels (see "Doubles") and, by chance (`Battlemon.WildDoubleChance`, 10%), against two wild Pokemon, always in the overworld HUD; wagers on player duels; no triples/rotation |
 | Catching / balls | ~90% | 26 ball-pocket entries incl. specials; each Pokemon remembers the ball it was caught in; thrown mid-fight with the Gen 3-4 formula, four shake checks and Gen 5 critical capture, aimed at one foe in doubles, from the overworld before a battle, plus a Battlemon after-faint throw (see "Battle flow"); special balls follow their own rules since 2026-11-29 |
 | Battle presentation | ~80% | Overworld 3D battles on the terrain, a compact HUD with docked chat, the rest of the WoW UI hidden during a battle, a transition in and out, catch toasts with Pokemon and ball art; no move animations beyond WoW spell visuals (see "Play-test fixes") |
 | Evolution | ~85% | Level, stone, trade, friendship, time-of-day, gender, move, party, location methods; prompt after battle. See "Evolution" |
@@ -251,7 +251,7 @@ Protect on the user; they now guard the side (Quick Guard also in single battles
 Shortcuts: Round doubles after an ally's Round but does not jump the queue; Uproar's sleep block lasts three rounds
 even if the user leaves; Delta Stream ends only when another weather starts.
 
-### Abilities (303 defined, 300 with code)
+### Abilities (303 defined, all with code since Round 6)
 Added this pass: Blaze, Overgrow, Torrent, Swarm; Moxie, Beast Boost, Chilling/Grim Neigh, Soul Heart; Contrary, Simple, Defiant, Competitive,
 Unaware, Mold Breaker / Teravolt / Turboblaze (target ability off for the move), Scrappy, Skill Link, No Guard, Victory Star, Tangled Feet; Pixilate,
 Refrigerate, Aerilate, Galvanize, Normalize, Liquid Voice, Protean, Libero; Tough Claws, Strong Jaw, Mega Launcher, Sharpness, Punk Rock, Steelworker,
@@ -279,7 +279,7 @@ Parental Bond, Klutz, Primordial Sea / Desolate Land (as permanent rain / sun), 
 Alchemy, Stalwart / Propeller Tail, Ball Fetch (the first failed ball comes back), Illuminate (Gen 9: no accuracy drops,
 ignores evasion; Keen Eye and Mind's Eye now ignore evasion too).
 
-Still missing (3): Illusion (would need the client to show another Pokemon), Commander and Symbiosis (doubles only).
+Illusion, Commander and Symbiosis followed in Round 6 (2026-11-29): none missing.
 Stakeout counts the first round of the battle as "just switched in".
 
 ### Evolution
@@ -629,6 +629,21 @@ The last mainline gaps the user picked before balancing:
 - ✅ **Ranked ladder** (same page): CHALLENGE RANKED to a targeted player; both teams at Lv. 50 with the Species Clause;
   Elo from 1000 (K 32), a season per month, the season's top ten.
 
+### Legendary raids (2026-11-30, built, not compiled, deployed or played)
+
+Roadmap #1, the four-trainer battle the user chose. README "Legendary raids" has the rules; TEST_GUIDE 11j the checks.
+
+- ✅ A scheduled world boss: every 180 minutes a random legendary or mythical (all 90+ in the catalog) takes over a
+  generated wild spot in a zone that fits its types for an hour, three times its size, announced; GM start / stop.
+- ✅ One battle for up to four trainers (a WoW group joins together, a 20 s lobby, NPC partners fill the rest), each with
+  their lead; the boss has perfect IVs, 8x HP, two actions below half HP and a once-only aura; fainted Pokemon recover
+  after a round, four faints or ten minutes lose. Engine: the double-battle code with the four slots re-bound per action.
+- ✅ Everyone who wins gets 1-6 throws (and Poke Balls) by damage share at 20% x ball bonus; once per character per spawn.
+- ✅ HUD: "Raid:" title, partner strip, timer and faints, Leave instead of Run (`tests/test_addon.py`); rules in
+  `tests/test_raidrules.py`.
+- ❌ Not in v1: Tera-style shields and cheers, choosing which Pokemon to bring, partners drawn in each scene, a map
+  marker, raid-only rewards (Raid Balls are ordinary Poke Balls).
+
 ### DexNav (2026-11-26, unplayed)
 
 As in Omega Ruby / Alpha Sapphire, adapted to an open world. Code: `src/BattlemonDexNav.cpp` (protocol in its header),
@@ -655,7 +670,7 @@ rules `src/BattlemonDexNavRules.h`, page `addon/Battlemon/UI/DexNavFrame.lua`; S
 Ordered roughly by how much a player notices. Done and waiting for a play-through: evolution, field effects, most abilities,
 the stat systems, doubles in duels, the League, trading, the auction house, DexNav, quests and achievements.
 
-1. **Progression:** story and region content, legendary encounters. The Battle Tower and ranked ladder are done
+1. **Progression:** story and region content. Legendary encounters are the raids (2026-11-30, see "Legendary raids"). The Battle Tower and ranked ladder are done
    (Round 6). Field moves stay out (2026-11-26); riding Pokemon (Round 6) takes their place in the world. Done 2026-11-25, unplayed: the Elite Four and Champion, rivals, obedience, trainer EVs.
 2. **Play-testing and bug-fixing** (first results 2026-11-26 and 11-27, fixed: see "Battle flow" and "Play-test
    fixes") of everything built since 2026-11-25: the wild loop has been played, the rest has not.
@@ -668,15 +683,15 @@ the stat systems, doubles in duels, the League, trading, the auction house, DexN
 3. **Battle engine leftovers:** triples and rotation. (Illusion, Commander and Symbiosis: Round 6.)
 4. **Items:** Z-Crystals only, which wait on the Z-Move decision in 5. (Moves and the Gen 8-9 held items are done.)
 5. **Battle gimmicks:** Mega Evolution done (2026-11-26, unplayed; README "Mega Evolution"): holding its own stone,
-   automatic at the start of its first attacking round (no button yet), 48 Megas. Terastallization dropped. Z-Moves
+   48 Megas; the MEGA button and Mega Ring since Round 4. Terastallization dropped. Z-Moves
    and Dynamax not decided. The new Legends Z-A Megas wait for their forms and models in the catalog. Followers can
    show their Mega form (Party > MORE > MEGA LOOK, `characters.battlemon_follow_mega`): the held stone's Mega, else the
    species' first; regional forms never.
 6. **Storage and care:** Contests / Pokéathlon, Safari-style areas. (The Day Care is checked and complete, Round 6.) (Nicknames,
    named boxes with search, Pokérus on the Party list and friendship from walking are done, unplayed.)
 7. **UI polish:** item icons are Pixelmon's 16x16 art on a dark tile (fine in bags, small on the Summary);
-   the follower still shows the species name, not the nickname; Mega Evolution
-   is automatic (no button to hold it back); MEGA LOOK does not show whether it is on (the server's reply says).
+   the follower still shows the species name, not the nickname; MEGA LOOK does not show whether it is on (the
+   server's reply says).
    The restyle itself is done (2026-11-25, **not seen in game yet**): every page uses the Esteria house style
    (`Core/Style.lua`: cards, headers, type stripes, gliding bars, fades, 3D turntables). Home has the lead's model over
    its habitat and the party as six models; Dex, Moves, Summary and the evolve prompt turn their models; the classic
@@ -743,7 +758,7 @@ days, L a week or more. Update the status column as each one lands.
 
 | # | Feature | Why it fits an MMO | Size | Status |
 | --- | --- | --- | --- | --- |
-| 1 | **Legendary raids**: a world-boss legendary that several players fight together in one battle, with a catch chance for everyone afterwards | Uses WoW raid groups; the strongest "MMO Pokémon" moment | L | ❌ |
+| 1 | **Legendary raids**: a world-boss legendary that several players fight together in one battle, with a catch chance for everyone afterwards | Uses WoW raid groups; the strongest "MMO Pokémon" moment | L | ✅ 2026-11-30, built, not compiled or played (see "Legendary raids") |
 | 2 | **Mass outbreaks**: a zone announces a swarm of one species for an hour, with higher shiny odds | Gets players gathering in the world; reuses spawns | S | ✅ 2026-11-26, unplayed (see "Wild rules from the games") |
 | 3 | **Fishing encounters**: WoW fishing hooks water Pokémon by zone, with better rods as items | Hooks into a system players already use | M | ✅ 2026-11-28, unplayed: Pokemon rods instead of WoW fishing (see "Round 4") |
 | 4 | **Day, night and weather spawns** from WoW's game time and weather | Makes the world feel alive; the spawn code already has zone rules | S–M | ✅ 2026-11-26, unplayed (see "Wild rules from the games") |

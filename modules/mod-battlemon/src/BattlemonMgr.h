@@ -58,6 +58,12 @@ public:
     // opens a catch prompt for each in turn; a loss or flight ends it as a wild single battle would.
     void OnWildDoublesResult(Player* player, int winner, std::vector<BattlemonBattler> const& mine,
                              std::vector<BattlemonBattler> const& foes, ObjectGuid source, bool skipCooldown);
+    // Legendary raids (src/BattlemonRaid.cpp): the boss (perfect IVs, HP times hpMultiplier) and a won raid's
+    // reward: EXP and EVs for the lead, `balls` Poke Balls and a catch prompt for a fresh copy limited to that many
+    // throws at Battlemon.Raid.CatchPercent.
+    BattlemonBattler MakeRaidBoss(uint32 formId, uint32 level, bool shiny, uint32 hpMultiplier) const;
+    void OnRaidResult(Player* player, std::vector<BattlemonBattler> const& mine, uint32 formId, uint32 level,
+                      bool shiny, uint32 balls);
 
     // Trainers, gyms and badges (BattlemonTrainers.cpp; data from tools/gen_trainers.py).
     // League: the Elite Four (stages 1-4) and the Champion (5). Rival: summoned beside the player after each badge.
