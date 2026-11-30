@@ -180,6 +180,57 @@ local function paintHealth(bar, hp, maxhp)
 end
 
 -- The battler's model beside its name, when the Battlemon addon can draw one; set only when the battler changes.
+local RAID_ACCENT = {0.45, 0.85, 1.00}
+
+local function titleCase(name)
+    name = tostring(name or "")
+    return name:sub(1, 1):upper() .. name:sub(2):lower()
+end
+
+-- The form's catalog row, its species and its model sprite (the client's own data; the server sends the form id).
+local function formInfo(formId)
+    local form = BM.Forms and BM.Forms[formId]
+    local species = form and BM.Species and BM.Species[form.species_id]
+    local sprite = BM.FormSprite and BM.FormSprite(formId) or ""
+    return form, species, sprite
+end
+
+local function setPill(pill, typeName)
+    pill:SetType(typeName)
+    if typeName and typeName ~= "" then pill.text:SetText(titleCase(typeName)) end
+end
+
+-- A name in its width: a step smaller at a time instead of cut off with dots.
+local function fitText(fs, value, size, minimum)
+    fs:SetText(value)
+    for s = size, minimum, -1 do
+        fs:SetFont(BM.ES.FONT, s, "")
+        local width = fs:GetStringWidth()
+        if type(width) ~= "number" or width <= (fs:GetWidth() or 0) then break end
+    end
+end
+
+local function setModel(texture, formId, shiny)
+    local _, _, sprite = formInfo(formId)
+    if texture.bmKey == (sprite .. (shiny and "*" or "")) then return end
+    texture.bmKey = sprite .. (shiny and "*" or "")
+    if sprite ~= "" and BM.SetPokemonTexture and BM.SetPokemonTexture(texture, "Front", sprite, shiny) then
+        texture:Show()
+    else
+        texture:Hide()
+    end
+end
+
+-- What a party member's best attack does to the boss (x100 from the server): words and a colour.
+local function matchup(eff)
+    local ES = BM.ES
+    if not eff or eff <= 0 then return "No attack", ES.BAD end
+    if eff >= 400 then return "Super x4", ES.GOOD end
+    if eff >= 200 then return "Super x2", ES.GOOD end
+    if eff < 100 then return "Resisted", ES.BAD end
+    return "Neutral", ES.MUTED
+end
+
 local function paintPortrait(bar, battler)
     if not bar.portrait or not BM.SetPokemonTexture then return end
     local key = battler.sprite and (battler.sprite .. (battler.shiny and "*" or "")) or nil
@@ -886,12 +937,33 @@ local function build()
     for side = 1, 2 do
         ui.bars[side] = healthBlock(side, -22, 46, 40, 19)
     end
-    -- A legendary raid's partners (RALLY lines): four trainers and their Pokemon under the nameplate card.
-    local rally = panel(root, 660, 54); rally:SetPoint("TOP", top, "BOTTOM", 0, -6); rally:SetScale(scale)
-    rally.rows = {}
+    -- Legendary raids: under the two health blocks, the time left and the faints (left) and the boss's shield as pips
+    -- (right); below the card, the four raiders as cards with their Pokemon, HP and a RECOVERING mark.
+    local ES = BM.ES
+    local raidRow = CreateFrame("Frame", nil, top); raidRow:SetSize(628, 18); raidRow:SetPoint("TOPLEFT", 16, -72)
+    raidRow.timer = ES.Bar(raidRow, 180, 4); raidRow.timer:SetPoint("LEFT", 0, 0)
+    raidRow.clock = ES.Text(raidRow, 11, ES.TEXT); raidRow.clock:SetPoint("LEFT", raidRow.timer, "RIGHT", 10, 0)
+    raidRow.shieldLabel = ES.Text(raidRow, 10, RAID_ACCENT)
+    raidRow.pips = {}
+    for i = 1, 12 do
+        local pip = ES.Solid(raidRow, "ARTWORK", RAID_ACCENT, 1)
+        pip:SetSize(10, 10); pip:SetPoint("RIGHT", raidRow, "RIGHT", -(12 - i) * 14, 0)
+        raidRow.pips[i] = pip
+    end
+    raidRow:Hide(); ui.raidRow = raidRow
+    local rally = CreateFrame("Frame", nil, root); rally:SetSize(660, 58)
+    rally:SetPoint("TOP", top, "BOTTOM", 0, -6); rally:SetScale(scale)
+    rally.cards = {}
     for i = 1, 4 do
-        rally.rows[i] = text(rally, "GameFontHighlightSmall", 16 + ((i - 1) % 2) * 322, -10 - math.floor((i - 1) / 2) * 18)
-        rally.rows[i]:SetWidth(310); rally.rows[i]:SetJustifyH("LEFT")
+        local c = ES.Card(rally, 159, 58); c:SetPoint("TOPLEFT", (i - 1) * 167, 0)
+        c.veil = ES.Solid(c, "ARTWORK", ES.BAD, 0); c.veil:SetPoint("TOPLEFT", 1, -1); c.veil:SetPoint("BOTTOMRIGHT", -1, 1)
+        c.icon = c:CreateTexture(nil, "OVERLAY"); c.icon:SetSize(44, 44); c.icon:SetPoint("LEFT", 6, 0)
+        c.trainer = ES.Text(c, 10, ES.MUTED); c.trainer:SetPoint("TOPLEFT", 56, -7)
+        c.trainer:SetWidth(96); c.trainer:SetJustifyH("LEFT")
+        c.mon = ES.Text(c, 12, ES.TEXT); c.mon:SetPoint("TOPLEFT", 56, -20); c.mon:SetWidth(96); c.mon:SetJustifyH("LEFT")
+        c.hp = ES.Bar(c, 96, 5); c.hp:SetPoint("TOPLEFT", 56, -38)
+        c.hpText = ES.Text(c, 10, ES.MUTED); c.hpText:SetPoint("TOPLEFT", 56, -45)
+        rally.cards[i] = c
     end
     rally:Hide(); ui.rally = rally
     for side = 1, 2 do
@@ -1038,13 +1110,59 @@ function PB.Refresh()
     ui.title:SetText(state.raid and ("Raid: " .. (state.opponent or "Legendary"))
         or (state.kind == "DUEL" and not wildDuel) and ("Duel: " .. (state.opponent or "Trainer")) or "Wild Pokemon")
     if state.raid and state.active then
-        for i, row in ipairs(ui.rally.rows) do
+        local ES = BM.ES
+        local info = state.raidInfo or {}
+        local left = math.max(0, math.floor((info.left or 0) - (GetTime() - (info.at or GetTime()))))
+        local tc = left < 60 and ES.BAD or ES.GOLD
+        ui.raidRow.timer:SetValue(left, math.max(1, state.raidTotal or info.left or 1), tc[1], tc[2], tc[3])
+        ui.raidRow.clock:SetText(string.format("%d:%02d left   |   Faints %d/%d", math.floor(left / 60), left % 60,
+            info.faints or 0, info.max or 0))
+        local shield, shieldMax = info.shield or 0, info.shieldMax or 0
+        local n = math.min(12, shieldMax)
+        local lit = shieldMax > 0 and math.ceil(shield * n / shieldMax) or 0
+        for i, pip in ipairs(ui.raidRow.pips) do
+            local index = i - (12 - n) -- the pips fill from the right edge
+            if shield > 0 and index >= 1 then
+                if index <= lit then
+                    Battlemon.Fill(pip, RAID_ACCENT[1], RAID_ACCENT[2], RAID_ACCENT[3], 1)
+                else
+                    Battlemon.Fill(pip, 0.16, 0.22, 0.28, 1)
+                end
+                pip:Show()
+            else
+                pip:Hide()
+            end
+        end
+        local label = ui.raidRow.shieldLabel
+        if shield > 0 then
+            label:ClearAllPoints(); label:SetPoint("RIGHT", ui.raidRow, "RIGHT", -(n * 14 + 2), 0)
+            label:SetText(string.format("SHIELD %d/%d", shield, shieldMax)); label:Show()
+        else
+            label:Hide()
+        end
+        ui.raidRow:Show()
+        for i, c in ipairs(ui.rally.cards) do
             local r = state.rally[i]
-            row:SetText(r and ((r.self and "|cffe8c46b" or "") .. r.trainer .. (r.self and "|r" or "") .. ": " .. r.pokemon
-                .. " Lv." .. r.level .. "  " .. (r.down and "|cffff6060recovering|r" or (r.hp .. "/" .. r.maxhp))) or "")
+            if r then
+                c:Show()
+                c.trainer:SetText(r.trainer)
+                fitText(c.mon, r.pokemon .. "  Lv." .. r.level, 12, 9)
+                setModel(c.icon, r.formId, r.shiny)
+                local frac = r.hp / math.max(1, r.maxhp)
+                local hc = frac > 0.5 and ES.GOOD or frac > 0.2 and {0.95, 0.80, 0.30} or ES.BAD
+                c.hp:SetValue(r.down and 0 or r.hp, r.maxhp, hc[1], hc[2], hc[3])
+                c.hpText:SetText(r.down and "RECOVERING" or (r.hp .. " / " .. r.maxhp))
+                c.hpText:SetTextColor(unpack(r.down and ES.BAD or ES.MUTED))
+                Battlemon.Fill(c.veil, ES.BAD[1], ES.BAD[2], ES.BAD[3], r.down and 0.16 or 0)
+                c.icon:SetAlpha(r.down and 0.4 or 1)
+                ES.Tint(c.lines, r.self and ES.GOLD or ES.GOLD_DIM, 1)
+            else
+                c:Hide()
+            end
         end
         ui.rally:Show()
     else
+        ui.raidRow:Hide()
         ui.rally:Hide()
     end
     local doubles = state.doubles and state.kind == "DUEL"
@@ -1061,22 +1179,13 @@ function PB.Refresh()
         or phase == "SWITCH" and "Choose your next Pokemon" or (phase == "WAIT" or busy or playback) and "Playing the turn..."
         or (state.raid and "Choose a move" or "Choose a move or switch Pokemon")
     if state.active and state.kind == "DUEL" then prompt = prompt .. "  |  " .. remaining .. "s" end
-    if state.active and state.raid and state.raidInfo then
-        local left = math.max(0, math.floor(state.raidInfo.left - (GetTime() - state.raidInfo.at)))
-        prompt = prompt .. string.format("  |  Raid %d:%02d  |  Faints %d/%d", math.floor(left / 60), left % 60,
-            state.raidInfo.faints, state.raidInfo.max)
-        if (state.raidInfo.shield or 0) > 0 then
-            prompt = prompt .. string.format("  |  |cff7fd4ffShield %d/%d|r", state.raidInfo.shield,
-                state.raidInfo.shieldMax)
-        end
-    end
     if state.active and doubles and phase ~= "WAIT" and not busy and not playback and not state.catch then
         local current = actor()
         prompt = (phase == "SWITCH" and "Choose a replacement for " or "Choose for ") .. (current and current.name or "your Pokemon")
     end
     ui.phase:SetText(prompt)
     ui.weather:SetText(((state.weather or "") ~= "" and (state.weather .. "  ") or "") .. (state.field or ""))
-    ui.top:SetHeight(doubles and 124 or 74)
+    ui.top:SetHeight(doubles and 124 or (state.raid and state.active) and 96 or 74)
     for index = 1, 4 do
         local bar = ui.bars[index]
         local left = index % 2 == 1
@@ -1169,48 +1278,232 @@ local function cryFor(key, b)
     onField[key] = { hp = hp, speciesId = b.speciesId, ownedId = b.ownedId }
 end
 
--- The raid lobby (RAIDLOBBY / RAIDTEAM): pick which Pokemon to bring and press Ready; the raid starts when everyone
--- is ready or the countdown ends.
+-- The raid lobby: the legendary on its own stage at the left (turning over its habitat, its types, what it is weak to,
+-- the shield warning) and on the right the countdown, the four places and your party as cards, each with its best
+-- matchup against the boss. Pick a card, press Ready; the raid starts when everyone is ready or the countdown ends.
 local raidLobby
+local function buildRaidLobby()
+    local ES = BM.ES
+    local f = CreateFrame("Frame", "BattlemonRaidLobby", UIParent)
+    f:SetSize(744, 470); f:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
+    f:SetFrameStrata("DIALOG"); f:SetToplevel(true); f:EnableMouse(true)
+    f:SetMovable(true); f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+    owned[f] = true
+    f.bg = ES.Solid(f, "BACKGROUND", ES.INK, 0.97); f.bg:SetAllPoints()
+    f.lines = ES.Border(f, ES.GOLD)
+
+    -- The stage: the boss turning over its habitat under an ink wash.
+    local stage = ES.Card(f, 272, 446); stage:SetPoint("TOPLEFT", 12, -12)
+    stage.scene = stage:CreateTexture(nil, "BORDER")
+    stage.scene:SetPoint("TOPLEFT", 1, -1); stage.scene:SetPoint("BOTTOMRIGHT", -1, 1)
+    stage.wash = ES.Gradient(stage:CreateTexture(nil, "ARTWORK"), "VERTICAL", ES.INK, 0.97, ES.INK, 0.30)
+    stage.wash:SetPoint("TOPLEFT", 1, -1); stage.wash:SetPoint("BOTTOMRIGHT", -1, 1)
+    stage.glow = ES.Solid(stage, "ARTWORK", ES.GOLD, 0.06)
+    stage.glow:SetSize(210, 210); stage.glow:SetPoint("TOP", 0, -92)
+    ES.Breathe(stage, stage.glow, ES.GOLD, 0.02, 0.10, 3.2)
+    stage.eyebrow = ES.Text(stage, 10, ES.GOLD); stage.eyebrow:SetPoint("TOPLEFT", 16, -14)
+    stage.eyebrow:SetText("LEGENDARY RAID")
+    stage.name = ES.Text(stage, 22, ES.TEXT); stage.name:SetPoint("TOPLEFT", 16, -30)
+    stage.name:SetWidth(240); stage.name:SetJustifyH("LEFT")
+    stage.level = ES.Text(stage, 12, ES.MUTED); stage.level:SetPoint("TOPLEFT", 16, -62)
+    stage.pills = {ES.TypePill(stage, 66), ES.TypePill(stage, 66)}
+    stage.pills[1]:SetPoint("TOPLEFT", 64, -60); stage.pills[2]:SetPoint("LEFT", stage.pills[1], "RIGHT", 6, 0)
+    stage.model = stage:CreateTexture(nil, "OVERLAY"); stage.model:SetSize(240, 212); stage.model:SetPoint("TOP", 0, -88)
+    stage.weakCaption = ES.Text(stage, 10, ES.GOLD); stage.weakCaption:SetPoint("TOPLEFT", 16, -312)
+    stage.weakCaption:SetText("WEAK TO")
+    stage.weak = {}
+    for i = 1, 6 do
+        local pill = ES.TypePill(stage, 76)
+        pill:SetPoint("TOPLEFT", 16 + ((i - 1) % 3) * 82, -328 - math.floor((i - 1) / 3) * 24)
+        stage.weak[i] = pill
+    end
+    stage.note = ES.Text(stage, 11, RAID_ACCENT); stage.note:SetPoint("BOTTOMLEFT", 16, 40)
+    stage.note:SetWidth(240); stage.note:SetJustifyH("LEFT")
+    stage.note:SetText("Raises a shield at 60% and 30% HP. Super-effective hits break it faster.")
+    stage.rules = ES.Text(stage, 10, ES.MUTED); stage.rules:SetPoint("BOTTOMLEFT", 16, 14)
+    stage.rules:SetWidth(240); stage.rules:SetJustifyH("LEFT")
+    stage.rules:SetText("Moves only. A fainted Pokemon sits out a round.")
+    f.stage = stage
+
+    -- The right-hand side: title, countdown, the four places, the party, the buttons.
+    local x0 = 298
+    f.title = ES.Text(f, 18, ES.GOLD); f.title:SetPoint("TOPLEFT", x0, -18); f.title:SetText("Choose your Pokemon")
+    f.hint = ES.Text(f, 11, ES.MUTED); f.hint:SetPoint("TOPLEFT", x0, -44); f.hint:SetJustifyH("LEFT")
+    f.timerText = ES.Text(f, 12, ES.TEXT); f.timerText:SetPoint("TOPRIGHT", -14, -20)
+    f.timer = ES.Bar(f, 434, 5); f.timer:SetPoint("TOPLEFT", x0, -64)
+
+    f.seatCaption = ES.Text(f, 10, ES.GOLD); f.seatCaption:SetPoint("TOPLEFT", x0, -80); f.seatCaption:SetText("RAIDERS")
+    f.seats = {}
+    for i = 1, 4 do
+        local c = ES.Card(f, 102, 54); c:SetPoint("TOPLEFT", x0 + (i - 1) * 111, -94)
+        c.icon = c:CreateTexture(nil, "OVERLAY"); c.icon:SetSize(36, 36); c.icon:SetPoint("LEFT", 6, 0)
+        c.trainer = ES.Text(c, 10, ES.MUTED); c.trainer:SetPoint("TOPLEFT", 46, -8)
+        c.trainer:SetWidth(52); c.trainer:SetJustifyH("LEFT")
+        c.mon = ES.Text(c, 11, ES.TEXT); c.mon:SetPoint("TOPLEFT", 46, -21); c.mon:SetWidth(52); c.mon:SetJustifyH("LEFT")
+        c.status = ES.Text(c, 10, ES.MUTED); c.status:SetPoint("TOPLEFT", 46, -36)
+        f.seats[i] = c
+    end
+
+    f.partyCaption = ES.Text(f, 10, ES.GOLD); f.partyCaption:SetPoint("TOPLEFT", x0, -160)
+    f.partyCaption:SetText("YOUR PARTY")
+    f.cards = {}
+    for i = 1, 6 do
+        local slot = i
+        local c = CreateFrame("Button", nil, f); c:SetSize(213, 70)
+        c:SetPoint("TOPLEFT", x0 + ((i - 1) % 2) * 221, -174 - math.floor((i - 1) / 2) * 78)
+        c.bg = ES.Solid(c, "BACKGROUND", ES.PANEL, 0.95); c.bg:SetAllPoints()
+        c.glow = ES.Solid(c, "ARTWORK", ES.GOLD, 0); c.glow:SetAllPoints()
+        c.lines = ES.Border(c, ES.GOLD_DIM)
+        c.stripe = ES.Stripe(c, ES.GOLD_DIM)
+        c.icon = c:CreateTexture(nil, "OVERLAY"); c.icon:SetSize(56, 56); c.icon:SetPoint("LEFT", 8, 0)
+        c.name = ES.Text(c, 13, ES.TEXT); c.name:SetPoint("TOPLEFT", 70, -9); c.name:SetWidth(100)
+        c.name:SetJustifyH("LEFT")
+        c.level = ES.Text(c, 11, ES.MUTED); c.level:SetPoint("TOPLEFT", 70, -27)
+        c.badge = ES.Text(c, 10, ES.MUTED); c.badge:SetPoint("TOPRIGHT", -8, -10); c.badge:SetJustifyH("RIGHT")
+        c.hp = ES.Bar(c, 133, 5); c.hp:SetPoint("TOPLEFT", 70, -45)
+        c.hpText = ES.Text(c, 10, ES.MUTED); c.hpText:SetPoint("TOPLEFT", 70, -54)
+        c.tag = ES.Text(c, 9, ES.GOLD); c.tag:SetPoint("BOTTOMRIGHT", -8, 7)
+        c:SetScript("OnClick", function(self)
+            if not self.pickable then return end
+            if BM.ClickSound then BM.ClickSound() end
+            send("RAIDPICK\t" .. slot)
+        end)
+        c:SetScript("OnEnter", function(self)
+            if self.pickable then Battlemon.Fill(self.glow, ES.GOLD[1], ES.GOLD[2], ES.GOLD[3], 0.08) end
+            local m = raidLobby.team[slot]
+            if not m or not GameTooltip then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetText(m.name, 1, 0.82, 0)
+            local words = matchup(m.eff)
+            GameTooltip:AddLine("Best attack against the boss: " .. words, 1, 1, 1)
+            if not m.allowed then
+                GameTooltip:AddLine("Needs level " .. (raidLobby.minLevel or 1) .. " to join the raid.", 0.95, 0.42, 0.36)
+            end
+            GameTooltip:Show()
+        end)
+        c:SetScript("OnLeave", function(self)
+            if not self.chosen then Battlemon.Fill(self.glow, ES.GOLD[1], ES.GOLD[2], ES.GOLD[3], 0) end
+            if GameTooltip then GameTooltip:Hide() end
+        end)
+        f.cards[i] = c
+    end
+
+    f.leave = ES.Button(f, 150, 34, "Leave", function() send("FORFEIT"); f:Hide() end)
+    f.leave:SetPoint("BOTTOMLEFT", x0, 12)
+    f.ready = ES.Button(f, 270, 34, "Ready", function()
+        if not raidLobby.meReady then send("RAIDREADY") end
+    end, true)
+    f.ready:SetPoint("BOTTOMRIGHT", -12, 12)
+    f.team, f.roster = {}, {}
+    f:SetScript("OnUpdate", function(self)
+        local left = math.max(0, (self.endsAt or 0) - GetTime())
+        local total = math.max(1, self.total or 20)
+        local c = left < 6 and ES.BAD or ES.GOLD
+        self.timer:SetValue(left, total, c[1], c[2], c[3])
+        self.timerText:SetText(string.format("Starts in %ds", math.ceil(left)))
+    end)
+    f:Hide()
+    return f
+end
+
 local function drawRaidLobby()
-    local r = raidLobby
-    local left = math.max(0, math.ceil((r.endsAt or 0) - GetTime()))
-    r.title:SetText("Raid: " .. (r.boss or "Legendary"))
-    r.info:SetText(string.format("%d/4 trainers, %d ready. Starts in %ds; NPC partners fill empty places.",
-        r.humans or 1, r.ready or 0, left))
-    r.hint:SetText("Pick the Pokemon to bring (level " .. (r.minLevel or 1) .. " or higher).")
-    for i, b in ipairs(r.rows) do
-        local m = r.team[i]
-        if m then
-            b:SetText((m.chosen and "> " or "") .. m.name .. "  Lv." .. m.level .. "\n" .. m.hp .. "/" .. m.maxhp)
-            setEnabled(b, m.allowed and not m.chosen); b:Show()
+    local f, ES = raidLobby, BM.ES
+    local stage = f.stage
+    -- The boss.
+    local _, species = formInfo(f.formId)
+    stage.scene:SetTexture(BM.HabitatBackground and BM.HabitatBackground(species and species.habitat) or nil)
+    stage.name:SetText((f.shiny and "|cffffd200*|r " or "") .. (f.boss or "Legendary"))
+    stage.level:SetText("Lv." .. (f.level or "?"))
+    setPill(stage.pills[1], species and species.type1)
+    setPill(stage.pills[2], species and species.type2)
+    setModel(stage.model, f.formId, f.shiny)
+    ES.Turntable(stage.model, 0.3)
+    local weak = {}
+    if species and BM.Types and BM.Effectiveness then
+        for internal in pairs(BM.Types) do
+            local m = BM.Effectiveness(internal, species.type1, species.type2)
+            if m >= 2 then weak[#weak + 1] = {internal, m} end
+        end
+        table.sort(weak, function(a, b) return a[2] > b[2] or (a[2] == b[2] and a[1] < b[1]) end)
+    end
+    for i, pill in ipairs(stage.weak) do
+        if weak[i] then
+            setPill(pill, weak[i][1])
+            if weak[i][2] >= 4 then pill.text:SetText(titleCase(weak[i][1]) .. " x4") end
         else
-            b:Hide()
+            pill:Hide()
         end
     end
-    r.readyButton:SetText(r.meReady and "Ready!" or "Ready")
-    setEnabled(r.readyButton, not r.meReady)
+    stage.weakCaption:SetText(#weak > 0 and "WEAK TO" or "NO WEAKNESSES")
+
+    -- Who is in.
+    f.hint:SetText(string.format("%d of 4 trainers, %d ready. Open places go to NPC partners. Level %d or higher.",
+        f.humans or 1, f.readyCount or 0, f.minLevel or 1))
+    for i, c in ipairs(f.seats) do
+        local r = f.roster[i]
+        if r and not r.open then
+            c.trainer:SetText(r.trainer); fitText(c.mon, r.pokemon, 11, 8)
+            c.status:SetText(r.ready and "READY" or "Choosing...")
+            c.status:SetTextColor(unpack(r.ready and ES.GOOD or ES.MUTED))
+            ES.Tint(c.lines, r.you and ES.GOLD or (r.ready and ES.GOOD or ES.GOLD_DIM), 1)
+            setModel(c.icon, r.formId, r.shiny)
+        else
+            c.trainer:SetText("Open"); c.mon:SetText("NPC partner"); c.status:SetText("")
+            ES.Tint(c.lines, ES.GOLD_DIM, 0.5)
+            c.icon:Hide(); c.icon.bmKey = nil
+        end
+    end
+
+    -- Your party.
+    for i, c in ipairs(f.cards) do
+        local m = f.team[i]
+        if not m then
+            c:Hide()
+        else
+            c:Show()
+            local _, sp = formInfo(m.formId)
+            local tr, tg, tb = BM.TypeRGB(sp and sp.type1)
+            c.chosen = m.chosen
+            c.pickable = m.allowed and not m.chosen and not f.meReady
+            fitText(c.name, m.name, 13, 9)
+            c.level:SetText("Lv." .. m.level)
+            local frac = m.hp / math.max(1, m.maxhp)
+            local hc = frac > 0.5 and ES.GOOD or frac > 0.2 and {0.95, 0.80, 0.30} or ES.BAD
+            c.hp:SetValue(m.hp, m.maxhp, hc[1], hc[2], hc[3])
+            c.hpText:SetText(m.hp .. " / " .. m.maxhp)
+            setModel(c.icon, m.formId, m.shiny)
+            if m.allowed then
+                local words, color = matchup(m.eff)
+                c.badge:SetText(words); c.badge:SetTextColor(color[1], color[2], color[3])
+            else
+                c.badge:SetText("Lv." .. (f.minLevel or 1) .. "+"); c.badge:SetTextColor(ES.BAD[1], ES.BAD[2], ES.BAD[3])
+            end
+            c:SetAlpha(m.allowed and 1 or 0.45)
+            if m.chosen then
+                ES.Tint(c.lines, ES.GOLD, 1)
+                Battlemon.Fill(c.stripe, ES.GOLD[1], ES.GOLD[2], ES.GOLD[3], 1)
+                Battlemon.Fill(c.glow, ES.GOLD[1], ES.GOLD[2], ES.GOLD[3], 0.10)
+                c.tag:SetText("BRINGING")
+            else
+                ES.Tint(c.lines, ES.GOLD_DIM, 1)
+                Battlemon.Fill(c.stripe, tr, tg, tb, 1)
+                Battlemon.Fill(c.glow, ES.GOLD[1], ES.GOLD[2], ES.GOLD[3], 0)
+                c.tag:SetText("")
+            end
+        end
+    end
+    f.ready.text:SetText(f.meReady and "Ready - waiting for the others" or "Ready")
+    if f.meReady then f.ready:Disable() else f.ready:Enable() end
 end
 
 local function showRaidLobby()
-    if not raidLobby then
-        local r = panel(UIParent, 440, 320); r:SetPoint("CENTER", UIParent, "CENTER", 0, 80)
-        r:SetFrameStrata("DIALOG"); owned[r] = true
-        r.title = text(r, "GameFontNormalLarge", 0, -18, "TOP")
-        r.info = text(r, "GameFontHighlightSmall", 0, -46, "TOP")
-        r.hint = text(r, "GameFontHighlightSmall", 0, -64, "TOP")
-        r.rows, r.team = {}, {}
-        for i = 1, 6 do
-            local slot = i
-            r.rows[i] = button(r, "", 192, 50, 22 + ((i - 1) % 2) * 204, -86 - math.floor((i - 1) / 2) * 58,
-                function() send("RAIDPICK\t" .. slot) end)
-        end
-        r.readyButton = button(r, "Ready", 192, 30, 22, -268, function() send("RAIDREADY") end)
-        button(r, "Leave", 192, 30, 226, -268, function() send("FORFEIT"); r:Hide() end)
-        r:SetScript("OnUpdate", function(self) if self:IsShown() then drawRaidLobby() end end)
-        raidLobby = r
-    end
-    drawRaidLobby(); raidLobby:Show()
+    local first = not raidLobby or not raidLobby:IsShown()
+    raidLobby = raidLobby or buildRaidLobby()
+    PB.RaidLobby = raidLobby
+    drawRaidLobby()
+    raidLobby:Show()
+    if first then BM.ES.PopIn("bm-raidlobby", raidLobby) end
 end
 PB.ShowRaidLobby = showRaidLobby
 
@@ -1224,7 +1517,7 @@ local function start(kind, opponent, trainer)
         hidingClassic = false
     end
     state.active = true; state.kind = kind; state.opponent = opponent; state.trainer = trainer == "TRAINER"
-    state.raid = trainer == "RAID"; state.rally = {}; state.raidInfo = nil
+    state.raid = trainer == "RAID"; state.rally = {}; state.raidInfo = nil; state.raidTotal = nil
     if raidLobby then raidLobby:Hide() end
     state.phase = "CHOOSE"; state.team = {}; state.catch = false; state.weather = ""; state.switchSent = false
     state.player = nil; state.enemy = nil; busy = false; playback = false
@@ -1430,32 +1723,47 @@ function PB.Receive(message)
         -- RAID <seconds left> <faints left> <faints allowed> <shield left> <shield max>
         state.raidInfo = {left = tonumber(a[2]) or 0, faints = tonumber(a[3]) or 0, max = tonumber(a[4]) or 0,
             shield = tonumber(a[5]) or 0, shieldMax = tonumber(a[6]) or 0, at = GetTime()}
+        state.raidTotal = state.raidTotal or state.raidInfo.left
     elseif command == "RAIDLOBBY" then
-        -- RAIDLOBBY <boss> <seconds left> <trainers> <ready> <min level> <you are ready> | RAIDLOBBY CLOSE
+        -- RAIDLOBBY <boss> <seconds> <trainers> <ready> <min level> <you ready> <form> <level> <shiny> | RAIDLOBBY CLOSE
         if a[2] == "CLOSE" then
             if raidLobby then raidLobby:Hide() end
         else
-            showRaidLobby()
+            raidLobby = raidLobby or buildRaidLobby()
             local r = raidLobby
-            r.boss, r.endsAt = a[2], GetTime() + (tonumber(a[3]) or 0)
-            r.humans, r.ready, r.minLevel = tonumber(a[4]) or 1, tonumber(a[5]) or 0, tonumber(a[6]) or 1
+            local seconds = tonumber(a[3]) or 0
+            if not r:IsShown() or seconds > (r.total or 0) then r.total = math.max(1, seconds) end
+            r.boss, r.endsAt = a[2], GetTime() + seconds
+            r.humans, r.readyCount, r.minLevel = tonumber(a[4]) or 1, tonumber(a[5]) or 0, tonumber(a[6]) or 1
             r.meReady = a[7] == "1"
+            r.formId, r.level, r.shiny = tonumber(a[8]) or 0, tonumber(a[9]), a[10] == "1"
+            showRaidLobby()
+        end
+    elseif command == "RAIDSEAT" then
+        -- RAIDSEAT <seat> <trainer> <pokemon> <level> <ready> <you> <form> <shiny>; "-" for an open place
+        if raidLobby then
+            local seat = tonumber(a[2]) or 1
+            raidLobby.roster[seat] = a[3] == "-" and {open = true} or {trainer = a[3] or "?", pokemon = a[4] or "?",
+                level = tonumber(a[5]) or 1, ready = a[6] == "1", you = a[7] == "1", formId = tonumber(a[8]) or 0,
+                shiny = a[9] == "1"}
             drawRaidLobby()
         end
     elseif command == "RAIDTEAMCLEAR" then
         if raidLobby then raidLobby.team = {} end
     elseif command == "RAIDTEAM" then
-        -- RAIDTEAM <slot> <name> <level> <hp> <maxhp> <chosen> <allowed>
+        -- RAIDTEAM <slot> <name> <level> <hp> <maxhp> <chosen> <allowed> <form> <shiny> <best effectiveness x100>
         if raidLobby then
             raidLobby.team[tonumber(a[2]) or 1] = {name = a[3] or "?", level = tonumber(a[4]) or 1,
-                hp = tonumber(a[5]) or 0, maxhp = tonumber(a[6]) or 1, chosen = a[7] == "1", allowed = a[8] == "1"}
+                hp = tonumber(a[5]) or 0, maxhp = tonumber(a[6]) or 1, chosen = a[7] == "1", allowed = a[8] == "1",
+                formId = tonumber(a[9]) or 0, shiny = a[10] == "1", eff = tonumber(a[11])}
             drawRaidLobby()
         end
     elseif command == "RALLY" then
         -- RALLY <seat> <trainer> <pokemon> <level> <hp> <maxhp> <recovering 0/1> <you 0/1>
         state.rally = state.rally or {}
         state.rally[tonumber(a[2]) or 1] = {trainer = a[3] or "?", pokemon = a[4] or "?", level = tonumber(a[5]) or 1,
-            hp = tonumber(a[6]) or 0, maxhp = tonumber(a[7]) or 1, down = a[8] == "1", self = a[9] == "1"}
+            hp = tonumber(a[6]) or 0, maxhp = tonumber(a[7]) or 1, down = a[8] == "1", self = a[9] == "1",
+            formId = tonumber(a[10]) or 0, shiny = a[11] == "1"}
     elseif command == "P2" or command == "E2" then
         state[command == "P2" and "player2" or "enemy2"] = BM.ParseBattler(a)
         cryFor(command == "P2" and "player2" or "enemy2", state[command == "P2" and "player2" or "enemy2"])

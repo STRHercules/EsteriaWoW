@@ -284,21 +284,50 @@ void BattlemonBattles::SendRaidLobby(Raid& raid)
     for (RaidSeat const& seat : raid.seats)
         if (!seat.player.IsEmpty())
             ++humans, ready += seat.ready ? 1 : 0;
+    // The boss's types, for each party member's matchup: its best damaging move against them (x100; 0 = none).
+    BattlemonSpecies const* bossSpecies = form ? sBattlemonMgr->FormSpecies(form->id,
+        sBattlemonMgr->GetSpecies(form->speciesId)) : nullptr;
+    auto matchup = [&](BattlemonBattler const& b)
+    {
+        float best = 0.0f;
+        for (BattlemonSlot const& slot : b.moves)
+            if (bossSpecies && slot.def && slot.def->power > 0 && slot.def->category != "Status")
+                best = std::max(best, sBattlemonMgr->TypeChartMul(slot.def->type, bossSpecies->type1)
+                    * (bossSpecies->type2.empty() ? 1.0f
+                                                  : sBattlemonMgr->TypeChartMul(slot.def->type, bossSpecies->type2)));
+        return static_cast<uint32>(best * 100.0f + 0.5f);
+    };
+    uint32 const bossLevel = sBattlemonRaids->Current().level;
     for (RaidSeat const& seat : raid.seats)
     {
         Player* player = ObjectAccessor::FindPlayer(seat.player);
         if (!player)
             continue;
-        // RAIDLOBBY <boss> <seconds left> <trainers> <ready> <min level> <you are ready 0/1>
-        Send(player, Acore::StringFormat("RAIDLOBBY\t{}{}\t{}\t{}\t{}\t{}\t{}", raid.shiny ? "Shiny " : "",
-            form ? form->name : "Legendary", left, humans, ready, settings.minLevel, seat.ready ? 1 : 0));
+        // RAIDLOBBY <boss> <seconds left> <trainers> <ready> <min level> <you are ready 0/1> <form> <level> <shiny>
+        Send(player, Acore::StringFormat("RAIDLOBBY\t{}{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            raid.shiny ? "Shiny " : "", form ? form->name : "Legendary", left, humans, ready, settings.minLevel,
+            seat.ready ? 1 : 0, raid.formId, bossLevel, raid.shiny ? 1 : 0));
+        // RAIDSEAT <seat> <trainer> <pokemon> <level> <ready> <you> <form> <shiny>; an open place is "-"
+        for (uint8 i = 0; i < raid.seats.size(); ++i)
+        {
+            RaidSeat const& other = raid.seats[i];
+            if (other.player.IsEmpty() || other.team.empty())
+            {
+                Send(player, Acore::StringFormat("RAIDSEAT\t{}\t-", i + 1));
+                continue;
+            }
+            BattlemonBattler const& b = other.team[0];
+            Send(player, Acore::StringFormat("RAIDSEAT\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}", i + 1, other.trainer,
+                b.name, b.level, other.ready ? 1 : 0, &other == &seat ? 1 : 0, b.formId, b.shiny ? 1 : 0));
+        }
         Send(player, "RAIDTEAMCLEAR");
-        // RAIDTEAM <slot> <name> <level> <hp> <maxhp> <chosen 0/1> <allowed 0/1>
+        // RAIDTEAM <slot> <name> <level> <hp> <maxhp> <chosen> <allowed> <form> <shiny> <best effectiveness x100>
         for (uint8 i = 0; i < seat.team.size(); ++i)
         {
             BattlemonBattler const& b = seat.team[i];
-            Send(player, Acore::StringFormat("RAIDTEAM\t{}\t{}\t{}\t{}\t{}\t{}\t{}", i + 1, b.name, b.level, b.hp,
-                b.maxHp, i == 0 ? 1 : 0, b.level >= settings.minLevel ? 1 : 0));
+            Send(player, Acore::StringFormat("RAIDTEAM\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}", i + 1, b.name,
+                b.level, b.hp, b.maxHp, i == 0 ? 1 : 0, b.level >= settings.minLevel ? 1 : 0, b.formId,
+                b.shiny ? 1 : 0, matchup(b)));
         }
     }
 }
@@ -789,8 +818,9 @@ void BattlemonBattles::PublishRaid(Raid& raid)
             if (!other.used || other.team.empty())
                 continue;
             BattlemonBattler const& b = other.team[0];
-            Send(player, Acore::StringFormat("RALLY\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}", i + 1, other.trainer, b.name,
-                b.level, std::max(0, b.hp), b.maxHp, other.down || !Standing(b) ? 1 : 0, &other == &seat ? 1 : 0));
+            Send(player, Acore::StringFormat("RALLY\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}", i + 1, other.trainer,
+                b.name, b.level, std::max(0, b.hp), b.maxHp, other.down || !Standing(b) ? 1 : 0,
+                &other == &seat ? 1 : 0, b.formId, b.shiny ? 1 : 0));
         }
         uint64 const ready = std::max(now, PlaybackAt(player->GetGUID()));
         uint64 const remaining = raid.deadline > ready ? (raid.deadline - ready + 999) / 1000 : 0;

@@ -40,6 +40,8 @@ function EasyMenu(menu) lastMenu=menu end
 function StaticPopup_Show(id) popup=id end
 Battlemon={state={bag={POKEBALL=3,POTION=2},balls=3},battle={},MovesByInternal={},ItemsById={}}
 function Battlemon.Print(text) lastPrint=text end
+function Battlemon.Media(name) return 'Interface/AddOns/Battlemon/Media/'..name end
+function Battlemon.ClickSound() end
 function Battlemon.Copy(t) local c={} for k,v in pairs(t) do c[k]=v end return c end
 function Battlemon.After(delay,fn) after[#after+1]=fn end
 Battlemon.BattleMusic={Start=function() end,Stop=function() end}
@@ -56,6 +58,9 @@ end
 classic=0
 """)
 lua.execute(net)
+# The house style the raid screens are drawn with (the real client loads these with the Battlemon addon).
+for core in ('Core/UI.lua', 'Core/Style.lua', 'Core/Sprites.lua'):
+    lua.execute((CLIENT/core).read_text(encoding='utf-8'))
 lua.execute("Battlemon.OnNet('WILD',function() classic=classic+1 end)")
 lua.execute(addon)
 result=lua.execute(r"""
@@ -194,29 +199,43 @@ PB.state.player.moves[1].data.type='UNRECOGNIZED'; PB.Refresh()
 assert(PB.ui.moves[1].pbSkin=='UNKNOWN')
 PB.Receive('END\tRUN')
 -- The raid lobby: pick a Pokemon (only those at the level floor), Ready, and the window closes when the raid starts.
-PB.Receive('RAIDLOBBY\tMewtwo\t20\t2\t0\t40\t0'); PB.Receive('RAIDTEAMCLEAR')
-PB.Receive('RAIDTEAM\t1\tLapras\t55\t200\t200\t1\t1'); PB.Receive('RAIDTEAM\t2\tPichu\t8\t20\t20\t0\t0')
-PB.Receive('RAIDTEAM\t3\tGyarados\t60\t210\t210\t0\t1')
-local lobbyFrame = BM_FIND('Ready'):GetParent()
-assert(lobbyFrame:IsShown(), 'raid lobby not shown')
-assert(not BM_FIND('> Lapras  Lv.55\n200/200').bmEnabled, 'the chosen Pokemon is offered again')
-assert(not BM_FIND('Pichu  Lv.8\n20/20').bmEnabled, 'a Pokemon under the level floor is offered')
-BM_FIND('Gyarados  Lv.60\n210/210'):Click(); assert(sent[#sent][2]=='RAIDPICK\t3', sent[#sent][2])
-BM_FIND('Ready'):Click(); assert(sent[#sent][2]=='RAIDREADY', sent[#sent][2])
-PB.Receive('RAIDLOBBY\tMewtwo\t15\t2\t1\t40\t1'); assert(BM_FIND('Ready!'), 'ready state not shown')
+PB.Receive('RAIDLOBBY\tMewtwo\t20\t2\t0\t40\t0\t150\t70\t0')
+PB.Receive('RAIDSEAT\t1\tTester\tLapras\t55\t0\t1\t131\t0'); PB.Receive('RAIDSEAT\t2\tFriend\tGyarados\t60\t1\t0\t130\t0')
+PB.Receive('RAIDSEAT\t3\t-'); PB.Receive('RAIDSEAT\t4\t-'); PB.Receive('RAIDTEAMCLEAR')
+PB.Receive('RAIDTEAM\t1\tLapras\t55\t200\t200\t1\t1\t131\t0\t100')
+PB.Receive('RAIDTEAM\t2\tPichu\t8\t20\t20\t0\t0\t172\t0\t200')
+PB.Receive('RAIDTEAM\t3\tGyarados\t60\t210\t210\t0\t1\t130\t0\t200')
+local lobbyFrame = PB.RaidLobby
+assert(lobbyFrame and lobbyFrame:IsShown(), 'raid lobby not shown')
+assert(lobbyFrame.stage.name:GetText()=='Mewtwo' and lobbyFrame.stage.level:GetText()=='Lv.70', 'boss stage not drawn')
+assert(lobbyFrame.seats[2].status:GetText()=='READY' and lobbyFrame.seats[3].mon:GetText()=='NPC partner',
+  'roster not drawn')
+local cards = lobbyFrame.cards
+assert(cards[1].tag:GetText()=='BRINGING' and not cards[1].pickable, 'the chosen Pokemon is offered again')
+assert(not cards[2].pickable and cards[2].badge:GetText()=='Lv.40+', 'a Pokemon under the level floor is offered')
+assert(cards[3].badge:GetText()=='Super x2' and not cards[4]:IsShown(), cards[3].badge:GetText())
+cards[2]:Click(); assert(sent[#sent][2]~='RAIDPICK\t2', 'an under-level Pokemon was picked')
+cards[3]:Click(); assert(sent[#sent][2]=='RAIDPICK\t3', sent[#sent][2])
+lobbyFrame.ready:Click(); assert(sent[#sent][2]=='RAIDREADY', sent[#sent][2])
+PB.Receive('RAIDLOBBY\tMewtwo\t15\t2\t1\t40\t1\t150\t70\t0')
+assert(string.find(lobbyFrame.ready.text:GetText(),'waiting',1,true), 'ready state not shown')
 -- A legendary raid: a singles duel against the boss with the partner strip, timer and faints; moves only; Leave asks.
 PB.Receive('START\tDUEL\tMewtwo\tRAID'); PB.Receive(player); PB.Receive(enemy)
 assert(not lobbyFrame:IsShown(), 'raid lobby left up after the start')
 PB.Receive('TEAMCLEAR'); PB.Receive('TEAM\t1\tPikachu\t8\t40\t50\t1')
 PB.Receive('RAID\t540\t3\t4\t5\t8')
-PB.Receive('RALLY\t1\tTester\tPikachu\t8\t40\t50\t0\t1')
-PB.Receive('RALLY\t2\tRanger Mira\tLapras\t65\t0\t230\t1\t0')
+PB.Receive('RALLY\t1\tTester\tPikachu\t8\t40\t50\t0\t1\t37\t0')
+PB.Receive('RALLY\t2\tRanger Mira\tLapras\t65\t0\t230\t1\t0\t131\t0')
 PB.Receive('TURN\t30\tCHOOSE\t45'); PB.Refresh()
-assert(PB.state.raid and PB.ui.rally:IsShown(), 'raid partner strip not shown')
+assert(PB.state.raid and PB.ui.rally:IsShown() and PB.ui.raidRow:IsShown(), 'raid cards not shown')
 assert(string.find(PB.ui.title:GetText(),'Raid: Mewtwo',1,true), PB.ui.title:GetText())
-assert(string.find(PB.ui.rally.rows[2]:GetText(),'recovering',1,true), PB.ui.rally.rows[2]:GetText())
-assert(string.find(PB.ui.phase:GetText(),'Faints 3/4',1,true), PB.ui.phase:GetText())
-assert(string.find(PB.ui.phase:GetText(),'Shield 5/8',1,true), PB.ui.phase:GetText())
+assert(PB.ui.rally.cards[2].hpText:GetText()=='RECOVERING', PB.ui.rally.cards[2].hpText:GetText())
+assert(PB.ui.rally.cards[1].trainer:GetText()=='Tester' and not PB.ui.rally.cards[3]:IsShown(), 'cards wrong')
+assert(string.find(PB.ui.raidRow.clock:GetText(),'Faints 3/4',1,true), PB.ui.raidRow.clock:GetText())
+assert(PB.ui.raidRow.shieldLabel:GetText()=='SHIELD 5/8' and PB.ui.raidRow.pips[12]:IsShown()
+  and not PB.ui.raidRow.pips[4]:IsShown(), 'shield pips wrong')
+PB.Receive('RAID\t530\t3\t4\t0\t8'); PB.Refresh()
+assert(not PB.ui.raidRow.shieldLabel:IsShown() and not PB.ui.raidRow.pips[12]:IsShown(), 'broken shield still shown')
 assert(not PB.ui.change.bmEnabled and not PB.ui.items.bmEnabled, 'raid offers switching or the bag')
 PB.ui.moves[1]:Click(); assert(sent[#sent][2]=='ACTION\t30\tMOVE\t1', sent[#sent][2])
 assert(PB.ui.leave:GetText()=='Leave raid' and PB.ui.leave.bmEnabled, 'raid cannot be left')
