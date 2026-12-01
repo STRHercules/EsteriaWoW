@@ -189,14 +189,10 @@ def spawn_tiles(map_id: int) -> set[tuple[int, int]]:
 
 
 def has_unfixed_alpha(adt: bytes) -> bool:
-    """A textured chunk without MCNK flag 0x8000 (do-not-fix-alpha): under MPHD flag 0x4 (big alpha) the client
-    stops with "CMapChunk::UnpackAlphaShadowBits(): Bad genformat" when it loads the tile."""
-    for tag, o, _s in chunks(adt):
-        if tag == "MCNK":
-            flags, layers = struct.unpack_from("<I", adt, o + 8)[0], struct.unpack_from("<I", adt, o + 8 + 0xC)[0]
-            if layers > 1 and not flags & 0x8000:
-                return True
-    return False
+    """A chunk without MCNK flag 0x8000 (do-not-fix-alpha): under MPHD flag 0x4 (big alpha) the client unpacks every
+    chunk's alpha/shadow texture, untextured ones included, and stops with "CMapChunk::UnpackAlphaShadowBits(): Bad
+    genformat" when that flag is missing."""
+    return any(tag == "MCNK" and not struct.unpack_from("<I", adt, o + 8)[0] & 0x8000 for tag, o, _s in chunks(adt))
 
 
 def tile_classifier(sea: Sea, cf: lib.ClientFiles):
