@@ -1,13 +1,15 @@
-"""Seamless Ocean prototype: a test map that reuses Eastern Kingdoms' terrain files.
+"""Seamless Ocean prototype: a test map that reuses Eastern Kingdoms' terrain files, plus the test ship's seats.
 
 The new Map.dbc row points at the "Azeroth" directory, so every client tile is byte-identical to map 0 and the
-client can adopt its parsed tiles across the handoff. Run with WoW closed.
+client can adopt its parsed tiles across the handoff. The ship vehicle keeps the steam tank's controls (vehicle 56)
+with a driver seat placed and framed for the Vrykul longboat model (vehicle 27's seats). Run with WoW closed.
 
   python -I make_test_map.py plan              # print what would be written
   python -I make_test_map.py install           # client patch MPQ + server SQL file + server .map copies
   python -I make_test_map.py uninstall         # remove the client patch and the copied server .map files
 
-Server SQL is written to ../data/sql/db-world/ and applied by hand (module SQL is not auto-applied here).
+Server SQL is written to ../data/sql/db-world/ and applied by hand (module SQL is not auto-applied here); apply
+seamless_test_ship_vehicle.sql before seamless_test_ship.sql.
 """
 
 from __future__ import annotations
@@ -30,6 +32,13 @@ CONTAINER = "housing-stage"
 SERVER_DATA = "/azerothcore/env/dist/data"
 GRIDS = [(gx, gy) for gx in range(50, 55) for gy in range(24, 30)]  # around (-10700, 2800), grid 52/26
 SQL_FILE = HERE.parent / "data" / "sql" / "db-world" / "seamless_test_map.sql"
+SHIP_SQL_FILE = HERE.parent / "data" / "sql" / "db-world" / "seamless_test_ship_vehicle.sql"
+SHIP_VEHICLE = 914600  # free in client DBCs (custom rows end at 910015) and in vehicle_dbc / vehicleseat_dbc
+SHIP_SEAT = 914600
+CONTROL_VEHICLE = 56   # Alliance Steam Tank: driver seat that can steer, vehicle UI
+MODEL_VEHICLE = 27     # Vrykul Landing Ship: seats attached to the longboat model (display 23278)
+DB_CONTAINER = "ac-database"
+WORLD_DB = "housing_dev_world"
 
 
 def locales() -> list[str]:
@@ -67,10 +76,72 @@ def client_map_dbc() -> tuple[bytes, str]:
     return data, cf.provider("DBFilesClient/Map.dbc")
 
 
-def server_map_dbc() -> lib.Dbc:
-    out = subprocess.run(["docker", "exec", CONTAINER, "cat", f"{SERVER_DATA}/dbc/Map.dbc"], capture_output=True,
+def server_dbc(name: str) -> lib.Dbc:
+    out = subprocess.run(["docker", "exec", CONTAINER, "cat", f"{SERVER_DATA}/dbc/{name}.dbc"], capture_output=True,
                          check=True).stdout
     return lib.Dbc(out)
+
+
+def server_map_dbc() -> lib.Dbc:
+    return server_dbc("Map")
+
+
+def client_dbc(cf: lib.ClientFiles, name: str) -> lib.Dbc:
+    data = cf.read(f"DBFilesClient\\{name}.dbc")
+    if data is None:
+        raise SystemExit(f"client {name}.dbc not found")
+    return lib.Dbc(data)
+
+
+def ship_rows(veh: lib.Dbc, seat: lib.Dbc) -> tuple[list[int], list[int]]:
+    """New Vehicle + driver VehicleSeat rows: controls from CONTROL_VEHICLE, placement/camera from MODEL_VEHICLE."""
+    if veh.get(SHIP_VEHICLE) is not None or seat.get(SHIP_SEAT) is not None:
+        raise SystemExit(f"Vehicle/seat {SHIP_VEHICLE}/{SHIP_SEAT} already exists; pick other ids")
+    ctrl, model = veh.get(CONTROL_VEHICLE), veh.get(MODEL_VEHICLE)
+    driver = seat.get(ctrl[6])
+    srow = list(seat.get(model[6]))
+    srow[0] = SHIP_SEAT
+    for i in (1, 41, 44, 45):  # Flags (CAN_CONTROL...), VehicleAbilityDisplay, UiSkin, FlagsB
+        srow[i] = driver[i]
+    # Both source seats lock the camera near the seat; let the driver zoom out over the longboat.
+    srow[1] |= 0x01000000  # VEHICLE_SEAT_FLAG_ENABLE_VEHICLE_ZOOM
+    srow[55:58] = [lib.f2u(25.0), lib.f2u(8.0), lib.f2u(45.0)]  # CameraEnteringZoom, CameraSeatZoomMin/Max
+    vrow = list(ctrl)
+    vrow[0] = SHIP_VEHICLE
+    vrow[6:14] = [SHIP_SEAT] + list(model[7:14])  # passengers keep the landing ship's own seats
+    for i in (14, 17, 33):  # mouse-look pitch, camera pitch/yaw offsets
+        vrow[i] = model[i]
+    # CameraFadeDistScalarMin/Max: the client fades the vehicle while the camera is within scalar x model radius;
+    # the longboat is so large that 1.0/1.5 hid it (and its driver) permanently.
+    vrow[15] = vrow[16] = lib.f2u(0.0)
+    return vrow, srow
+
+
+def db_columns(table: str) -> list[tuple[str, str]]:
+    """(name, kind) from the live table; kind s/f/i as in columns()."""
+    out = subprocess.run(["docker", "exec", DB_CONTAINER, "sh", "-c",
+                          f'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -N {WORLD_DB} -e "SHOW COLUMNS FROM {table}"'],
+                         capture_output=True, text=True, check=True).stdout
+    cols = []
+    for line in out.splitlines():
+        name, kind = line.split("\t")[:2]
+        cols.append((name, "s" if "char" in kind or "text" in kind else "f" if "float" in kind else "i"))
+    return cols
+
+
+def insert_sql(table: str, cols: list[tuple[str, str]], db: lib.Dbc, row: list[int]) -> str:
+    assert len(cols) == len(row), (table, len(cols), len(row))
+    return (f"DELETE FROM `{table}` WHERE `ID` = {row[0]};\n"
+            f"INSERT INTO `{table}` ({', '.join(f'`{n}`' for n, _ in cols)}) VALUES "
+            f"({', '.join(sql_value(db, kind, raw) for (_, kind), raw in zip(cols, row))});\n")
+
+
+def sql_value(db: lib.Dbc, kind: str, raw: int) -> str:
+    if kind == "s":
+        return "'" + db.text(raw).replace("\\", "\\\\").replace("'", "''") + "'"
+    if kind == "f":
+        return repr(lib.u2f(raw))
+    return str(raw - (1 << 32) if raw & 0x80000000 else raw)
 
 
 def sql_for(db: lib.Dbc, row: list[int]) -> str:
@@ -121,16 +192,33 @@ def main() -> None:
     client.rows.append(test_row(client))
     server = server_map_dbc()
     srow = test_row(server)
+    cf = lib.ClientFiles(CLIENT_DATA, HERE).open()
+    cveh, cseat = client_dbc(cf, "Vehicle"), client_dbc(cf, "VehicleSeat")
+    vrow, seat_row = ship_rows(cveh, cseat)
+    cveh.rows.append(vrow)
+    cseat.rows.append(seat_row)
+    sveh, sseat = server_dbc("Vehicle"), server_dbc("VehicleSeat")
+    server_vrow, server_seat_row = ship_rows(sveh, sseat)
     print(f"client Map.dbc provider: {provider} ({len(client.rows)} rows after add)")
+    print(f"client Vehicle.dbc provider: {cf.provider('DBFilesClient/Vehicle.dbc')}; ship vehicle {SHIP_VEHICLE}, "
+          f"driver seat {SHIP_SEAT} flags {seat_row[1]:#x}, seats {[x for x in vrow[6:14] if x]}")
     print(f"patch: {PATCH.name}")
     print(f"server rows from container {CONTAINER}; {len(grid_files())} grid files to copy")
     if action != "install":
         return
 
     storm = lib.storm()
-    storm.create_archive(PATCH, {"DBFilesClient\\Map.dbc": client.to_bytes()})
-    check = lib.Dbc(storm.read(lib.open_ro(PATCH), "DBFilesClient\\Map.dbc"))
-    assert check.get(MAP_ID) is not None, "patch read-back failed"
+    storm.create_archive(PATCH, {"DBFilesClient\\Map.dbc": client.to_bytes(),
+                                 "DBFilesClient\\Vehicle.dbc": cveh.to_bytes(),
+                                 "DBFilesClient\\VehicleSeat.dbc": cseat.to_bytes()})
+    handle = lib.open_ro(PATCH)
+    assert lib.Dbc(storm.read(handle, "DBFilesClient\\Map.dbc")).get(MAP_ID) is not None, "patch read-back failed"
+    assert lib.Dbc(storm.read(handle, "DBFilesClient\\Vehicle.dbc")).get(SHIP_VEHICLE) == vrow, "read-back failed"
+    SHIP_SQL_FILE.write_text("-- Seamless Test Ship vehicle (generated by tools/make_test_map.py; apply before "
+                             "seamless_test_ship.sql).\n"
+                             + insert_sql("vehicleseat_dbc", db_columns("vehicleseat_dbc"), sseat, server_seat_row)
+                             + insert_sql("vehicle_dbc", db_columns("vehicle_dbc"), sveh, server_vrow),
+                             encoding="utf-8", newline="\n")
     SQL_FILE.parent.mkdir(parents=True, exist_ok=True)
     SQL_FILE.write_text(sql_for(server, srow), encoding="utf-8", newline="\n")
     in_data_volume("; ".join(f"if [ -f {src} ] && [ ! -e {dst} ]; then cp {src} {dst}; fi" for src, dst in grid_files())

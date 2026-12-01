@@ -71,7 +71,8 @@ namespace
     constexpr uint32 BoundaryCheckIntervalMs = 250;
     constexpr uint32 HandoffCooldownMs = 2000; // after a completed handoff, before the next may start
 
-    // Seamless Test Ship: a driveable vehicle (data/sql/db-world/seamless_test_ship.sql) that walks on water.
+    // Seamless Test Ship: a driveable vehicle (data/sql/db-world/seamless_test_ship.sql). The client swims it at the
+    // surface whatever the water-walk flag says, so creature speed_swim sets its speed.
     constexpr uint32 ShipEntry = 9610000;
 
     struct BoundaryState final : DataMap::Base
