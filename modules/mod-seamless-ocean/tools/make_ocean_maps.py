@@ -1,13 +1,15 @@
-"""Seamless Ocean: standalone sea maps in a continent's coordinate frame (plan phase 1: Western Sea, map 1461).
+"""Seamless Ocean: standalone sea maps in a continent's coordinate frame (Western Sea 1461, Eastern Sea 1462).
 
-A sea map has its own directory (maps are standalone; nothing in the continent's folder is touched). Inside its
-region, every tile the continent has is a byte copy of the continent's ADT (same index, so it can later be adopted
-across the handoff); every other tile is a flat deep-ocean ADT re-indexed from a continent template tile. Run with
-WoW closed. The Map.dbc row comes from make_test_map.py (it owns the Map.dbc patch).
+A sea map has its own directory (maps are standalone; nothing in the continent's folder is touched). Its tiles are
+the continent's open-sea tiles and coast tiles as byte copies (same index, so the client adopts them across the
+handoff; listed in the .seamless manifest) plus flat deep-ocean ADTs re-indexed from a template tile everywhere
+the continent has none. It also writes the handoff rules table. Run with WoW closed. The Map.dbc rows come from
+make_test_map.py (it owns the Map.dbc patch).
 
   python -I make_ocean_maps.py plan        # print the tile plan
-  python -I make_ocean_maps.py install     # client terrain patch + server grid copies
-  python -I make_ocean_maps.py uninstall   # remove both
+  python -I make_ocean_maps.py install     # client terrain patches (zlib) + server grids + rules SQL
+  python -I make_ocean_maps.py rules       # rules SQL only
+  python -I make_ocean_maps.py uninstall   # remove patches and grids
 """
 
 from __future__ import annotations
@@ -27,14 +29,15 @@ CHUNK = TILE / 16.0
 
 
 class Sea:
-    """side 'west': sea runs from the continent's west edge (low ADT x) out to x = limit; 'east': from its east
-    edge (high x) out to limit. The ocean template is a flat ADT + server grid of template_map/template_dir."""
+    """The sea is every tile in `rows` reachable from the map's outer column (side 'west': ADT x 0, 'east': x 63)
+    through tiles the continent lacks or holds as pure open ocean. The ocean template is a flat ADT + server grid of
+    template_map/template_dir."""
 
-    def __init__(self, map_id, directory, name, parent_id, parent_dir, rows, side, limit, band, template,
+    def __init__(self, map_id, directory, name, parent_id, parent_dir, rows, side, template,
                  template_map=0, template_dir="Azeroth"):
         self.map_id, self.directory, self.name = map_id, directory, name
         self.parent_id, self.parent_dir = parent_id, parent_dir
-        self.rows, self.side, self.limit, self.band, self.template = rows, side, limit, band, template
+        self.rows, self.side, self.template = rows, side, template
         self.template_map, self.template_dir = template_map, template_dir
 
     @property
@@ -46,17 +49,20 @@ class Sea:
         return f"World\\Maps\\{d}\\{d}"
 
 
-# shortcut: test strips (West rows 48-56 out to x 10, East rows 46-55 out to x 63); widen to the whole oceans
-# (West x 0, rows 22-61) once the crossings are settled. Both use EK's flat ocean tile 22,52 as the template.
+# Western Sea: west of EK over the rows EK's west coast spans; Eastern Sea: east of Kalimdor over its rows. Both use
+# EK's flat ocean tile 22,52 as the template.
+# shortcut: past the first/last row a sea map has no terrain (a ship sails into the void); close the ends with
+# land or wrap the seas around their continents later.
 SEAS = [
-    Sea(1461, "SeamlessWestSea", "Western Sea", 0, "Azeroth", range(48, 57), "west", 10, 3, (22, 52)),
-    Sea(1462, "SeamlessEastSea", "Eastern Sea", 1, "Kalimdor", range(46, 56), "east", 63, 3, (22, 52)),
+    Sea(1461, "SeamlessWestSea", "Western Sea", 0, "Azeroth", range(22, 62), "west", (22, 52)),
+    Sea(1462, "SeamlessEastSea", "Eastern Sea", 1, "Kalimdor", range(9, 56), "east", (22, 52)),
 ]
 
 
 # Sea-to-sea seams: a player on map a in ADT column ca hands off to map b in column cb (same row), shifted by
-# (ca - cb) ADTs in world y. West column 10 <-> East column 59/60 overlap so each side has a margin.
-SEAMS = [(1461, 10, 1462, 59), (1462, 60, 1461, 11)]
+# (ca - cb) ADTs in world y. West columns 1-2 overlap East columns 62-63 so each side has a margin.
+SEAMS = [(1461, 1, 1462, 62), (1462, 63, 1461, 2)]
+PURE_OCEAN_MAX_Z = -20.0  # a continent tile is open sea if no terrain rises above this and water covers it all
 MARGIN = 50.0  # yards inside a foreign-owned tile before the handoff starts; twice this is the hysteresis gap
 BOUNDARY_SQL = HERE.parent / "data" / "sql" / "db-world" / "seamless_ocean_boundaries.sql"
 ADOPT, STREAM = 1, 0  # SwapMode values in SeamlessOcean.cpp
@@ -65,22 +71,17 @@ ADOPT, STREAM = 1, 0  # SwapMode values in SeamlessOcean.cpp
 def boundary_rules(plans: dict[int, dict], parents: dict[int, set]) -> dict[tuple, tuple]:
     """(map, x, y) -> (to_map, mode, dx, dy): the map a player in that tile belongs on, when it is not `map`.
 
-    Ownership per sea: generated tiles and the sea-side half of the copy band belong to the sea; the land-side half
-    and every other continent tile belong to the continent. Seams hand a sea's outer column to the other sea."""
+    Ownership per sea: generated tiles and the continent's open-sea tiles ('ocean', 'sea') belong to the sea; coast
+    copies and every other continent tile belong to the continent, so no one on land is ever moved. Seams hand a
+    sea's outer column to the other sea."""
     rules: dict[tuple, tuple] = {}
     for sea in SEAS:
         plan, land = plans[sea.map_id], parents[sea.parent_id]
-        edges = {}
-        for y in sea.rows:
-            copies = [x for (x, yy), k in plan.items() if yy == y and k == "copy" and (sea.side == "east" or x >= 16)]
-            edges[y] = min(copies) if sea.side == "west" else max(copies)
         for (x, y), kind in plan.items():
-            edge = edges.get(y)  # rows outside sea.rows only hold coast copies added for adjacency
-            seaward = edge is not None and (x <= edge + 1 if sea.side == "west" else x >= edge - 1)
-            if kind == "ocean" or seaward:
-                rules[(sea.parent_id, x, y)] = (sea.map_id, ADOPT, 0.0, 0.0)
-            else:
+            if kind == "coast":
                 rules[(sea.map_id, x, y)] = (sea.parent_id, ADOPT, 0.0, 0.0)
+            else:
+                rules[(sea.parent_id, x, y)] = (sea.map_id, ADOPT, 0.0, 0.0)
         # Continent tiles next to the plan that the sea map still lacks (none since plan_tiles copies neighbours).
         for (x, y) in plan:
             for nx in (x - 1, x, x + 1):
@@ -152,25 +153,97 @@ def parent_tiles(wdt: bytes) -> set[tuple[int, int]]:
     return {(x, y) for y in range(64) for x in range(64) if struct.unpack_from("<I", wdt, mo + (y * 64 + x) * 8)[0] & 1}
 
 
-def plan_tiles(sea: Sea, tiles: set[tuple[int, int]]) -> dict[tuple[int, int], str]:
-    """(x, y) -> 'copy' (continent tile) or 'ocean' (generated), per row from the continent's edge tiles (band
-    wide) out to sea.limit."""
-    plan = {}
-    for y in sea.rows:
-        if sea.side == "west":
-            edge = min(x for x in range(16, 64) if (x, y) in tiles)  # EK x < 16 holds separate islands
-            xs = range(sea.limit, edge + sea.band + 1)
-        else:
-            edge = max(x for x in range(64) if (x, y) in tiles)
-            xs = range(edge - sea.band, sea.limit + 1)
-        for x in xs:
-            plan[(x, y)] = "copy" if (x, y) in tiles else "ocean"
-    # Every continent tile touching the sea area is copied too, so wherever the two maps meet both have terrain
-    # and the handoff margin (hysteresis) never leaves a ship over empty space.
-    for (x, y) in list(plan):
+def is_open_sea(adt: bytes) -> bool:
+    """No doodads/WMOs, liquid on all 256 chunks and no terrain above PURE_OCEAN_MAX_Z (MCNK base z + its MCVT)."""
+    sizes, mcnk, mh2o = {}, [], None
+    for tag, o, s in chunks(adt):
+        sizes[tag] = s
+        if tag == "MCNK":
+            mcnk.append(o)
+        elif tag == "MH2O":
+            mh2o = o + 8
+    if sizes.get("MDDF", 0) or sizes.get("MODF", 0) or mh2o is None or len(mcnk) != 256:
+        return False
+    if any(struct.unpack_from("<I", adt, mh2o + k * 12 + 4)[0] == 0 for k in range(256)):
+        return False
+    for o in mcnk:
+        base = struct.unpack_from("<f", adt, o + 8 + 0x70)[0]
+        vt = o + struct.unpack_from("<I", adt, o + 8 + 0x14)[0]  # MCVT offset, from the MCNK chunk start
+        if adt[vt:vt + 4] != b"TVCM":
+            return False  # unexpected layout: treat as land
+        if base + max(struct.unpack_from("<145f", adt, vt + 8)) > PURE_OCEAN_MAX_Z:
+            return False
+    return True
+
+
+def spawn_tiles(map_id: int) -> set[tuple[int, int]]:
+    """ADT tiles of `map_id` holding creature or gameobject spawns in the world DB."""
+    import subprocess
+
+    sql = " UNION ".join(f"SELECT DISTINCT FLOOR(32 - position_y / {TILE}), FLOOR(32 - position_x / {TILE}) FROM {t} "
+                         f"WHERE map = {map_id}" for t in ("creature", "gameobject"))
+    out = subprocess.run(["docker", "exec", base.DB_CONTAINER, "sh", "-c",
+                          f'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -N {base.WORLD_DB} -e "{sql}"'],
+                         capture_output=True, text=True, check=True).stdout
+    return {tuple(int(v) for v in line.split()) for line in out.splitlines()}
+
+
+def has_unfixed_alpha(adt: bytes) -> bool:
+    """A textured chunk without MCNK flag 0x8000 (do-not-fix-alpha): under MPHD flag 0x4 (big alpha) the client
+    stops with "CMapChunk::UnpackAlphaShadowBits(): Bad genformat" when it loads the tile."""
+    for tag, o, _s in chunks(adt):
+        if tag == "MCNK":
+            flags, layers = struct.unpack_from("<I", adt, o + 8)[0], struct.unpack_from("<I", adt, o + 8 + 0xC)[0]
+            if layers > 1 and not flags & 0x8000:
+                return True
+    return False
+
+
+def tile_classifier(sea: Sea, cf: lib.ClientFiles):
+    """classify(t) for a continent tile: 'open' (open ocean, nothing spawned: spawned tiles stay with the continent
+    or their creatures would be unreachable), 'broken' (the client cannot load it, see has_unfixed_alpha: treated
+    as if the continent lacked it) or 'land'."""
+    cache: dict[tuple[int, int], str] = {}
+    spawned = spawn_tiles(sea.parent_id)
+    wdt = cf.read(sea.folder(sea.parent_dir) + ".wdt")
+    big_alpha = next(struct.unpack_from("<I", wdt, o + 8)[0] for t, o, _s in chunks(wdt) if t == "MPHD") & 0x4
+
+    def classify(t: tuple[int, int]) -> str:
+        if t not in cache:
+            adt = cf.read(f"{sea.folder(sea.parent_dir)}_{t[0]}_{t[1]}.adt")
+            if big_alpha and has_unfixed_alpha(adt):
+                cache[t] = "broken"
+            else:
+                cache[t] = "open" if t not in spawned and is_open_sea(adt) else "land"
+        return cache[t]
+
+    return classify
+
+
+def plan_tiles(sea: Sea, tiles: set[tuple[int, int]], classify) -> dict[tuple[int, int], str]:
+    """(x, y) -> 'ocean' (generated), 'sea' (continent open-sea tile, copied, owned by the sea) or 'coast'
+    (continent tile touching the sea, copied, owned by the continent).
+
+    The sea is a 4-connected flood fill from the outer column inside sea.rows through tiles the continent lacks or
+    holds as open sea or cannot load (classify(t) reads the continent ADT), so islands and inland gaps stay with
+    the continent; broken tiles become generated ocean."""
+    outer = 0 if sea.side == "west" else 63
+    passable = lambda t: t not in tiles or classify(t) != "land"  # noqa: E731
+    todo = [(outer, y) for y in sea.rows if passable((outer, y))]
+    found = set(todo)
+    while todo:
+        x, y = todo.pop()
+        for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if 0 <= n[0] < 64 and n[1] in sea.rows and n not in found and passable(n):
+                found.add(n)
+                todo.append(n)
+    plan = {t: "sea" if t in tiles and classify(t) == "open" else "ocean" for t in found}
+    # Every continent tile touching the sea is copied too, so wherever the two maps meet both have terrain and the
+    # handoff margin (hysteresis) never leaves a ship over empty space.
+    for (x, y) in found:
         for n in ((x + dx, y + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)):
-            if n in tiles and n not in plan:
-                plan[n] = "copy"
+            if n in tiles and n not in plan and classify(n) == "land":
+                plan[n] = "coast"
     return plan
 
 
@@ -201,7 +274,7 @@ def reindex(adt: bytes, x: int, y: int, from_xy: tuple[int, int]) -> bytes:
 def build(sea: Sea, cf: lib.ClientFiles) -> tuple[dict[str, bytes], dict[tuple[int, int], str], str]:
     pwdt = cf.read(sea.folder(sea.parent_dir) + ".wdt")
     tiles = parent_tiles(pwdt)
-    plan = plan_tiles(sea, tiles)
+    plan = plan_tiles(sea, tiles, tile_classifier(sea, cf))
     template = cf.read(f"{sea.folder(sea.template_dir)}_{sea.template[0]}_{sea.template[1]}.adt")
     sizes = {t: s for t, _o, s in chunks(template)}
     assert sizes.get("MDDF", 0) == 0 and sizes.get("MODF", 0) == 0, "template must have no doodads/WMOs"
@@ -210,7 +283,7 @@ def build(sea: Sea, cf: lib.ClientFiles) -> tuple[dict[str, bytes], dict[tuple[i
     manifest = [f"parent {sea.parent_dir}"]
     for (x, y), kind in sorted(plan.items()):
         name = f"{sea.folder(sea.directory)}_{x}_{y}.adt"
-        if kind == "copy":
+        if kind != "ocean":
             data = cf.read(f"{sea.folder(sea.parent_dir)}_{x}_{y}.adt")
             manifest.append(f"{x} {y} {hashlib.sha1(data).hexdigest()}")
         else:
@@ -265,33 +338,33 @@ def main() -> None:
         if action == "rules":  # handoff rules only: no tile reads, no patch
             cf = lib.ClientFiles(base.CLIENT_DATA, HERE).open()
             parents[sea.parent_id] = parent_tiles(cf.read(sea.folder(sea.parent_dir) + ".wdt"))
-            plans[sea.map_id] = plan_tiles(sea, parents[sea.parent_id])
+            plans[sea.map_id] = plan_tiles(sea, parents[sea.parent_id], tile_classifier(sea, cf))
             continue
 
         cf = lib.ClientFiles(base.CLIENT_DATA, HERE).open()
         parents[sea.parent_id] = parent_tiles(cf.read(sea.folder(sea.parent_dir) + ".wdt"))
         files, plan, _parent = build(sea, cf)
         plans[sea.map_id] = plan
-        copies = sum(1 for k in plan.values() if k == "copy")
+        copies = sum(1 for k in plan.values() if k != "ocean")
         mb = sum(len(v) for v in files.values()) / 1e6
         print(f"map {sea.map_id} {sea.directory}: {len(plan)} tiles ({copies} copies, {len(plan) - copies} ocean), "
               f"{len(files)} files, {mb:.0f} MB uncompressed")
         for y in sea.rows:
-            print(f"  y{y:02d} " + "".join("C" if plan.get((x, y)) == "copy" else "o" if (x, y) in plan else "."
+            print(f"  y{y:02d} " + "".join({"ocean": "o", "sea": "s", "coast": "C"}.get(plan.get((x, y)), ".")
                                            for x in range(64)))
         if action != "install":
             continue
 
         storm = lib.storm()
-        storm.create_archive(sea.patch, files)
+        storm.create_archive(sea.patch, files, compress=True)
         handle = lib.open_ro(sea.patch)
         sample = next(n for n in files if n.endswith(".adt"))
         assert storm.read(handle, sample) == files[sample], "patch read-back failed"
 
         tx, ty = sea.template
-        script = []
+        script = [f"rm -f /data/maps/{sea.map_id}????.map"]  # drop grids of tiles an earlier plan had
         for (x, y), kind in sorted(plan.items()):
-            src = grid(sea.parent_id, x, y) if kind == "copy" else grid(sea.template_map, tx, ty)
+            src = grid(sea.parent_id, x, y) if kind != "ocean" else grid(sea.template_map, tx, ty)
             script.append(f"if [ -f {src} ]; then cp {src} {grid(sea.map_id, x, y)}; else echo missing {src}; fi")
         base.in_data_volume("; ".join(script) + f"; ls /data/maps | grep -c '^{sea.map_id}'")
         print(f"installed {sea.patch}")

@@ -158,8 +158,9 @@ def in_data_volume(script: str) -> None:
     volume = subprocess.run(["docker", "inspect", CONTAINER, "--format",
                              '{{range .Mounts}}{{if eq .Destination "' + SERVER_DATA + '"}}{{.Name}}{{end}}{{end}}'],
                             capture_output=True, text=True, check=True).stdout.strip()
-    subprocess.run(["docker", "run", "--rm", "-u", "0", "--entrypoint", "sh", "-v", f"{volume}:/data", image, "-c",
-                    script], check=True)
+    # Script on stdin: thousands of grid copies exceed the Windows command-line limit (32 KB) as an argument.
+    subprocess.run(["docker", "run", "--rm", "-i", "-u", "0", "--entrypoint", "sh", "-v", f"{volume}:/data", image,
+                    "-s"], input=script.replace("; ", "\n").encode(), check=True)  # bytes: no CRLF for sh
 
 
 def main() -> None:
