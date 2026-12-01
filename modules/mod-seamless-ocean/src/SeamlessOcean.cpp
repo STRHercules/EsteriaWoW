@@ -10,11 +10,14 @@
 
 #include "Chat.h"
 #include "CommandScript.h"
+#include "Creature.h"
 #include "DBCStores.h"
 #include "Log.h"
+#include "ObjectAccessor.h"
 #include "Player.h"
 #include "PlayerScript.h"
 #include "ScriptMgr.h"
+#include "TemporarySummon.h"
 #include "WorldPacket.h"
 
 using namespace Acore::ChatCommands;
@@ -68,11 +71,60 @@ namespace
     constexpr uint32 BoundaryCheckIntervalMs = 250;
     constexpr uint32 HandoffCooldownMs = 2000; // after a completed handoff, before the next may start
 
+    // Seamless Test Ship: a driveable vehicle (data/sql/db-world/seamless_test_ship.sql) that walks on water.
+    constexpr uint32 ShipEntry = 9610000;
+
     struct BoundaryState final : DataMap::Base
     {
         uint32 checkTimer = 0;
         uint32 cooldown = 0;
+        // Creature GUIDs are per map, so the ship is despawned before a handoff and summoned again after it.
+        // shortcut: ship identity lives on the driver in memory; move it to a DB table when ships must outlive
+        // their driver, carry passengers or survive a restart.
+        ObjectGuid ship;
+        bool shipPending = false;
     };
+
+    BoundaryState* GetState(Player* player)
+    {
+        return player->CustomData.GetDefault<BoundaryState>("SeamlessOcean");
+    }
+
+    Creature* DrivenShip(Player* player)
+    {
+        Unit* base = player->GetVehicleBase();
+
+        if (!base || base->GetEntry() != ShipEntry || base->GetCharmerGUID() != player->GetGUID())
+            return nullptr;
+
+        return base->ToCreature();
+    }
+
+    void DespawnShip(Player* player)
+    {
+        BoundaryState* state = GetState(player);
+
+        if (Creature* ship = ObjectAccessor::GetCreature(*player, state->ship))
+            ship->DespawnOrUnsummon();
+
+        state->ship.Clear();
+    }
+
+    bool SpawnShip(Player* player, Position const& pos)
+    {
+        DespawnShip(player);
+
+        Creature* ship = player->SummonCreature(ShipEntry, pos, TEMPSUMMON_MANUAL_DESPAWN);
+
+        if (!ship)
+            return false;
+
+        GetState(player)->ship = ship->GetGUID();
+        ship->SetWaterWalking(true);
+        player->EnterVehicle(ship, 0);
+        ship->SetWaterWalking(true); // again: once the driver's client controls the ship it needs the move packet
+        return true;
+    }
 
     Boundary const* FindCrossedBoundary(Player* player)
     {
@@ -91,11 +143,11 @@ namespace
         return nullptr;
     }
 
-    // Only plain swimmers/flyers for now; vehicles (the ship) are milestone 2.
+    // Swimmers, flyers and the driver of the test ship; no other vehicles or transports.
     bool CanCrossBoundary(Player* player)
     {
         return player->IsInWorld() && player->IsAlive() && !player->IsBeingTeleported() && !player->IsInFlight()
-            && !player->GetVehicle() && !player->GetTransport();
+            && (!player->GetVehicle() || DrivenShip(player)) && !player->GetTransport();
     }
 }
 
@@ -104,17 +156,22 @@ class SeamlessOceanPlayerScript : public PlayerScript
 {
 public:
     SeamlessOceanPlayerScript() : PlayerScript("SeamlessOceanPlayerScript",
-        { PLAYERHOOK_ON_MAP_CHANGED, PLAYERHOOK_ON_UPDATE }) { }
+        { PLAYERHOOK_ON_MAP_CHANGED, PLAYERHOOK_ON_UPDATE, PLAYERHOOK_ON_LOGOUT }) { }
+
+    void OnPlayerLogout(Player* player) override
+    {
+        DespawnShip(player);
+    }
 
     void OnPlayerMapChanged(Player* player) override
     {
         LOG_INFO("module.seamless", "  {} is now in world on map {}", player->GetName(), player->GetMapId());
-        player->CustomData.GetDefault<BoundaryState>("SeamlessOcean")->cooldown = HandoffCooldownMs;
+        GetState(player)->cooldown = HandoffCooldownMs;
     }
 
     void OnPlayerUpdate(Player* player, uint32 diff) override
     {
-        BoundaryState* state = player->CustomData.GetDefault<BoundaryState>("SeamlessOcean");
+        BoundaryState* state = GetState(player);
         state->cooldown = state->cooldown > diff ? state->cooldown - diff : 0;
 
         if (state->checkTimer > diff)
@@ -124,6 +181,20 @@ public:
         }
 
         state->checkTimer = BoundaryCheckIntervalMs;
+
+        // Not from OnPlayerMapChanged: that runs inside Map::AddPlayerToMap.
+        if (state->shipPending && player->IsInWorld() && !player->IsBeingTeleported())
+        {
+            state->shipPending = false;
+            bool ok = SpawnShip(player, player->GetPosition());
+            LOG_INFO("module.seamless", "  ship for {} {} on map {}", player->GetName(),
+                ok ? "re-boarded" : "could not be summoned", player->GetMapId());
+            return;
+        }
+
+        // The driver left the ship (or it died): clear it away.
+        if (!state->ship.IsEmpty() && !DrivenShip(player))
+            DespawnShip(player);
 
         if (state->cooldown || !CanCrossBoundary(player))
             return;
@@ -139,8 +210,25 @@ public:
 
         // Set before teleporting: a refused teleport must not be retried every check.
         state->cooldown = HandoffCooldownMs;
-        SendSeamlessTransfer(player, boundary->toMap, player->GetPositionX(), player->GetPositionY(),
-            player->GetPositionZ(), player->GetOrientation(), boundary->mode);
+
+        Position pos = player->GetPosition();
+        bool withShip = false;
+
+        if (Creature* ship = DrivenShip(player))
+        {
+            pos = ship->GetPosition();
+            withShip = true;
+            player->ExitVehicle();
+            DespawnShip(player);
+        }
+
+        bool ok = SendSeamlessTransfer(player, boundary->toMap, pos.GetPositionX(), pos.GetPositionY(),
+            pos.GetPositionZ(), pos.GetOrientation(), boundary->mode);
+
+        if (withShip && ok)
+            state->shipPending = true;
+        else if (withShip)
+            SpawnShip(player, pos); // refused: put the driver back aboard where they were
     }
 };
 
@@ -153,7 +241,8 @@ public:
     {
         static ChatCommandTable seamlessTable =
         {
-            { "go", HandleGoCommand, SEC_GAMEMASTER, Console::No }
+            { "go",   HandleGoCommand,   SEC_GAMEMASTER, Console::No },
+            { "ship", HandleShipCommand, SEC_GAMEMASTER, Console::No }
         };
 
         static ChatCommandTable commandTable =
@@ -189,6 +278,34 @@ public:
             player->GetPositionZ(), player->GetOrientation(), swapMode))
         {
             handler->SendErrorMessage("Teleport to map {} was refused.", mapId);
+            return false;
+        }
+
+        return true;
+    }
+
+    // .seamless ship — summons the test ship under the GM and boards it; again to dismiss it
+    static bool HandleShipCommand(ChatHandler* handler)
+    {
+        Player* player = handler->GetSession()->GetPlayer();
+
+        if (!GetState(player)->ship.IsEmpty())
+        {
+            player->ExitVehicle();
+            DespawnShip(player);
+            handler->SendSysMessage("Ship dismissed.");
+            return true;
+        }
+
+        if (player->GetVehicle() || player->GetTransport())
+        {
+            handler->SendErrorMessage("Leave your vehicle or transport first.");
+            return false;
+        }
+
+        if (!SpawnShip(player, player->GetPosition()))
+        {
+            handler->SendErrorMessage("Could not summon creature {} (is seamless_test_ship.sql applied?).", ShipEntry);
             return false;
         }
 
