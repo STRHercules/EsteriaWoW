@@ -51,23 +51,34 @@ namespace
         return ok;
     }
 
-    // A player on fromMap whose position enters the box is handed off to toMap at the same coordinates.
+    // A player on fromMap whose position enters the box is handed off to toMap at its position plus (dx, dy):
+    // zero within one coordinate frame (continent <-> its sea), a rigid shift between frames (sea <-> sea).
     struct Boundary
     {
         uint32 fromMap;
         uint32 toMap;
         SwapMode mode;
         float minX, maxX, minY, maxY;
+        float dx = 0.0f;
+        float dy = 0.0f;
     };
 
-    // shortcut: hardcoded test boundaries between EK and the Western Sea (map 1461) inside tiles both maps have
-    // byte-identical (ADT x 22..25, y 52..54: world y 3200..5333, x -11733..-10667), so the client adopts them.
-    // West (y > 4300) is the sea; the 100 yd gap (y 4200..4300) is hysteresis so a player cannot ping-pong.
-    // Phase 4 replaces these with lines generated alongside the sea maps.
+    constexpr float AdtSize = 1600.0f / 3.0f;
+    constexpr float SeaSeamShift = 49 * AdtSize; // Western Sea ADT x 10 (EK frame) meets Eastern Sea x 59 (Kalimdor)
+
+    // shortcut: hardcoded test boundaries; phase 4 replaces them with lines generated alongside the sea maps.
+    // Each pair leaves a gap (hysteresis) so a player cannot ping-pong. West = +y in both frames.
     constexpr Boundary Boundaries[] =
     {
+        // EK <-> Western Sea in tiles both have byte-identical (ADT x 22..25, y 52..54), so the client adopts them.
         { 0,    1461, SwapMode::Adopt, -11700.0f, -10700.0f, 4300.0f, 5300.0f },
         { 1461, 0,    SwapMode::Adopt, -11700.0f, -10700.0f, 3300.0f, 4200.0f },
+        // Western Sea <-> Eastern Sea, frame change in open water (ADT y 52..53): nothing shared, so it streams.
+        { 1461, 1462, SwapMode::Stream, -11700.0f, -10700.0f, 11300.0f, 11733.0f, 0.0f, -SeaSeamShift },
+        { 1462, 1461, SwapMode::Stream, -11700.0f, -10700.0f, -15467.0f, -15000.0f, 0.0f, SeaSeamShift },
+        // Kalimdor <-> Eastern Sea in Kalimdor's east-edge tile x 55 (ADT y 47..48), identical on both.
+        { 1,    1462, SwapMode::Adopt, -9500.0f, -8600.0f, -12800.0f, -12600.0f },
+        { 1462, 1,    SwapMode::Adopt, -9500.0f, -8600.0f, -12500.0f, -12267.0f },
     };
 
     constexpr uint32 BoundaryCheckIntervalMs = 250;
@@ -77,6 +88,9 @@ namespace
     // surface whatever the water-walk flag says, so creature speed_swim sets its speed.
     constexpr uint32 ShipEntry = 9610000;
     constexpr uint32 PassengerWaitMs = 10000; // how long a new ship waits for its passengers to arrive
+    // The client is still finishing the vehicle exit when a same-tick handoff arrives, and its move to a shifted
+    // position (frame change) is then lost; within a frame nothing moves, so only those crossings wait.
+    constexpr uint32 ShipExitDelayMs = 1000;
 
     struct ShipPassenger
     {
@@ -95,6 +109,11 @@ namespace
         bool shipPending = false;
         std::vector<ShipPassenger> passengers; // players to seat again once they reach the driver's new ship
         uint32 passengerWait = 0;
+        // A frame-changing crossing by ship waits ShipExitDelayMs after everyone left the ship before handing off.
+        Boundary const* delayed = nullptr;
+        Position delayedPos;
+        std::vector<ShipPassenger> delayedPassengers;
+        uint32 delayedWait = 0;
     };
 
     BoundaryState* GetState(Player* player)
@@ -239,6 +258,20 @@ public:
 
         state->checkTimer = BoundaryCheckIntervalMs;
 
+        if (state->delayed)
+        {
+            if (state->delayedWait > BoundaryCheckIntervalMs)
+            {
+                state->delayedWait -= BoundaryCheckIntervalMs;
+                return;
+            }
+
+            Boundary const* boundary = state->delayed;
+            state->delayed = nullptr;
+            HandOff(player, state, *boundary, state->delayedPos, true, std::move(state->delayedPassengers));
+            return;
+        }
+
         // Not from OnPlayerMapChanged: that runs inside Map::AddPlayerToMap.
         if (state->shipPending && player->IsInWorld() && !player->IsBeingTeleported())
         {
@@ -272,20 +305,46 @@ public:
         state->cooldown = HandoffCooldownMs;
 
         Position pos = player->GetPosition();
-        bool withShip = false;
-        std::vector<ShipPassenger> passengers;
 
-        if (Creature* ship = DrivenShip(player))
+        Creature* ship = DrivenShip(player);
+
+        if (!ship)
         {
-            pos = ship->GetPosition();
-            withShip = true;
-            passengers = PlayerPassengers(ship);
-            ship->GetVehicleKit()->RemoveAllPassengers();
-            DespawnShip(player);
+            HandOff(player, state, *boundary, pos, false, {});
+            return;
         }
 
-        bool ok = SendSeamlessTransfer(player, boundary->toMap, pos.GetPositionX(), pos.GetPositionY(),
-            pos.GetPositionZ(), pos.GetOrientation(), boundary->mode);
+        pos = ship->GetPosition();
+        std::vector<ShipPassenger> passengers = PlayerPassengers(ship);
+        ship->GetVehicleKit()->RemoveAllPassengers();
+        DespawnShip(player);
+
+        for (ShipPassenger const& p : passengers)
+            if (Player* passenger = ObjectAccessor::FindPlayer(p.guid))
+                GetState(passenger)->cooldown = HandoffCooldownMs; // off the ship inside the box: no own handoff
+
+        if (boundary->dx == 0.0f && boundary->dy == 0.0f)
+        {
+            HandOff(player, state, *boundary, pos, true, std::move(passengers));
+            return;
+        }
+
+        state->delayed = boundary;
+        state->delayedPos = pos;
+        state->delayedPassengers = std::move(passengers);
+        state->delayedWait = ShipExitDelayMs;
+    }
+
+private:
+    // Hands the player (and, with a ship, its passengers) to boundary.toMap at pos + (dx, dy); the ship is summoned
+    // and everyone re-seated once they arrive.
+    static void HandOff(Player* player, BoundaryState* state, Boundary const& boundary, Position const& pos,
+        bool withShip, std::vector<ShipPassenger> passengers)
+    {
+        float const destX = pos.GetPositionX() + boundary.dx;
+        float const destY = pos.GetPositionY() + boundary.dy;
+        bool ok = SendSeamlessTransfer(player, boundary.toMap, destX, destY, pos.GetPositionZ(), pos.GetOrientation(),
+            boundary.mode);
 
         if (!withShip)
             return;
@@ -305,8 +364,8 @@ public:
         {
             Player* passenger = ObjectAccessor::FindPlayer(p.guid);
 
-            if (passenger && SendSeamlessTransfer(passenger, boundary->toMap, pos.GetPositionX(), pos.GetPositionY(),
-                pos.GetPositionZ(), pos.GetOrientation(), boundary->mode))
+            if (passenger && SendSeamlessTransfer(passenger, boundary.toMap, destX, destY, pos.GetPositionZ(),
+                pos.GetOrientation(), boundary.mode))
             {
                 GetState(passenger)->cooldown = HandoffCooldownMs;
                 state->passengers.push_back(p);

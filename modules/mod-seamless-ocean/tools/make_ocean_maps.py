@@ -27,10 +27,15 @@ CHUNK = TILE / 16.0
 
 
 class Sea:
-    def __init__(self, map_id, directory, name, parent_id, parent_dir, rows, x_min, band, template):
+    """side 'west': sea runs from the continent's west edge (low ADT x) out to x = limit; 'east': from its east
+    edge (high x) out to limit. The ocean template is a flat ADT + server grid of template_map/template_dir."""
+
+    def __init__(self, map_id, directory, name, parent_id, parent_dir, rows, side, limit, band, template,
+                 template_map=0, template_dir="Azeroth"):
         self.map_id, self.directory, self.name = map_id, directory, name
         self.parent_id, self.parent_dir = parent_id, parent_dir
-        self.rows, self.x_min, self.band, self.template = rows, x_min, band, template
+        self.rows, self.side, self.limit, self.band, self.template = rows, side, limit, band, template
+        self.template_map, self.template_dir = template_map, template_dir
 
     @property
     def patch(self) -> Path:
@@ -41,9 +46,12 @@ class Sea:
         return f"World\\Maps\\{d}\\{d}"
 
 
-# shortcut: phase 1 covers a test strip (rows 48-56, west of the EK mainland out to x 10); widen to the whole
-# western ocean (x 0, rows 22-61) once phase 1 is verified in game.
-SEAS = [Sea(1461, "SeamlessWestSea", "Western Sea", 0, "Azeroth", range(48, 57), 10, 3, (22, 52))]
+# shortcut: test strips (West rows 48-56 out to x 10, East rows 46-55 out to x 63); widen to the whole oceans
+# (West x 0, rows 22-61) once the crossings are settled. Both use EK's flat ocean tile 22,52 as the template.
+SEAS = [
+    Sea(1461, "SeamlessWestSea", "Western Sea", 0, "Azeroth", range(48, 57), "west", 10, 3, (22, 52)),
+    Sea(1462, "SeamlessEastSea", "Eastern Sea", 1, "Kalimdor", range(46, 56), "east", 63, 3, (22, 52)),
+]
 
 
 def chunks(b: bytes):
@@ -65,11 +73,17 @@ def parent_tiles(wdt: bytes) -> set[tuple[int, int]]:
 
 
 def plan_tiles(sea: Sea, tiles: set[tuple[int, int]]) -> dict[tuple[int, int], str]:
-    """(x, y) -> 'copy' (continent tile) or 'ocean' (generated), per row from x_min to the mainland + band."""
+    """(x, y) -> 'copy' (continent tile) or 'ocean' (generated), per row from the continent's edge tiles (band
+    wide) out to sea.limit."""
     plan = {}
     for y in sea.rows:
-        mainland = min(x for x in range(16, 64) if (x, y) in tiles)  # x < 16 holds separate islands
-        for x in range(sea.x_min, mainland + sea.band + 1):
+        if sea.side == "west":
+            edge = min(x for x in range(16, 64) if (x, y) in tiles)  # EK x < 16 holds separate islands
+            xs = range(sea.limit, edge + sea.band + 1)
+        else:
+            edge = max(x for x in range(64) if (x, y) in tiles)
+            xs = range(edge - sea.band, sea.limit + 1)
+        for x in xs:
             plan[(x, y)] = "copy" if (x, y) in tiles else "ocean"
     return plan
 
@@ -102,7 +116,7 @@ def build(sea: Sea, cf: lib.ClientFiles) -> tuple[dict[str, bytes], dict[tuple[i
     pwdt = cf.read(sea.folder(sea.parent_dir) + ".wdt")
     tiles = parent_tiles(pwdt)
     plan = plan_tiles(sea, tiles)
-    template = cf.read(f"{sea.folder(sea.parent_dir)}_{sea.template[0]}_{sea.template[1]}.adt")
+    template = cf.read(f"{sea.folder(sea.template_dir)}_{sea.template[0]}_{sea.template[1]}.adt")
     sizes = {t: s for t, _o, s in chunks(template)}
     assert sizes.get("MDDF", 0) == 0 and sizes.get("MODF", 0) == 0, "template must have no doodads/WMOs"
 
@@ -144,6 +158,9 @@ def main() -> None:
             print(f"removed {sea.patch.name} and server grids of map {sea.map_id}")
             continue
 
+        if action == "install" and sea.patch.exists():
+            sea.patch.unlink()  # before ClientFiles opens it (Windows will not delete an open archive)
+
         cf = lib.ClientFiles(base.CLIENT_DATA, HERE).open()
         files, plan, _parent = build(sea, cf)
         copies = sum(1 for k in plan.values() if k == "copy")
@@ -156,8 +173,6 @@ def main() -> None:
         if action != "install":
             continue
 
-        if sea.patch.exists():
-            sea.patch.unlink()
         storm = lib.storm()
         storm.create_archive(sea.patch, files)
         handle = lib.open_ro(sea.patch)
@@ -167,7 +182,7 @@ def main() -> None:
         tx, ty = sea.template
         script = []
         for (x, y), kind in sorted(plan.items()):
-            src = grid(sea.parent_id, x, y) if kind == "copy" else grid(sea.parent_id, tx, ty)
+            src = grid(sea.parent_id, x, y) if kind == "copy" else grid(sea.template_map, tx, ty)
             script.append(f"if [ -f {src} ]; then cp {src} {grid(sea.map_id, x, y)}; else echo missing {src}; fi")
         base.in_data_volume("; ".join(script) + f"; ls /data/maps | grep -c '^{sea.map_id}'")
         print(f"installed {sea.patch}")
