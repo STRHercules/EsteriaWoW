@@ -11,6 +11,7 @@
 #include "Chat.h"
 #include "CommandScript.h"
 #include "Creature.h"
+#include "DatabaseEnv.h"
 #include "DBCStores.h"
 #include "Log.h"
 #include "ObjectAccessor.h"
@@ -20,6 +21,8 @@
 #include "TemporarySummon.h"
 #include "Vehicle.h"
 #include "WorldPacket.h"
+#include "WorldScript.h"
+#include <unordered_map>
 
 using namespace Acore::ChatCommands;
 
@@ -51,8 +54,8 @@ namespace
         return ok;
     }
 
-    // A player on fromMap whose position enters the box is handed off to toMap at its position plus (dx, dy):
-    // zero within one coordinate frame (continent <-> its sea), a rigid shift between frames (sea <-> sea).
+    // A player on fromMap inside the rect is handed off to toMap at its position plus (dx, dy): zero within one
+    // coordinate frame (continent <-> its sea), a rigid shift between frames (sea <-> sea).
     struct Boundary
     {
         uint32 fromMap;
@@ -64,22 +67,42 @@ namespace
     };
 
     constexpr float AdtSize = 1600.0f / 3.0f;
-    constexpr float SeaSeamShift = 49 * AdtSize; // Western Sea ADT x 10 (EK frame) meets Eastern Sea x 59 (Kalimdor)
 
-    // shortcut: hardcoded test boundaries; phase 4 replaces them with lines generated alongside the sea maps.
-    // Each pair leaves a gap (hysteresis) so a player cannot ping-pong. West = +y in both frames.
-    constexpr Boundary Boundaries[] =
+    // Handoff rules per (map, ADT tile) from `seamless_ocean_boundary`, generated with the sea maps by
+    // tools/make_ocean_maps.py (tile ownership + a 50 yd margin on each side that leads elsewhere). Filled once at
+    // startup and never changed afterwards, so pointers into it stay valid.
+    std::unordered_map<uint32, Boundary> Boundaries;
+
+    uint32 BoundaryKey(uint32 mapId, uint32 tileX, uint32 tileY)
     {
-        // EK <-> Western Sea in tiles both have byte-identical (ADT x 22..25, y 52..54), so the client adopts them.
-        { 0,    1461, SwapMode::Adopt, -11700.0f, -10700.0f, 4300.0f, 5300.0f },
-        { 1461, 0,    SwapMode::Adopt, -11700.0f, -10700.0f, 3300.0f, 4200.0f },
-        // Western Sea <-> Eastern Sea, frame change in open water (ADT y 52..53): nothing shared, so it streams.
-        { 1461, 1462, SwapMode::Stream, -11700.0f, -10700.0f, 11300.0f, 11733.0f, 0.0f, -SeaSeamShift },
-        { 1462, 1461, SwapMode::Stream, -11700.0f, -10700.0f, -15467.0f, -15000.0f, 0.0f, SeaSeamShift },
-        // Kalimdor <-> Eastern Sea in Kalimdor's east-edge tile x 55 (ADT y 47..48), identical on both.
-        { 1,    1462, SwapMode::Adopt, -9500.0f, -8600.0f, -12800.0f, -12600.0f },
-        { 1462, 1,    SwapMode::Adopt, -9500.0f, -8600.0f, -12500.0f, -12267.0f },
-    };
+        return (mapId << 12) | (tileY << 6) | tileX;
+    }
+
+    void LoadBoundaries()
+    {
+        // A realm without the generated table (e.g. live) has no sea maps and never hands off.
+        if (!WorldDatabase.Query("SHOW TABLES LIKE 'seamless_ocean_boundary'"))
+        {
+            LOG_INFO("module.seamless", "Seamless Ocean: no seamless_ocean_boundary table, boundary handoffs off");
+            return;
+        }
+
+        QueryResult result = WorldDatabase.Query("SELECT `map`, `tile_x`, `tile_y`, `to_map`, `mode`, `min_x`, "
+            "`max_x`, `min_y`, `max_y`, `dx`, `dy` FROM `seamless_ocean_boundary`");
+
+        if (!result)
+            return;
+
+        do
+        {
+            Field* f = result->Fetch();
+            Boundary b{ f[0].Get<uint32>(), f[3].Get<uint32>(), SwapMode(f[4].Get<uint8>()), f[5].Get<float>(),
+                f[6].Get<float>(), f[7].Get<float>(), f[8].Get<float>(), f[9].Get<float>(), f[10].Get<float>() };
+            Boundaries[BoundaryKey(b.fromMap, f[1].Get<uint8>(), f[2].Get<uint8>())] = b;
+        } while (result->NextRow());
+
+        LOG_INFO("module.seamless", "Seamless Ocean: loaded {} boundary tiles", Boundaries.size());
+    }
 
     constexpr uint32 BoundaryCheckIntervalMs = 250;
     constexpr uint32 HandoffCooldownMs = 2000; // after a completed handoff, before the next may start
@@ -204,19 +227,21 @@ namespace
 
     Boundary const* FindCrossedBoundary(Player* player)
     {
-        for (Boundary const& b : Boundaries)
-        {
-            if (b.fromMap != player->GetMapId())
-                continue;
+        float x = player->GetPositionX();
+        float y = player->GetPositionY();
+        int32 tileX = int32(32.0f - y / AdtSize); // ADT x runs along world y, ADT y along world x
+        int32 tileY = int32(32.0f - x / AdtSize);
 
-            float x = player->GetPositionX();
-            float y = player->GetPositionY();
+        if (Boundaries.empty() || tileX < 0 || tileX > 63 || tileY < 0 || tileY > 63)
+            return nullptr;
 
-            if (x >= b.minX && x <= b.maxX && y >= b.minY && y <= b.maxY)
-                return &b;
-        }
+        auto it = Boundaries.find(BoundaryKey(player->GetMapId(), tileX, tileY));
 
-        return nullptr;
+        if (it == Boundaries.end())
+            return nullptr;
+
+        Boundary const& b = it->second;
+        return x >= b.minX && x <= b.maxX && y >= b.minY && y <= b.maxY ? &b : nullptr;
     }
 
     // Swimmers, flyers and the driver of the test ship; no other vehicles or transports.
@@ -483,8 +508,20 @@ public:
     }
 };
 
+class SeamlessOceanWorldScript : public WorldScript
+{
+public:
+    SeamlessOceanWorldScript() : WorldScript("SeamlessOceanWorldScript", { WORLDHOOK_ON_STARTUP }) { }
+
+    void OnStartup() override
+    {
+        LoadBoundaries();
+    }
+};
+
 void AddSeamlessOceanScripts()
 {
     new SeamlessOceanCommandScript();
     new SeamlessOceanPlayerScript();
+    new SeamlessOceanWorldScript();
 }
