@@ -18,6 +18,7 @@
 #include "PlayerScript.h"
 #include "ScriptMgr.h"
 #include "TemporarySummon.h"
+#include "Vehicle.h"
 #include "WorldPacket.h"
 
 using namespace Acore::ChatCommands;
@@ -74,16 +75,25 @@ namespace
     // Seamless Test Ship: a driveable vehicle (data/sql/db-world/seamless_test_ship.sql). The client swims it at the
     // surface whatever the water-walk flag says, so creature speed_swim sets its speed.
     constexpr uint32 ShipEntry = 9610000;
+    constexpr uint32 PassengerWaitMs = 10000; // how long a new ship waits for its passengers to arrive
+
+    struct ShipPassenger
+    {
+        ObjectGuid guid;
+        int8 seat;
+    };
 
     struct BoundaryState final : DataMap::Base
     {
         uint32 checkTimer = 0;
         uint32 cooldown = 0;
         // Creature GUIDs are per map, so the ship is despawned before a handoff and summoned again after it.
-        // shortcut: ship identity lives on the driver in memory; move it to a DB table when ships must outlive
-        // their driver, carry passengers or survive a restart.
+        // shortcut: ship identity and its passenger list live on the driver in memory; move them to a DB table
+        // when ships must outlive their driver or survive a restart.
         ObjectGuid ship;
         bool shipPending = false;
+        std::vector<ShipPassenger> passengers; // players to seat again once they reach the driver's new ship
+        uint32 passengerWait = 0;
     };
 
     BoundaryState* GetState(Player* player)
@@ -125,6 +135,51 @@ namespace
         player->EnterVehicle(ship, 0);
         ship->SetWaterWalking(true); // again: once the driver's client controls the ship it needs the move packet
         return true;
+    }
+
+    // Player passengers (not the driver) and their seats. Creature passengers are not carried.
+    std::vector<ShipPassenger> PlayerPassengers(Creature* ship)
+    {
+        std::vector<ShipPassenger> result;
+        Vehicle* kit = ship->GetVehicleKit();
+
+        for (auto const& [seatId, seat] : kit->Seats)
+            if (Unit* unit = kit->GetPassenger(seatId))
+                if (seatId != 0 && unit->IsPlayer())
+                    result.push_back({ unit->GetGUID(), seatId });
+
+        return result;
+    }
+
+    // Seats each waiting passenger who has arrived on the driver's map; gives up on the rest after PassengerWaitMs.
+    void BoardWaitingPassengers(Player* driver, BoundaryState* state)
+    {
+        Creature* ship = ObjectAccessor::GetCreature(*driver, state->ship);
+        state->passengerWait = state->passengerWait > BoundaryCheckIntervalMs
+            ? state->passengerWait - BoundaryCheckIntervalMs : 0;
+
+        std::erase_if(state->passengers, [&](ShipPassenger const& p)
+        {
+            Player* passenger = ObjectAccessor::FindPlayer(p.guid);
+
+            if (ship && passenger && passenger->IsInWorld() && !passenger->IsBeingTeleported()
+                && passenger->GetMap() == driver->GetMap())
+            {
+                passenger->EnterVehicle(ship, p.seat);
+                LOG_INFO("module.seamless", "  {} re-boarded {}'s ship in seat {}", passenger->GetName(),
+                    driver->GetName(), p.seat);
+                return true;
+            }
+
+            if (!state->passengerWait || !ship)
+            {
+                LOG_INFO("module.seamless", "  gave up waiting for passenger {} of {}", p.guid.ToString(),
+                    driver->GetName());
+                return true;
+            }
+
+            return false;
+        });
     }
 
     Boundary const* FindCrossedBoundary(Player* player)
@@ -193,6 +248,9 @@ public:
             return;
         }
 
+        if (!state->passengers.empty() && !state->shipPending)
+            BoardWaitingPassengers(player, state);
+
         // The driver left the ship (or it died): clear it away.
         if (!state->ship.IsEmpty() && !DrivenShip(player))
             DespawnShip(player);
@@ -214,22 +272,45 @@ public:
 
         Position pos = player->GetPosition();
         bool withShip = false;
+        std::vector<ShipPassenger> passengers;
 
         if (Creature* ship = DrivenShip(player))
         {
             pos = ship->GetPosition();
             withShip = true;
-            player->ExitVehicle();
+            passengers = PlayerPassengers(ship);
+            ship->GetVehicleKit()->RemoveAllPassengers();
             DespawnShip(player);
         }
 
         bool ok = SendSeamlessTransfer(player, boundary->toMap, pos.GetPositionX(), pos.GetPositionY(),
             pos.GetPositionZ(), pos.GetOrientation(), boundary->mode);
 
-        if (withShip && ok)
-            state->shipPending = true;
-        else if (withShip)
-            SpawnShip(player, pos); // refused: put the driver back aboard where they were
+        if (!withShip)
+            return;
+
+        if (!ok)
+        {
+            SpawnShip(player, pos); // refused: put the driver back aboard where they were; passengers stay off
+            return;
+        }
+
+        state->shipPending = true;
+        state->passengers.clear();
+        state->passengerWait = PassengerWaitMs;
+
+        // Passengers travel with the driver; each is seated again when it reaches the new ship.
+        for (ShipPassenger const& p : passengers)
+        {
+            Player* passenger = ObjectAccessor::FindPlayer(p.guid);
+
+            if (passenger && SendSeamlessTransfer(passenger, boundary->toMap, pos.GetPositionX(), pos.GetPositionY(),
+                pos.GetPositionZ(), pos.GetOrientation(), boundary->mode))
+            {
+                GetState(passenger)->cooldown = HandoffCooldownMs;
+                state->passengers.push_back(p);
+            }
+        }
     }
 };
 
@@ -243,7 +324,8 @@ public:
         static ChatCommandTable seamlessTable =
         {
             { "go",   HandleGoCommand,   SEC_GAMEMASTER, Console::No },
-            { "ship", HandleShipCommand, SEC_GAMEMASTER, Console::No }
+            { "ship",  HandleShipCommand,  SEC_GAMEMASTER, Console::No },
+            { "board", HandleBoardCommand, SEC_GAMEMASTER, Console::No }
         };
 
         static ChatCommandTable commandTable =
@@ -282,6 +364,33 @@ public:
             return false;
         }
 
+        return true;
+    }
+
+    // .seamless board — puts the selected player into a free passenger seat of the GM's ship
+    static bool HandleBoardCommand(ChatHandler* handler)
+    {
+        Player* player = handler->GetSession()->GetPlayer();
+        Player* target = handler->getSelectedPlayer();
+        Creature* ship = DrivenShip(player);
+
+        if (!ship || !target || target == player)
+        {
+            handler->SendErrorMessage("Drive your ship (.seamless ship) and select another player.");
+            return false;
+        }
+
+        int8 seat = ship->GetVehicleKit()->GetNextEmptySeat(0, true);
+
+        if (seat < 0)
+        {
+            handler->SendErrorMessage("The ship is full.");
+            return false;
+        }
+
+        target->ExitVehicle();
+        target->EnterVehicle(ship, seat);
+        handler->PSendSysMessage("{} boards seat {}.", target->GetName(), seat);
         return true;
     }
 
