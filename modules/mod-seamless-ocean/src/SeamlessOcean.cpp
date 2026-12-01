@@ -60,13 +60,14 @@ namespace
         float minX, maxX, minY, maxY;
     };
 
-    // shortcut: hardcoded test boundaries inside map 1460's copied tiles (grids 50..54 x 24..29, world
-    // x -12266..-9600, y 1067..4267); replace with per-sea data when real ocean maps are generated.
-    // The 100 yd gap between the two boxes (x -10750..-10650) is hysteresis so a player cannot ping-pong.
+    // shortcut: hardcoded test boundaries between EK and the Western Sea (map 1461) inside tiles both maps have
+    // byte-identical (ADT x 22..25, y 52..54: world y 3200..5333, x -11733..-10667), so the client adopts them.
+    // West (y > 4300) is the sea; the 100 yd gap (y 4200..4300) is hysteresis so a player cannot ping-pong.
+    // Phase 4 replaces these with lines generated alongside the sea maps.
     constexpr Boundary Boundaries[] =
     {
-        { 0,    1460, SwapMode::Adopt, -12000.0f, -10750.0f, 1500.0f, 4000.0f },
-        { 1460, 0,    SwapMode::Adopt, -10650.0f, -9700.0f,  1500.0f, 4000.0f },
+        { 0,    1461, SwapMode::Adopt, -11700.0f, -10700.0f, 4300.0f, 5300.0f },
+        { 1461, 0,    SwapMode::Adopt, -11700.0f, -10700.0f, 3300.0f, 4200.0f },
     };
 
     constexpr uint32 BoundaryCheckIntervalMs = 250;
