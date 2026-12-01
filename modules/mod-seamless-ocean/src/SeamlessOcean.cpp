@@ -14,6 +14,7 @@
 #include "DatabaseEnv.h"
 #include "DBCStores.h"
 #include "Log.h"
+#include "Map.h"
 #include "ObjectAccessor.h"
 #include "Player.h"
 #include "PlayerScript.h"
@@ -22,6 +23,8 @@
 #include "Vehicle.h"
 #include "WorldPacket.h"
 #include "WorldScript.h"
+#include <algorithm>
+#include <iterator>
 #include <unordered_map>
 
 using namespace Acore::ChatCommands;
@@ -38,15 +41,24 @@ namespace
         Adopt  = 1  // destination tiles are identical: keep the parsed ones
     };
 
-    bool SendSeamlessTransfer(Player* player, uint32 mapId, float x, float y, float z, float o, SwapMode mode)
+    // keep: objects the client should not take out of range because the new map sends them again under the same
+    // GUIDs (the ship and the others aboard), so they stay the same objects on the client.
+    bool SendSeamlessTransfer(Player* player, uint32 mapId, float x, float y, float z, float o, SwapMode mode,
+        std::vector<ObjectGuid> const& keep = {})
     {
-        WorldPacket data(SMSG_ESTERIA_SEAMLESS_TRANSFER, 4 + 1);
+        WorldPacket data(SMSG_ESTERIA_SEAMLESS_TRANSFER, 4 + 1 + 1 + keep.size() * 8);
         data << uint32(mapId);
         data << uint8(mode);
+        data << uint8(keep.size());
+
+        for (ObjectGuid const& guid : keep)
+            data << guid;
+
         player->SendDirectMessage(&data);
 
-        LOG_INFO("module.seamless", "Seamless transfer of {} from map {} to map {} ({}) at {} {} {}",
-            player->GetName(), player->GetMapId(), mapId, mode == SwapMode::Adopt ? "adopt" : "stream", x, y, z);
+        LOG_INFO("module.seamless", "Seamless transfer of {} from map {} to map {} ({}) at {} {} {}, keeping {}",
+            player->GetName(), player->GetMapId(), mapId, mode == SwapMode::Adopt ? "adopt" : "stream", x, y, z,
+            keep.size());
 
         bool ok = player->TeleportTo(mapId, x, y, z, o, TELE_TO_NOT_LEAVE_COMBAT | TELE_TO_NOT_UNSUMMON_PET);
         LOG_INFO("module.seamless", "  TeleportTo -> {}, far {}, in world {}", ok, player->IsBeingTeleportedFar(),
@@ -164,14 +176,40 @@ namespace
         state->ship.Clear();
     }
 
+    // A driver's ship has the same GUID on every map, so a client that kept it across a handoff gets it back as the
+    // same object. shortcut: assumes map GUID generators (counting up from 1) never reach 0xF00000; give ships a
+    // persistent id when ships move to a DB table.
+    ObjectGuid::LowType ShipCounter(Player* player)
+    {
+        return 0xF00000 | (player->GetGUID().GetCounter() & 0xFFFFF);
+    }
+
+    // Map::SummonCreature with the driver's fixed ship GUID instead of a generated one (at the player, so the grid
+    // is loaded).
     bool SpawnShip(Player* player, Position const& pos)
     {
         DespawnShip(player);
 
-        Creature* ship = player->SummonCreature(ShipEntry, pos, TEMPSUMMON_MANUAL_DESPAWN);
+        Map* map = player->GetMap();
+        TempSummon* ship = new TempSummon(nullptr, player->GetGUID());
 
-        if (!ship)
+        if (!ship->Create(ShipCounter(player), map, player->GetPhaseMask(), ShipEntry, 0, pos.GetPositionX(),
+            pos.GetPositionY(), pos.GetPositionZ(), pos.GetOrientation()))
+        {
+            delete ship;
             return false;
+        }
+
+        ship->SetHomePosition(pos);
+        ship->InitStats(0);
+
+        if (!map->AddToMap(ship->ToCreature(), true))
+        {
+            delete ship;
+            return false;
+        }
+
+        ship->InitSummon();
 
         GetState(player)->ship = ship->GetGUID();
         ship->SetWaterWalking(true);
@@ -275,6 +313,17 @@ public:
         BoundaryState* state = GetState(player);
         state->cooldown = state->cooldown > diff ? state->cooldown - diff : 0;
 
+        // Every update, not every check: the driver is off the ship until it is back. Not from OnPlayerMapChanged:
+        // that runs inside Map::AddPlayerToMap.
+        if (state->shipPending && player->IsInWorld() && !player->IsBeingTeleported())
+        {
+            state->shipPending = false;
+            bool ok = SpawnShip(player, player->GetPosition());
+            LOG_INFO("module.seamless", "  ship for {} {} on map {}", player->GetName(),
+                ok ? "re-boarded" : "could not be summoned", player->GetMapId());
+            return;
+        }
+
         if (state->checkTimer > diff)
         {
             state->checkTimer -= diff;
@@ -293,17 +342,8 @@ public:
 
             Boundary const* boundary = state->delayed;
             state->delayed = nullptr;
-            HandOff(player, state, *boundary, state->delayedPos, true, std::move(state->delayedPassengers));
-            return;
-        }
-
-        // Not from OnPlayerMapChanged: that runs inside Map::AddPlayerToMap.
-        if (state->shipPending && player->IsInWorld() && !player->IsBeingTeleported())
-        {
-            state->shipPending = false;
-            bool ok = SpawnShip(player, player->GetPosition());
-            LOG_INFO("module.seamless", "  ship for {} {} on map {}", player->GetName(),
-                ok ? "re-boarded" : "could not be summoned", player->GetMapId());
+            HandOff(player, state, *boundary, state->delayedPos, nullptr, true,
+                std::move(state->delayedPassengers));
             return;
         }
 
@@ -335,14 +375,13 @@ public:
 
         if (!ship)
         {
-            HandOff(player, state, *boundary, pos, false, {});
+            HandOff(player, state, *boundary, pos, nullptr, false, {});
             return;
         }
 
         pos = ship->GetPosition();
         std::vector<ShipPassenger> passengers = PlayerPassengers(ship);
         ship->GetVehicleKit()->RemoveAllPassengers();
-        DespawnShip(player);
 
         for (ShipPassenger const& p : passengers)
             if (Player* passenger = ObjectAccessor::FindPlayer(p.guid))
@@ -350,10 +389,11 @@ public:
 
         if (boundary->dx == 0.0f && boundary->dy == 0.0f)
         {
-            HandOff(player, state, *boundary, pos, true, std::move(passengers));
+            HandOff(player, state, *boundary, pos, ship, true, std::move(passengers));
             return;
         }
 
+        DespawnShip(player);
         state->delayed = boundary;
         state->delayedPos = pos;
         state->delayedPassengers = std::move(passengers);
@@ -362,21 +402,46 @@ public:
 
 private:
     // Hands the player (and, with a ship, its passengers) to boundary.toMap at pos + (dx, dy); the ship is summoned
-    // and everyone re-seated once they arrive.
+    // and everyone re-seated once they arrive. `ship` is the emptied old ship when it still exists (crossings within
+    // one frame): the clients keep it and everyone aboard, and it is despawned only once they all left its map.
     static void HandOff(Player* player, BoundaryState* state, Boundary const& boundary, Position const& pos,
-        bool withShip, std::vector<ShipPassenger> passengers)
+        Creature* ship, bool withShip, std::vector<ShipPassenger> passengers)
     {
+        // A frame change moves only the client's own player, so there everything else is sent again instead.
+        std::vector<ObjectGuid> crew;
+
+        if (ship && boundary.dx == 0.0f && boundary.dy == 0.0f)
+        {
+            crew.push_back(ship->GetGUID());
+            crew.push_back(player->GetGUID());
+
+            for (ShipPassenger const& p : passengers)
+                crew.push_back(p.guid);
+        }
+
+        auto keepFor = [&crew](ObjectGuid self)
+        {
+            std::vector<ObjectGuid> keep;
+            std::copy_if(crew.begin(), crew.end(), std::back_inserter(keep), [&](ObjectGuid g) { return g != self; });
+            return keep;
+        };
+
         float const destX = pos.GetPositionX() + boundary.dx;
         float const destY = pos.GetPositionY() + boundary.dy;
         bool ok = SendSeamlessTransfer(player, boundary.toMap, destX, destY, pos.GetPositionZ(), pos.GetOrientation(),
-            boundary.mode);
+            boundary.mode, keepFor(player->GetGUID()));
 
         if (!withShip)
             return;
 
         if (!ok)
         {
-            SpawnShip(player, pos); // refused: put the driver back aboard where they were; passengers stay off
+            // Refused: put the driver back aboard where they were; passengers stay off.
+            if (ship)
+                player->EnterVehicle(ship, 0);
+            else
+                SpawnShip(player, pos);
+
             return;
         }
 
@@ -390,12 +455,18 @@ private:
             Player* passenger = ObjectAccessor::FindPlayer(p.guid);
 
             if (passenger && SendSeamlessTransfer(passenger, boundary.toMap, destX, destY, pos.GetPositionZ(),
-                pos.GetOrientation(), boundary.mode))
+                pos.GetOrientation(), boundary.mode, keepFor(p.guid)))
             {
                 GetState(passenger)->cooldown = HandoffCooldownMs;
                 state->passengers.push_back(p);
             }
         }
+
+        // Only now: a despawn sends the ship's destroy to everyone still on its map at once.
+        if (ship)
+            ship->DespawnOrUnsummon();
+
+        state->ship.Clear();
     }
 };
 

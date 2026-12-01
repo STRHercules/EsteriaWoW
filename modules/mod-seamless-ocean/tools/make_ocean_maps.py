@@ -50,9 +50,7 @@ class Sea:
 
 
 # Western Sea: west of EK over the rows EK's west coast spans; Eastern Sea: east of Kalimdor over its rows. Both use
-# EK's flat ocean tile 22,52 as the template.
-# shortcut: past the first/last row a sea map has no terrain (a ship sails into the void); close the ends with
-# land or wrap the seas around their continents later.
+# EK's flat ocean tile 22,52 as the template. Where a sea ends (its first/last row, the map edge) a cliff closes it.
 SEAS = [
     Sea(1461, "SeamlessWestSea", "Western Sea", 0, "Azeroth", range(22, 62), "west", (22, 52)),
     Sea(1462, "SeamlessEastSea", "Eastern Sea", 1, "Kalimdor", range(9, 56), "east", (22, 52)),
@@ -63,6 +61,8 @@ SEAS = [
 # (ca - cb) ADTs in world y. West columns 1-2 overlap East columns 62-63 so each side has a margin.
 SEAMS = [(1461, 1, 1462, 62), (1462, 63, 1461, 2)]
 PURE_OCEAN_MAX_Z = -20.0  # a continent tile is open sea if no terrain rises above this and water covers it all
+WALL_Z = 30.0  # cliff top where a sea ends; it rises from the sea floor within one vertex step (~4 yd)
+NEIGHBOURS = {"west": (-1, 0), "east": (1, 0), "north": (0, -1), "south": (0, 1)}  # ADT x - 1 lies west (+y)
 MARGIN = 50.0  # yards inside a foreign-owned tile before the handoff starts; twice this is the hysteresis gap
 BOUNDARY_SQL = HERE.parent / "data" / "sql" / "db-world" / "seamless_ocean_boundaries.sql"
 ADOPT, STREAM = 1, 0  # SwapMode values in SeamlessOcean.cpp
@@ -244,7 +244,45 @@ def plan_tiles(sea: Sea, tiles: set[tuple[int, int]], classify) -> dict[tuple[in
         for n in ((x + dx, y + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)):
             if n in tiles and n not in plan and classify(n) == "land":
                 plan[n] = "coast"
+    # A copied open-sea tile at the sea's end is generated instead, so it can carry the closing cliff.
+    for t, kind in plan.items():
+        if kind == "sea" and open_sides(plan, tiles, t):
+            plan[t] = "ocean"
     return plan
+
+
+def open_sides(plan: dict, tiles: set, t: tuple[int, int]) -> list[str]:
+    """Sides of sea tile t facing nothing: off the map, or a tile neither the sea map nor its continent has (a
+    continent tile there hands the player back to the continent instead)."""
+    sides = []
+    for side, (dx, dy) in NEIGHBOURS.items():
+        n = (t[0] + dx, t[1] + dy)
+        if not (0 <= n[0] < 64 and 0 <= n[1] < 64) or (n not in plan and n not in tiles):
+            sides.append(side)
+    return sides
+
+
+def wall(adt: bytes, sides: list[str]) -> bytes:
+    """Raises a terrain-only ADT to WALL_Z along `sides`: the two outer vertex rows (and the inner row between them)
+    of each edge chunk, so a cliff stands ~4 yd inside the tile edge and stops swimmers and ships.
+    shortcut: normals (MCNR) and the server grid stay flat; recompute them if the cliffs look or act wrong."""
+    out = bytearray(adt)
+    for tag, o, _s in chunks(adt):
+        if tag != "MCNK":
+            continue
+        h = o + 8
+        ix, iy = struct.unpack_from("<II", adt, h + 4)
+        base = struct.unpack_from("<f", adt, h + 0x70)[0]
+        vt = o + struct.unpack_from("<I", adt, h + 0x14)[0] + 8
+        for k in range(145):
+            row, col = divmod(k, 17)  # 9 outer vertices per row, then 8 inner ones half a step further in
+            r, c = (row, col) if col < 9 else (row + 0.5, col - 9 + 0.5)
+            # distance in vertex steps from each tile edge: chunk iy runs north to south, ix west to east
+            dist = {"north": iy * 8 + r, "south": (15 - iy) * 8 + 8 - r,
+                    "west": ix * 8 + c, "east": (15 - ix) * 8 + 8 - c}
+            if any(dist[s] < 1.5 for s in sides):
+                struct.pack_into("<f", out, vt + k * 4, WALL_Z - base)
+    return bytes(out)
 
 
 def chunk_position(x: int, y: int, ix: int, iy: int) -> tuple[float, float]:
@@ -288,6 +326,9 @@ def build(sea: Sea, cf: lib.ClientFiles) -> tuple[dict[str, bytes], dict[tuple[i
             manifest.append(f"{x} {y} {hashlib.sha1(data).hexdigest()}")
         else:
             data = reindex(template, x, y, sea.template)
+            sides = open_sides(plan, tiles, (x, y))
+            if sides:
+                data = wall(data, sides)
         files[name] = data
 
     wdt = bytearray(pwdt)
