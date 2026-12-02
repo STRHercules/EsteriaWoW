@@ -1,4 +1,5 @@
-"""Seamless Ocean: standalone sea maps in a continent's coordinate frame (Western Sea 1461, Eastern Sea 1462).
+"""Seamless Ocean: standalone sea maps in a continent's coordinate frame (Western Sea 1461, Eastern Sea 1462,
+Northern Sea 1463).
 
 A sea map has its own directory (maps are standalone; nothing in the continent's folder is touched). Its tiles are
 the continent's open-sea tiles and coast tiles as byte copies (same index, so the client adopts them across the
@@ -29,15 +30,16 @@ CHUNK = TILE / 16.0
 
 
 class Sea:
-    """The sea is every tile in `rows` reachable from the map's outer column (side 'west': ADT x 0, 'east': x 63)
-    through tiles the continent lacks or holds as pure open ocean. The ocean template is a flat ADT + server grid of
+    """The sea is every tile its frame owns in the world atlas (see owner) reachable from the edge of that area
+    through tiles the continent lacks or holds as pure open ocean. `offset` (columns, rows) places the frame in the
+    atlas: global tile = ADT tile + offset. The ocean template is a flat ADT + server grid of
     template_map/template_dir."""
 
-    def __init__(self, map_id, directory, name, parent_id, parent_dir, rows, side, template,
+    def __init__(self, map_id, directory, name, parent_id, parent_dir, offset, template,
                  template_map=0, template_dir="Azeroth"):
         self.map_id, self.directory, self.name = map_id, directory, name
         self.parent_id, self.parent_dir = parent_id, parent_dir
-        self.rows, self.side, self.template = rows, side, template
+        self.offset, self.template = offset, template
         self.template_map, self.template_dir = template_map, template_dir
 
     @property
@@ -49,19 +51,38 @@ class Sea:
         return f"World\\Maps\\{d}\\{d}"
 
 
-# Western Sea: west of EK over the rows EK's west coast spans; Eastern Sea: east of Kalimdor over its rows. Both use
-# EK's flat ocean tile 22,52 as the template.
-# shortcut: past a sea's ends (first/last row, map edge) there is no terrain until the world-ocean barrier and
-# horizon water land (PLAN "World ocean").
+# World atlas, Kalimdor's frame at the origin: EK's frame 61 columns east (the Great Sea seam), Northrend's over the
+# Great Sea 36 rows north (PLAN "World ocean", placement approved 2026-12-01). Each sea fills every tile of its frame
+# that the atlas gives it, around its continent. All use EK's flat ocean tile 22,52 as the template.
+# shortcut: the atlas corners north of Kalimdor's and EK's frames (outside Northrend's columns) and the east-west
+# wrap have no map yet; horizon water hides the edge until they do.
 SEAS = [
-    Sea(1461, "SeamlessWestSea", "Western Sea", 0, "Azeroth", range(22, 62), "west", (22, 52)),
-    Sea(1462, "SeamlessEastSea", "Eastern Sea", 1, "Kalimdor", range(9, 56), "east", (22, 52)),
+    Sea(1461, "SeamlessWestSea", "Western Sea", 0, "Azeroth", (61, 0), (22, 52)),
+    Sea(1462, "SeamlessEastSea", "Eastern Sea", 1, "Kalimdor", (0, 0), (22, 52)),
+    Sea(1463, "SeamlessNorthSea", "Northern Sea", 571, "Northrend", (31, -36), (22, 52)),
 ]
+NORTH_SEAM = 4  # first global row south of the Northern Sea: 5-7 tiles from Kalimdor, EK and Northrend land
 
 
-# Sea-to-sea seams: a player on map a in ADT column ca hands off to map b in column cb (same row), shifted by
-# (ca - cb) ADTs in world y. West columns 1-2 overlap East columns 62-63 so each side has a margin.
-SEAMS = [(1461, 1, 1462, 62), (1462, 63, 1461, 2)]
+def owner(gx: int, gy: int) -> int | None:
+    """Sea map whose frame owns global tile (gx, gy), None past the world's edge. The Northern Sea's area stops two
+    columns short of its frame's sides, and Kalimdor's frame owns up to column 62 (EK's starts at 61): each
+    frame keeps a strip of its neighbour's tiles as overlap, so there is terrain under the handoff margin."""
+    if 33 <= gx <= 92 and -36 <= gy < NORTH_SEAM:
+        return 1463
+    if 0 <= gy < 64:
+        return 1462 if 0 <= gx <= 62 else 1461 if gx <= 124 else None
+    return None
+
+
+def frame_owner(sea: Sea, t: tuple[int, int]) -> int | None:
+    return owner(t[0] + sea.offset[0], t[1] + sea.offset[1])
+
+
+def shift(a: Sea, b: Sea) -> tuple[float, float]:
+    """World (dx, dy) from a's frame to b's (ADT row = 32 - x / TILE, column = 32 - y / TILE)."""
+    return (b.offset[1] - a.offset[1]) * TILE, (b.offset[0] - a.offset[0]) * TILE
+
 PURE_OCEAN_MAX_Z = -20.0  # a continent tile is open sea if no terrain rises above this and water covers it all
 MARGIN = 50.0  # yards inside a foreign-owned tile before the handoff starts; twice this is the hysteresis gap
 BOUNDARY_SQL = HERE.parent / "data" / "sql" / "db-world" / "seamless_ocean_boundaries.sql"
@@ -72,29 +93,34 @@ def boundary_rules(plans: dict[int, dict], parents: dict[int, set]) -> dict[tupl
     """(map, x, y) -> (to_map, mode, dx, dy): the map a player in that tile belongs on, when it is not `map`.
 
     Ownership per sea: generated tiles and the continent's open-sea tiles ('ocean', 'sea') belong to the sea; coast
-    copies and every other continent tile belong to the continent, so no one on land is ever moved. Seams hand a
-    sea's outer column to the other sea."""
+    copies and every other continent tile belong to the continent, so no one on land is ever moved. Overlap tiles
+    hand over to the sea whose frame owns them, shifted into its frame."""
     rules: dict[tuple, tuple] = {}
+    seas = {s.map_id: s for s in SEAS}
     for sea in SEAS:
         plan, land = plans[sea.map_id], parents[sea.parent_id]
         for (x, y), kind in plan.items():
-            if kind == "coast":
+            if kind == "overlap":
+                to = seas[frame_owner(sea, (x, y))]
+                rules[(sea.map_id, x, y)] = (to.map_id, STREAM, *shift(sea, to))
+            elif kind == "coast":
                 rules[(sea.map_id, x, y)] = (sea.parent_id, ADOPT, 0.0, 0.0)
             else:
                 rules[(sea.parent_id, x, y)] = (sea.map_id, ADOPT, 0.0, 0.0)
         # Continent tiles next to the plan that the sea map still lacks (none since plan_tiles copies neighbours).
-        for (x, y) in plan:
+        for (x, y), kind in plan.items():
+            if kind == "overlap":
+                continue
             for nx in (x - 1, x, x + 1):
                 for ny in (y - 1, y, y + 1):
                     if (nx, ny) in land and (nx, ny) not in plan:
                         rules[(sea.map_id, nx, ny)] = (sea.parent_id, ADOPT, 0.0, 0.0)
-    for a, ca, b, cb in SEAMS:
-        for (x, y) in plans[a]:
-            if x == ca and (cb, y) in plans[b]:
-                rules[(a, x, y)] = (b, STREAM, 0.0, (ca - cb) * TILE)
-    for (m, x, y), (to, _mode, _dx, dy) in rules.items():  # every target tile exists on the target map
-        tx = x - round(dy / TILE)
-        assert (tx, y) in plans.get(to, parents.get(to, set())), (m, x, y, to)
+    for (m, x, y), (to, _mode, dx, dy) in rules.items():  # every target tile exists on the target map
+        t = (x - round(dy / TILE), y - round(dx / TILE))
+        if to in plans:  # a sea: the target must be its own water, or the player would be handed on at once
+            assert plans[to].get(t) in ("sea", "ocean"), (m, x, y, to, t, plans[to].get(t))
+        else:
+            assert t in parents[to], (m, x, y, to)
     return rules
 
 
@@ -220,17 +246,19 @@ def plan_tiles(sea: Sea, tiles: set[tuple[int, int]], classify) -> dict[tuple[in
     """(x, y) -> 'ocean' (generated), 'sea' (continent open-sea tile, copied, owned by the sea) or 'coast'
     (continent tile touching the sea, copied, owned by the continent).
 
-    The sea is a 4-connected flood fill from the outer column inside sea.rows through tiles the continent lacks or
-    holds as open sea or cannot load (classify(t) reads the continent ADT), so islands and inland gaps stay with
-    the continent; broken tiles become generated ocean."""
-    outer = 0 if sea.side == "west" else 63
-    passable = lambda t: t not in tiles or classify(t) != "land"  # noqa: E731
-    todo = [(outer, y) for y in sea.rows if passable((outer, y))]
+    The sea is a 4-connected flood fill over the tiles its frame owns (owner), from the edge of that area (frame
+    edge or another frame's tiles), through tiles the continent lacks or holds as open sea or cannot load
+    (classify(t) reads the continent ADT), so islands and inland gaps stay with the continent; broken tiles become
+    generated ocean. 'overlap' tiles (generated) are another frame's tiles next to the sea."""
+    own = lambda t: 0 <= t[0] < 64 and 0 <= t[1] < 64 and frame_owner(sea, t) == sea.map_id  # noqa: E731
+    passable = lambda t: own(t) and (t not in tiles or classify(t) != "land")  # noqa: E731
+    near4 = lambda x, y: ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1))  # noqa: E731
+    todo = [(x, y) for x in range(64) for y in range(64)
+            if passable((x, y)) and any(not own(n) for n in near4(x, y))]
     found = set(todo)
     while todo:
-        x, y = todo.pop()
-        for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
-            if 0 <= n[0] < 64 and n[1] in sea.rows and n not in found and passable(n):
+        for n in near4(*todo.pop()):
+            if n not in found and passable(n):
                 found.add(n)
                 todo.append(n)
     plan = {t: "sea" if t in tiles and classify(t) == "open" else "ocean" for t in found}
@@ -245,6 +273,10 @@ def plan_tiles(sea: Sea, tiles: set[tuple[int, int]], classify) -> dict[tuple[in
     for t, kind in plan.items():
         if kind == "coast" and t in unsafe:
             plan[t] = "sea"
+    for (x, y) in found:
+        for n in ((x + dx, y + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)):
+            if 0 <= n[0] < 64 and 0 <= n[1] < 64 and n not in plan and frame_owner(sea, n) not in (None, sea.map_id):
+                plan[n] = "overlap"
     return plan
 
 
@@ -293,7 +325,7 @@ def build(sea: Sea, cf: lib.ClientFiles, classify) -> tuple[dict[str, bytes], di
     manifest = [f"parent {sea.parent_dir}"]
     for (x, y), kind in sorted(plan.items()):
         name = f"{sea.folder(sea.directory)}_{x}_{y}.adt"
-        if kind != "ocean":
+        if kind in ("sea", "coast"):
             data = cf.read(f"{sea.folder(sea.parent_dir)}_{x}_{y}.adt")
             manifest.append(f"{x} {y} {hashlib.sha1(data).hexdigest()}")
         else:
@@ -357,13 +389,13 @@ def main() -> None:
 
         files, plan, _parent = build(sea, cf, classify)
         plans[sea.map_id] = plan
-        copies = sum(1 for k in plan.values() if k != "ocean")
+        copies = sum(1 for k in plan.values() if k in ("sea", "coast"))
         mb = sum(len(v) for v in files.values()) / 1e6
         print(f"map {sea.map_id} {sea.directory}: {len(plan)} tiles ({copies} copies, {len(plan) - copies} ocean), "
               f"{len(files)} files, {mb:.0f} MB uncompressed")
-        for y in sea.rows:
-            print(f"  y{y:02d} " + "".join({"ocean": "o", "sea": "s", "coast": "C"}.get(plan.get((x, y)), ".")
-                                           for x in range(64)))
+        for y in range(64):
+            print(f"  y{y:02d} " + "".join({"ocean": "o", "sea": "s", "coast": "C", "overlap": "+"}
+                                           .get(plan.get((x, y)), ".") for x in range(64)))
         if action != "install":
             continue
 
@@ -376,7 +408,7 @@ def main() -> None:
         tx, ty = sea.template
         script = [f"rm -f /data/maps/{sea.map_id}????.map"]  # drop grids of tiles an earlier plan had
         for (x, y), kind in sorted(plan.items()):
-            src = grid(sea.parent_id, x, y) if kind != "ocean" else grid(sea.template_map, tx, ty)
+            src = grid(sea.parent_id, x, y) if kind in ("sea", "coast") else grid(sea.template_map, tx, ty)
             script.append(f"if [ -f {src} ]; then cp {src} {grid(sea.map_id, x, y)}; else echo missing {src}; fi")
         base.in_data_volume("; ".join(script) + f"; ls /data/maps | grep -c '^{sea.map_id}'")
         print(f"installed {sea.patch}")
