@@ -1,4 +1,5 @@
-"""Seamless Ocean DBC patch: the sea maps' Map.dbc rows (from make_ocean_maps.SEAS) and the test ship's seats.
+"""Seamless Ocean DBC patch: the sea maps' Map.dbc rows (from make_ocean_maps.SEAS), default lights for the seas
+without a continent (Light.dbc, client only) and the test ship's seats.
 
 The ship vehicle keeps the steam tank's controls (vehicle 56) with a driver seat placed and framed for the Vrykul
 longboat model (vehicle 27's seats). The first test map, 1460 (a Map.dbc copy of map 0), is retired: install no
@@ -68,11 +69,27 @@ def map_row(db: lib.Dbc, map_id: int, name: str, parent: int, directory: str) ->
     return row
 
 
-def sea_rows(db: lib.Dbc) -> list[list[int]]:
+def seas() -> list:
     sys.path.insert(0, str(HERE))  # python -I leaves the script folder off sys.path
     import make_ocean_maps  # imports this module; only needed here
 
-    return [map_row(db, s.map_id, s.name, s.parent_id, s.directory) for s in make_ocean_maps.SEAS]
+    return make_ocean_maps.SEAS
+
+
+def sea_rows(db: lib.Dbc) -> list[list[int]]:
+    return [map_row(db, s.map_id, s.name, s.row_from, s.directory) for s in seas()]
+
+
+def light_rows(db: lib.Dbc) -> list[list[int]]:
+    """A map-wide light (position and falloff 0) for each sea without a continent, copied from its row_from map's.
+    Seas with a continent are lit by it through the client's frame union."""
+    rows, next_id = [], max(r[0] for r in db.rows) + 1
+    for sea in (s for s in seas() if s.parent_id is None):
+        assert not any(r[1] == sea.map_id for r in db.rows), f"Light.dbc already has map {sea.map_id}"
+        src = next(r for r in db.rows if r[1] == sea.row_from and not any(r[2:7]))
+        rows.append([next_id, sea.map_id] + list(src[2:]))
+        next_id += 1
+    return rows
 
 
 def client_map_dbc() -> tuple[bytes, str]:
@@ -181,6 +198,9 @@ def main() -> None:
     server_sea_rows = sea_rows(server)
     cf = lib.ClientFiles(CLIENT_DATA, HERE).open()
     cveh, cseat = client_dbc(cf, "Vehicle"), client_dbc(cf, "VehicleSeat")
+    clight = client_dbc(cf, "Light")
+    new_lights = light_rows(clight)
+    clight.rows.extend(new_lights)
     vrow, seat_row = ship_rows(cveh, cseat)
     cveh.rows.append(vrow)
     cseat.rows.append(seat_row)
@@ -190,6 +210,8 @@ def main() -> None:
           f"{[r[0] for r in server_sea_rows]})")
     print(f"client Vehicle.dbc provider: {cf.provider('DBFilesClient/Vehicle.dbc')}; ship vehicle {SHIP_VEHICLE}, "
           f"driver seat {SHIP_SEAT} flags {seat_row[1]:#x}, seats {[x for x in vrow[6:14] if x]}")
+    print(f"client Light.dbc provider: {cf.provider('DBFilesClient/Light.dbc')}; new lights "
+          f"{[(r[0], r[1]) for r in new_lights]}")
     print(f"patch: {PATCH.name}; server rows from container {CONTAINER}")
     if action != "install":
         return
@@ -197,7 +219,8 @@ def main() -> None:
     storm = lib.storm()
     storm.create_archive(PATCH, {"DBFilesClient\\Map.dbc": client.to_bytes(),
                                  "DBFilesClient\\Vehicle.dbc": cveh.to_bytes(),
-                                 "DBFilesClient\\VehicleSeat.dbc": cseat.to_bytes()})
+                                 "DBFilesClient\\VehicleSeat.dbc": cseat.to_bytes(),
+                                 "DBFilesClient\\Light.dbc": clight.to_bytes()})
     handle = lib.open_ro(PATCH)
     sea_id = server_sea_rows[0][0]
     assert lib.Dbc(storm.read(handle, "DBFilesClient\\Map.dbc")).get(sea_id) is not None, "patch read-back failed"

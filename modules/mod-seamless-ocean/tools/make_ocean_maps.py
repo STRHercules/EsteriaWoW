@@ -1,5 +1,5 @@
 """Seamless Ocean: standalone sea maps in a continent's coordinate frame (Western Sea 1461, Eastern Sea 1462,
-Northern Sea 1463).
+Northern Sea 1463, and the open-ocean corners 1464/1465).
 
 A sea map has its own directory (maps are standalone; nothing in the continent's folder is touched). Its tiles are
 the continent's open-sea tiles and coast tiles as byte copies (same index, so the client adopts them across the
@@ -33,13 +33,15 @@ class Sea:
     """The sea is every tile its frame owns in the world atlas (see owner) reachable from the edge of that area
     through tiles the continent lacks or holds as pure open ocean. `offset` (columns, rows) places the frame in the
     atlas: global tile = ADT tile + offset. The ocean template is a flat ADT + server grid of
-    template_map/template_dir."""
+    template_map/template_dir. A sea without a continent (parent_id None) is all generated ocean; `row_from` is the
+    map whose Map.dbc row (and default lights) it copies, the parent by default."""
 
     def __init__(self, map_id, directory, name, parent_id, parent_dir, offset, template,
-                 template_map=0, template_dir="Azeroth"):
+                 template_map=0, template_dir="Azeroth", row_from=None):
         self.map_id, self.directory, self.name = map_id, directory, name
         self.parent_id, self.parent_dir = parent_id, parent_dir
         self.offset, self.template = offset, template
+        self.row_from = parent_id if row_from is None else row_from
         self.template_map, self.template_dir = template_map, template_dir
 
     @property
@@ -53,25 +55,31 @@ class Sea:
 
 # World atlas, Kalimdor's frame at the origin: EK's frame 61 columns east (the Great Sea seam), Northrend's over the
 # Great Sea 36 rows north (PLAN "World ocean", placement approved 2026-12-01). Each sea fills every tile of its frame
-# that the atlas gives it, around its continent. All use EK's flat ocean tile 22,52 as the template.
-# shortcut: the atlas corners north of Kalimdor's and EK's frames (outside Northrend's columns) and the east-west
-# wrap have no map yet; horizon water hides the edge until they do.
+# that the atlas gives it, around its continent. The two corners beside Northrend's frame are open-ocean maps in
+# frames of their own (Kalimdor's and EK's shifted north), lit like the Northern Sea. All use EK's flat ocean tile
+# 22,52 as the template.
+# shortcut: the east-west wrap has no map yet; horizon water hides the edge until it does.
 SEAS = [
     Sea(1461, "SeamlessWestSea", "Western Sea", 0, "Azeroth", (61, 0), (22, 52)),
     Sea(1462, "SeamlessEastSea", "Eastern Sea", 1, "Kalimdor", (0, 0), (22, 52)),
     Sea(1463, "SeamlessNorthSea", "Northern Sea", 571, "Northrend", (31, -36), (22, 52)),
+    Sea(1464, "SeamlessNorthWestSea", "Northwestern Sea", None, None, (0, -36), (22, 52), row_from=571),
+    Sea(1465, "SeamlessNorthEastSea", "Northeastern Sea", None, None, (61, -36), (22, 52), row_from=571),
 ]
 NORTH_SEAM = 4  # first global row south of the Northern Sea: 5-7 tiles from Kalimdor, EK and Northrend land
 
 
 def owner(gx: int, gy: int) -> int | None:
-    """Sea map whose frame owns global tile (gx, gy), None past the world's edge. The Northern Sea's area stops two
-    columns short of its frame's sides, and Kalimdor's frame owns up to column 62 (EK's starts at 61): each
-    frame keeps a strip of its neighbour's tiles as overlap, so there is terrain under the handoff margin."""
+    """Sea map whose frame owns global tile (gx, gy), None past the world's edge. Every seam lies at least one tile
+    inside both frames it joins (the Northern Sea stops two columns short of its frame's sides, the corners take
+    row 0 of Kalimdor's and EK's frames, Kalimdor's frame owns up to column 62 and EK's starts at 61), so each
+    frame keeps a strip of its neighbour's tiles as overlap and there is terrain under the handoff margin."""
     if 33 <= gx <= 92 and -36 <= gy < NORTH_SEAM:
         return 1463
-    if 0 <= gy < 64:
-        return 1462 if 0 <= gx <= 62 else 1461 if gx <= 124 else None
+    if -36 <= gy <= 0:
+        return 1464 if 0 <= gx <= 32 else 1465 if 93 <= gx <= 124 else None
+    if 0 < gy < 64:
+        return 1462 if 0 <= gx <= 62 else 1461 if 63 <= gx <= 124 else None
     return None
 
 
@@ -98,14 +106,18 @@ def boundary_rules(plans: dict[int, dict], parents: dict[int, set]) -> dict[tupl
     rules: dict[tuple, tuple] = {}
     seas = {s.map_id: s for s in SEAS}
     for sea in SEAS:
-        plan, land = plans[sea.map_id], parents[sea.parent_id]
+        plan, land = plans[sea.map_id], parents.get(sea.parent_id, set())
         for (x, y), kind in plan.items():
             if kind == "overlap":
                 to = seas[frame_owner(sea, (x, y))]
-                rules[(sea.map_id, x, y)] = (to.map_id, STREAM, *shift(sea, to))
+                dx, dy = shift(sea, to)
+                t = (x - round(dy / TILE), y - round(dx / TILE))
+                # A coast tile there (Kalimdor's GM island) belongs to that frame's continent: hand straight to it.
+                dest = to.parent_id if plans[to.map_id].get(t) == "coast" else to.map_id
+                rules[(sea.map_id, x, y)] = (dest, STREAM, dx, dy)
             elif kind == "coast":
                 rules[(sea.map_id, x, y)] = (sea.parent_id, ADOPT, 0.0, 0.0)
-            else:
+            elif sea.parent_id is not None:
                 rules[(sea.parent_id, x, y)] = (sea.map_id, ADOPT, 0.0, 0.0)
         # Continent tiles next to the plan that the sea map still lacks (none since plan_tiles copies neighbours).
         for (x, y), kind in plan.items():
@@ -225,6 +237,8 @@ def tile_classifier(sea: Sea, cf: lib.ClientFiles):
     """classify(t) for a continent tile: 'open' (open ocean, nothing spawned: spawned tiles stay with the continent
     or their creatures would be unreachable), 'broken' (the client cannot load it, see has_unfixed_alpha: treated
     as if the continent lacked it) or 'land'."""
+    if sea.parent_id is None:
+        return None  # no continent tiles to classify
     cache: dict[tuple[int, int], str] = {}
     spawned = spawn_tiles(sea.parent_id)
     wdt = cf.read(sea.folder(sea.parent_dir) + ".wdt")
@@ -313,9 +327,17 @@ def reindex(adt: bytes, x: int, y: int, from_xy: tuple[int, int]) -> bytes:
     return bytes(out)
 
 
+def empty_wdl(wdl: bytes) -> bytes:
+    """The WDL with no low-res tiles (MAOF offsets zeroed): an open-ocean map has no distant land to draw."""
+    out = bytearray(wdl)
+    maof = next(o for t, o, _s in chunks(wdl) if t == "MAOF") + 8
+    out[maof:maof + 4096 * 4] = bytes(4096 * 4)
+    return bytes(out)
+
+
 def build(sea: Sea, cf: lib.ClientFiles, classify) -> tuple[dict[str, bytes], dict[tuple[int, int], str], str]:
-    pwdt = cf.read(sea.folder(sea.parent_dir) + ".wdt")
-    tiles = parent_tiles(pwdt)
+    pwdt = cf.read(sea.folder(sea.parent_dir or sea.template_dir) + ".wdt")
+    tiles = parent_tiles(pwdt) if sea.parent_id is not None else set()
     plan = plan_tiles(sea, tiles, classify)
     template = cf.read(f"{sea.folder(sea.template_dir)}_{sea.template[0]}_{sea.template[1]}.adt")
     sizes = {t: s for t, _o, s in chunks(template)}
@@ -338,6 +360,9 @@ def build(sea: Sea, cf: lib.ClientFiles, classify) -> tuple[dict[str, bytes], di
         for x in range(64):
             struct.pack_into("<II", wdt, mo + (y * 64 + x) * 8, 1 if (x, y) in plan else 0, 0)
     files[sea.folder(sea.directory) + ".wdt"] = bytes(wdt)
+    if sea.parent_id is None:
+        files[sea.folder(sea.directory) + ".wdl"] = empty_wdl(cf.read(sea.folder(sea.template_dir) + ".wdl"))
+        return files, plan, None  # no manifest: nothing is shared with a continent
     # Same frame as the continent, so its low-res terrain (distant coast silhouettes) is correct as is.
     files[sea.folder(sea.directory) + ".wdl"] = cf.read(sea.folder(sea.parent_dir) + ".wdl")
     # Phase 2 (client per-tile adopt) reads this: tiles byte-identical to the parent at the same index.
@@ -379,9 +404,11 @@ def main() -> None:
 
         cf = lib.ClientFiles(base.CLIENT_DATA, HERE).open()
         classify = tile_classifier(sea, cf)
-        tiles = parent_tiles(cf.read(sea.folder(sea.parent_dir) + ".wdt"))
-        # Rules never hand anyone to the continent next to its broken tiles.
-        parents[sea.parent_id] = tiles - near_broken(tiles, classify)
+        tiles = set()
+        if sea.parent_id is not None:
+            tiles = parent_tiles(cf.read(sea.folder(sea.parent_dir) + ".wdt"))
+            # Rules never hand anyone to the continent next to its broken tiles.
+            parents[sea.parent_id] = tiles - near_broken(tiles, classify)
 
         if action == "rules":  # handoff rules only: no patch
             plans[sea.map_id] = plan_tiles(sea, tiles, classify)
