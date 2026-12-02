@@ -92,6 +92,35 @@ def light_rows(db: lib.Dbc) -> list[list[int]]:
     return rows
 
 
+def open_sea_skies(light: lib.Dbc, params: lib.Dbc, ints: lib.Dbc, floats: lib.Dbc) -> list[str]:
+    """Map-wide lights over open sea draw no skybox. Northrend's default clear weather uses the Howling Fjord skybox
+    (Fiord.mdx, cliff walls) that its terrain normally hides; on the Northern Sea (lit by Northrend through the frame
+    union) and the corner seas it showed as dark slabs. Each map-wide light of the seas and their lighting maps gets
+    a skybox-less copy of its clear-weather params; zone lights keep theirs. Band rows follow the client's numbering
+    (params id * 18 - 17.. in LightIntBand, * 6 - 5.. in LightFloatBand)."""
+    maps = {s.row_from for s in seas()} | {s.map_id for s in seas()}
+    clones: dict[int, int] = {}
+    changed = []
+    for i, row in enumerate(light.rows):
+        if row[1] not in maps or any(row[2:7]):
+            continue
+        clear = row[7]
+        src = params.get(clear)
+        if not src or not src[2]:
+            continue
+        if clear not in clones:
+            new = max(r[0] for r in params.rows) + 1
+            assert all(ints.get(new * 18 - 17 + k) is None for k in range(18)), new
+            assert all(floats.get(new * 6 - 5 + k) is None for k in range(6)), new
+            params.rows.append([new, src[1], 0] + list(src[3:]))
+            ints.rows.extend([new * 18 - 17 + k] + list(ints.get(clear * 18 - 17 + k)[1:]) for k in range(18))
+            floats.rows.extend([new * 6 - 5 + k] + list(floats.get(clear * 6 - 5 + k)[1:]) for k in range(6))
+            clones[clear] = new
+        light.rows[i] = [row[0], row[1]] + list(row[2:7]) + [clones[clear]] + list(row[8:])
+        changed.append(f"light {row[0]} (map {row[1]}): clear params {clear} -> {clones[clear]}")
+    return changed
+
+
 def client_map_dbc() -> tuple[bytes, str]:
     cf = lib.ClientFiles(CLIENT_DATA, HERE).open()
     data = cf.read("DBFilesClient\\Map.dbc")
@@ -201,6 +230,8 @@ def main() -> None:
     clight = client_dbc(cf, "Light")
     new_lights = light_rows(clight)
     clight.rows.extend(new_lights)
+    lparams, lints, lfloats = (client_dbc(cf, n) for n in ("LightParams", "LightIntBand", "LightFloatBand"))
+    skies = open_sea_skies(clight, lparams, lints, lfloats)
     vrow, seat_row = ship_rows(cveh, cseat)
     cveh.rows.append(vrow)
     cseat.rows.append(seat_row)
@@ -211,7 +242,7 @@ def main() -> None:
     print(f"client Vehicle.dbc provider: {cf.provider('DBFilesClient/Vehicle.dbc')}; ship vehicle {SHIP_VEHICLE}, "
           f"driver seat {SHIP_SEAT} flags {seat_row[1]:#x}, seats {[x for x in vrow[6:14] if x]}")
     print(f"client Light.dbc provider: {cf.provider('DBFilesClient/Light.dbc')}; new lights "
-          f"{[(r[0], r[1]) for r in new_lights]}")
+          f"{[(r[0], r[1]) for r in new_lights]}; skybox removed: {skies}")
     print(f"patch: {PATCH.name}; server rows from container {CONTAINER}")
     if action != "install":
         return
@@ -220,7 +251,10 @@ def main() -> None:
     storm.create_archive(PATCH, {"DBFilesClient\\Map.dbc": client.to_bytes(),
                                  "DBFilesClient\\Vehicle.dbc": cveh.to_bytes(),
                                  "DBFilesClient\\VehicleSeat.dbc": cseat.to_bytes(),
-                                 "DBFilesClient\\Light.dbc": clight.to_bytes()})
+                                 "DBFilesClient\\Light.dbc": clight.to_bytes(),
+                                 "DBFilesClient\\LightParams.dbc": lparams.to_bytes(),
+                                 "DBFilesClient\\LightIntBand.dbc": lints.to_bytes(),
+                                 "DBFilesClient\\LightFloatBand.dbc": lfloats.to_bytes()})
     handle = lib.open_ro(PATCH)
     sea_id = server_sea_rows[0][0]
     assert lib.Dbc(storm.read(handle, "DBFilesClient\\Map.dbc")).get(sea_id) is not None, "patch read-back failed"
