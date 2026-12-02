@@ -578,6 +578,11 @@ bool WorldSession::VerifyMovementInfo(MovementInfo const& movementInfo, Player* 
         return false;
     }
 
+    // Esteria (mod-seamless-ocean): a seamless sea <-> sea handoff shifts the mover ~32500 yd without a teleport;
+    // moves the client sent before it learned of the shift are dropped (no real move jumps this far).
+    if (!movementInfo.HasMovementFlag(MOVEMENTFLAG_ONTRANSPORT) && movementInfo.pos.GetExactDist2d(mover) > 10000.0f)
+        return false;
+
     if (movementInfo.HasMovementFlag(MOVEMENTFLAG_ONTRANSPORT))
     {
         // We were teleported, skip packets that were broadcast before teleport

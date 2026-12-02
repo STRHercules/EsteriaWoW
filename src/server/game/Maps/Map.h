@@ -198,9 +198,10 @@ public:
     virtual bool AddPlayerToMap(Player*);
     virtual void RemovePlayerFromMap(Player*, bool);
     // Esteria (mod-seamless-ocean): moves players and creatures that travel together (a ship, its crew, their
-    // pets) to this map at their current coordinates without leaving the world: no teleport, vehicle exit, aura
-    // removal or self re-create. Only while no map is updating (world thread).
-    void SeamlessTransfer(std::vector<Player*> const& players, std::vector<Creature*> const& creatures);
+    // pets) to this map at their current coordinates plus (dx, dy) without leaving the world: no teleport, vehicle
+    // exit, aura removal or self re-create. Only while no map is updating (world thread).
+    void SeamlessTransfer(std::vector<Player*> const& players, std::vector<Creature*> const& creatures,
+        float dx = 0.0f, float dy = 0.0f);
     virtual void AfterPlayerUnlinkFromMap();
     template<class T> bool AddToMap(T*, bool checkTransport = false);
     template<class T> void RemoveFromMap(T*, bool);

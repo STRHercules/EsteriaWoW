@@ -44,15 +44,21 @@ namespace
         Relocate = 2  // no teleport follows: the server moved the player already (Map::SeamlessTransfer)
     };
 
-    void SendTransferPacket(Player* player, uint32 mapId, SwapMode mode, std::vector<ObjectGuid> const& keep = {})
+    // Relocate also carries the shift (dx, dy) the server applied: the client moves itself and the `keep` objects
+    // (everyone travelling with it) by that much, and nothing else.
+    void SendTransferPacket(Player* player, uint32 mapId, SwapMode mode, std::vector<ObjectGuid> const& keep = {},
+        float dx = 0.0f, float dy = 0.0f)
     {
-        WorldPacket data(SMSG_ESTERIA_SEAMLESS_TRANSFER, 4 + 1 + 1 + keep.size() * 8);
+        WorldPacket data(SMSG_ESTERIA_SEAMLESS_TRANSFER, 4 + 1 + 1 + keep.size() * 8 + 8);
         data << uint32(mapId);
         data << uint8(mode);
         data << uint8(keep.size());
 
         for (ObjectGuid const& guid : keep)
             data << guid;
+
+        if (mode == SwapMode::Relocate)
+            data << dx << dy;
 
         player->SendDirectMessage(&data);
     }
@@ -130,33 +136,14 @@ namespace
     // Seamless Test Ship: a driveable vehicle (data/sql/db-world/seamless_test_ship.sql). The client swims it at the
     // surface whatever the water-walk flag says, so creature speed_swim sets its speed.
     constexpr uint32 ShipEntry = 9610000;
-    constexpr uint32 PassengerWaitMs = 10000; // how long a new ship waits for its passengers to arrive
-    // The client is still finishing the vehicle exit when a same-tick handoff arrives, and its move to a shifted
-    // position (frame change) is then lost; within a frame nothing moves, so only those crossings wait.
-    constexpr uint32 ShipExitDelayMs = 1000;
-
-    struct ShipPassenger
-    {
-        ObjectGuid guid;
-        int8 seat;
-    };
 
     struct BoundaryState final : DataMap::Base
     {
         uint32 checkTimer = 0;
         uint32 cooldown = 0;
-        // Creature GUIDs are per map, so the ship is despawned before a handoff and summoned again after it.
-        // shortcut: ship identity and its passenger list live on the driver in memory; move them to a DB table
-        // when ships must outlive their driver or survive a restart.
+        // shortcut: ship identity lives on the driver in memory; move it to a DB table when ships must outlive
+        // their driver or survive a restart.
         ObjectGuid ship;
-        bool shipPending = false;
-        std::vector<ShipPassenger> passengers; // players to seat again once they reach the driver's new ship
-        uint32 passengerWait = 0;
-        // A frame-changing crossing by ship waits ShipExitDelayMs after everyone left the ship before handing off.
-        Boundary const* delayed = nullptr;
-        Position delayedPos;
-        std::vector<ShipPassenger> delayedPassengers;
-        uint32 delayedWait = 0;
     };
 
     BoundaryState* GetState(Player* player)
@@ -184,9 +171,9 @@ namespace
         state->ship.Clear();
     }
 
-    // A driver's ship has the same GUID on every map, so a client that kept it across a handoff gets it back as the
-    // same object. shortcut: assumes map GUID generators (counting up from 1) never reach 0xF00000; give ships a
-    // persistent id when ships move to a DB table.
+    // A driver's ship has a fixed GUID, so it cannot collide with the destination map's own creatures when it
+    // travels there (Map::SeamlessTransfer). shortcut: assumes map GUID generators (counting up from 1) never reach
+    // 0xF00000; give ships a persistent id when ships move to a DB table.
     ObjectGuid::LowType ShipCounter(Player* player)
     {
         return 0xF00000 | (player->GetGUID().GetCounter() & 0xFFFFF);
@@ -228,51 +215,6 @@ namespace
         return true;
     }
 
-    // Player passengers (not the driver) and their seats. Creature passengers are not carried.
-    std::vector<ShipPassenger> PlayerPassengers(Creature* ship)
-    {
-        std::vector<ShipPassenger> result;
-        Vehicle* kit = ship->GetVehicleKit();
-
-        for (auto const& [seatId, seat] : kit->Seats)
-            if (Unit* unit = kit->GetPassenger(seatId))
-                if (seatId != 0 && unit->IsPlayer())
-                    result.push_back({ unit->GetGUID(), seatId });
-
-        return result;
-    }
-
-    // Seats each waiting passenger who has arrived on the driver's map; gives up on the rest after PassengerWaitMs.
-    void BoardWaitingPassengers(Player* driver, BoundaryState* state)
-    {
-        Creature* ship = ObjectAccessor::GetCreature(*driver, state->ship);
-        state->passengerWait = state->passengerWait > BoundaryCheckIntervalMs
-            ? state->passengerWait - BoundaryCheckIntervalMs : 0;
-
-        std::erase_if(state->passengers, [&](ShipPassenger const& p)
-        {
-            Player* passenger = ObjectAccessor::FindPlayer(p.guid);
-
-            if (ship && passenger && passenger->IsInWorld() && !passenger->IsBeingTeleported()
-                && passenger->GetMap() == driver->GetMap())
-            {
-                passenger->EnterVehicle(ship, p.seat);
-                LOG_INFO("module.seamless", "  {} re-boarded {}'s ship in seat {}", passenger->GetName(),
-                    driver->GetName(), p.seat);
-                return true;
-            }
-
-            if (!state->passengerWait || !ship)
-            {
-                LOG_INFO("module.seamless", "  gave up waiting for passenger {} of {}", p.guid.ToString(),
-                    driver->GetName());
-                return true;
-            }
-
-            return false;
-        });
-    }
-
     Boundary const* FindCrossedBoundary(Player* player)
     {
         float x = player->GetPositionX();
@@ -299,22 +241,24 @@ namespace
             && (!player->GetVehicle() || DrivenShip(player)) && !player->GetTransport();
     }
 
-    // Same-frame handoffs (continent <-> its sea) move the player without a teleport. Detected during the map
-    // update (map threads), done from the world update once no map is updating.
+    // Handoffs move the player (and its ship and crew) without a teleport, shifted by (dx, dy) between frames.
+    // Detected during the map update (map threads), done from the world update once no map is updating.
     struct Relocation
     {
         ObjectGuid player;
         uint32 fromMap;
         uint32 toMap;
+        float dx;
+        float dy;
     };
 
     std::mutex RelocationLock;
     std::vector<Relocation> PendingRelocations;
 
-    void QueueRelocation(Player* player, uint32 toMap)
+    void QueueRelocation(Player* player, uint32 toMap, float dx = 0.0f, float dy = 0.0f)
     {
         std::lock_guard<std::mutex> guard(RelocationLock);
-        PendingRelocations.push_back({ player->GetGUID(), player->GetMapId(), toMap });
+        PendingRelocations.push_back({ player->GetGUID(), player->GetMapId(), toMap, dx, dy });
     }
 
     // A player and what travels with it: its pet and other summons (totems are dropped), and when it drives the
@@ -385,17 +329,50 @@ namespace
             std::vector<Creature*> creatures;
             GatherTravellers(player, players, creatures);
 
+            // A creature already holding a traveller's GUID on the destination (a ship left behind there, a pet
+            // GUID from another map's generator) would collide in its object store: try again after the cooldown.
+            auto taken = std::find_if(creatures.begin(), creatures.end(), [to](Creature* c)
+            {
+                Creature* other = to->GetCreature(c->GetGUID());
+                return other && other != c;
+            });
+
+            if (taken != creatures.end())
+            {
+                Creature* stale = to->GetCreature((*taken)->GetGUID());
+                LOG_WARN("module.seamless", "{} not relocated to map {}: {} is already there{}", player->GetName(),
+                    r.toMap, stale->GetGUID().ToString(),
+                    stale->GetEntry() == ShipEntry ? " (stale ship, removed)" : "");
+
+                if (stale->GetEntry() == ShipEntry)
+                    stale->DespawnOrUnsummon();
+
+                continue;
+            }
+
+            std::vector<ObjectGuid> travelling;
+
+            for (Player* p : players)
+                travelling.push_back(p->GetGUID());
+
+            for (Creature* c : creatures)
+                travelling.push_back(c->GetGUID());
+
             for (Player* p : players)
             {
-                SendTransferPacket(p, r.toMap, SwapMode::Relocate);
+                std::vector<ObjectGuid> keep;
+                std::copy_if(travelling.begin(), travelling.end(), std::back_inserter(keep),
+                    [p](ObjectGuid g) { return g != p->GetGUID(); });
+                SendTransferPacket(p, r.toMap, SwapMode::Relocate, keep, r.dx, r.dy);
                 GetState(p)->cooldown = HandoffCooldownMs;
             }
 
-            to->SeamlessTransfer(players, creatures);
+            to->SeamlessTransfer(players, creatures, r.dx, r.dy);
 
             Unit* base = player->GetVehicleBase();
-            LOG_INFO("module.seamless", "{} relocated from map {} to map {} with {} players, {} creatures (vehicle "
-                "{} entry {} map {} charmer {}, controlled {})", player->GetName(), r.fromMap, r.toMap, players.size(),
+            LOG_INFO("module.seamless", "{} relocated from map {} to map {} shifted {} {} with {} players, {} "
+                "creatures (vehicle {} entry {} map {} charmer {}, controlled {})", player->GetName(), r.fromMap,
+                r.toMap, r.dx, r.dy, players.size(),
                 creatures.size(), base ? base->GetGUID().ToString() : "none", base ? base->GetEntry() : 0,
                 base ? int32(base->GetMapId()) : -1, base ? base->GetCharmerGUID().ToString() : "none",
                 player->m_Controlled.size());
@@ -408,11 +385,19 @@ class SeamlessOceanPlayerScript : public PlayerScript
 {
 public:
     SeamlessOceanPlayerScript() : PlayerScript("SeamlessOceanPlayerScript",
-        { PLAYERHOOK_ON_MAP_CHANGED, PLAYERHOOK_ON_UPDATE, PLAYERHOOK_ON_LOGOUT }) { }
+        { PLAYERHOOK_ON_MAP_CHANGED, PLAYERHOOK_ON_UPDATE, PLAYERHOOK_ON_LOGOUT, PLAYERHOOK_ON_BEFORE_TELEPORT }) { }
 
     void OnPlayerLogout(Player* player) override
     {
         DespawnShip(player);
+    }
+
+    // A teleport leaves the ship behind, where the driver's map can no longer find it to despawn it.
+    bool OnPlayerBeforeTeleport(Player* player, uint32 /*mapId*/, float /*x*/, float /*y*/, float /*z*/,
+        float /*o*/, uint32 /*options*/, Unit* /*target*/) override
+    {
+        DespawnShip(player);
+        return true;
     }
 
     void OnPlayerMapChanged(Player* player) override
@@ -426,17 +411,6 @@ public:
         BoundaryState* state = GetState(player);
         state->cooldown = state->cooldown > diff ? state->cooldown - diff : 0;
 
-        // Every update, not every check: the driver is off the ship until it is back. Not from OnPlayerMapChanged:
-        // that runs inside Map::AddPlayerToMap.
-        if (state->shipPending && player->IsInWorld() && !player->IsBeingTeleported())
-        {
-            state->shipPending = false;
-            bool ok = SpawnShip(player, player->GetPosition());
-            LOG_INFO("module.seamless", "  ship for {} {} on map {}", player->GetName(),
-                ok ? "re-boarded" : "could not be summoned", player->GetMapId());
-            return;
-        }
-
         if (state->checkTimer > diff)
         {
             state->checkTimer -= diff;
@@ -444,24 +418,6 @@ public:
         }
 
         state->checkTimer = BoundaryCheckIntervalMs;
-
-        if (state->delayed)
-        {
-            if (state->delayedWait > BoundaryCheckIntervalMs)
-            {
-                state->delayedWait -= BoundaryCheckIntervalMs;
-                return;
-            }
-
-            Boundary const* boundary = state->delayed;
-            state->delayed = nullptr;
-            HandOff(player, state, *boundary, state->delayedPos, nullptr, true,
-                std::move(state->delayedPassengers));
-            return;
-        }
-
-        if (!state->passengers.empty() && !state->shipPending)
-            BoardWaitingPassengers(player, state);
 
         // The driver left the ship (or it died): clear it away.
         if (!state->ship.IsEmpty() && !DrivenShip(player))
@@ -486,114 +442,11 @@ public:
         LOG_INFO("module.seamless", "{} crossed the boundary of map {} into map {}", player->GetName(),
             boundary->fromMap, boundary->toMap);
 
-        // Set before teleporting: a refused teleport must not be retried every check.
+        // Set now: the relocation runs later (world update) and must not be queued again every check.
         state->cooldown = HandoffCooldownMs;
 
-        // Same coordinate frame: no teleport, the player (and its ship and crew) just change map.
-        if (boundary->dx == 0.0f && boundary->dy == 0.0f)
-        {
-            QueueRelocation(player, boundary->toMap);
-            return;
-        }
-
-        Position pos = player->GetPosition();
-
-        Creature* ship = DrivenShip(player);
-
-        if (!ship)
-        {
-            HandOff(player, state, *boundary, pos, nullptr, false, {});
-            return;
-        }
-
-        pos = ship->GetPosition();
-        std::vector<ShipPassenger> passengers = PlayerPassengers(ship);
-        ship->GetVehicleKit()->RemoveAllPassengers();
-
-        for (ShipPassenger const& p : passengers)
-            if (Player* passenger = ObjectAccessor::FindPlayer(p.guid))
-                GetState(passenger)->cooldown = HandoffCooldownMs; // off the ship inside the box: no own handoff
-
-        if (boundary->dx == 0.0f && boundary->dy == 0.0f)
-        {
-            HandOff(player, state, *boundary, pos, ship, true, std::move(passengers));
-            return;
-        }
-
-        DespawnShip(player);
-        state->delayed = boundary;
-        state->delayedPos = pos;
-        state->delayedPassengers = std::move(passengers);
-        state->delayedWait = ShipExitDelayMs;
-    }
-
-private:
-    // Hands the player (and, with a ship, its passengers) to boundary.toMap at pos + (dx, dy); the ship is summoned
-    // and everyone re-seated once they arrive. `ship` is the emptied old ship when it still exists (crossings within
-    // one frame): the clients keep it and everyone aboard, and it is despawned only once they all left its map.
-    static void HandOff(Player* player, BoundaryState* state, Boundary const& boundary, Position const& pos,
-        Creature* ship, bool withShip, std::vector<ShipPassenger> passengers)
-    {
-        // A frame change moves only the client's own player, so there everything else is sent again instead.
-        std::vector<ObjectGuid> crew;
-
-        if (ship && boundary.dx == 0.0f && boundary.dy == 0.0f)
-        {
-            crew.push_back(ship->GetGUID());
-            crew.push_back(player->GetGUID());
-
-            for (ShipPassenger const& p : passengers)
-                crew.push_back(p.guid);
-        }
-
-        auto keepFor = [&crew](ObjectGuid self)
-        {
-            std::vector<ObjectGuid> keep;
-            std::copy_if(crew.begin(), crew.end(), std::back_inserter(keep), [&](ObjectGuid g) { return g != self; });
-            return keep;
-        };
-
-        float const destX = pos.GetPositionX() + boundary.dx;
-        float const destY = pos.GetPositionY() + boundary.dy;
-        bool ok = SendSeamlessTransfer(player, boundary.toMap, destX, destY, pos.GetPositionZ(), pos.GetOrientation(),
-            boundary.mode, keepFor(player->GetGUID()));
-
-        if (!withShip)
-            return;
-
-        if (!ok)
-        {
-            // Refused: put the driver back aboard where they were; passengers stay off.
-            if (ship)
-                player->EnterVehicle(ship, 0);
-            else
-                SpawnShip(player, pos);
-
-            return;
-        }
-
-        state->shipPending = true;
-        state->passengers.clear();
-        state->passengerWait = PassengerWaitMs;
-
-        // Passengers travel with the driver; each is seated again when it reaches the new ship.
-        for (ShipPassenger const& p : passengers)
-        {
-            Player* passenger = ObjectAccessor::FindPlayer(p.guid);
-
-            if (passenger && SendSeamlessTransfer(passenger, boundary.toMap, destX, destY, pos.GetPositionZ(),
-                pos.GetOrientation(), boundary.mode, keepFor(p.guid)))
-            {
-                GetState(passenger)->cooldown = HandoffCooldownMs;
-                state->passengers.push_back(p);
-            }
-        }
-
-        // Only now: a despawn sends the ship's destroy to everyone still on its map at once.
-        if (ship)
-            ship->DespawnOrUnsummon();
-
-        state->ship.Clear();
+        // No teleport: the player (and its ship and crew) change map, shifted between coordinate frames.
+        QueueRelocation(player, boundary->toMap, boundary->dx, boundary->dy);
     }
 };
 
