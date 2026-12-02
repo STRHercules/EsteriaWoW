@@ -213,7 +213,7 @@ class Storm:
         finally:
             self.dll.SFileCloseFile(handle)
 
-    def create_archive(self, path: Path, entries: dict[str, bytes]) -> None:
+    def create_archive(self, path: Path, entries: dict[str, bytes], compress: bool = False) -> None:
         entries = {name: order_charsections_entry(name, payload) for name, payload in entries.items()}
         handle = H()
         flags = 0x00000001 | 0x00000002
@@ -222,7 +222,7 @@ class Storm:
         try:
             for name, payload in entries.items():
                 file_handle = H()
-                file_flags = 0
+                file_flags = 0x00000200 if compress else 0  # MPQ_FILE_COMPRESS: zlib (the write call's 0x02)
                 if not self.dll.SFileCreateFile(handle, name.encode("ascii"), 0, len(payload), 0, file_flags, c.byref(file_handle)):
                     raise OSError(f"SFileCreateFile failed: {name} ({c.get_last_error()})")
                 try:

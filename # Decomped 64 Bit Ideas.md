@@ -1,25 +1,8 @@
 # Esteria — Client & Gameplay Idea Backlog
 
-This working backlog covers the EsteriaWoW core and the source-built wowdecomp client.
-The November 24, 2026 audit uses EsteriaWoW main at `ccb64f091` and wowdecomp Esteria at `dc9d0a52`.
-Build, deployment, realm settings and live gameplay remain unverified for this audit.
+> **Working notes / brainstorming document.** A collection of client, gameplay, UI, and world-system ideas for Esteria. These are concepts, not finalized implementation requirements or a prioritized roadmap.
 
-[PDF companion — feature overlap and dependencies](Esteria%20Feature%20Audit%20Companion.pdf)
-
-- **Present** means the proposed baseline is already visible in source.
-- **Extend** means source covers part of the idea and the entry identifies the remaining work.
-- **Source gap** means the specific capability had no matching implementation in the evidence reviewed.
-- Unmarked entries retain their brainstorm status. Values such as `X` and `Y` remain open design decisions.
-
-## Start here
-
-| Area | Jump to |
-| --- | --- |
-| Client interfaces | [Emote wheel and dance audio](#fortnite-dance-emotes--sound-integration) · [Interface overlaps](#expanded-native-client-interfaces) |
-| PvP and crime | [Current crime rules](#crime--justice-source-baseline) · [Wilderness](#runescape-style-wilderness-zones) · [Crime sequencing](#crime--justice-development-sequence) |
-| Economy | [Casino and lottery](#gambling-casinos--gold-wagering-minigames) · [Crates](#loot-crates) · [Physical loot](#diablo-style-physical-loot-drops--loot-beams) |
-| Progression | [Classless](#classless-builds--archetypes) · [Manastorm](#endless-expeditions) · [Nemesis](#adaptive-enemies--persistent-battlefield-ranks) |
-| Housing and collections | [Housing shops](#player-businesses--entertainment-venues) · [Garrisons](#deployable-camps--garrisons) · [Battlemon](#11-battlemon--pokémon) |
+> **Placeholders:** `X`, `Y`, and question marks indicate values or decisions to be determined. Ideas with no detailed specification are retained under **Unscoped / Exploratory Ideas**.
 
 ## Contents
 
@@ -39,55 +22,28 @@ Build, deployment, realm settings and live gameplay remain unverified for this a
 14. [Cross-System Integration & Optional Development Sequencing](#14-cross-system-integration--optional-development-sequencing)
 15. [Unscoped / Exploratory Ideas](#15-unscoped--exploratory-ideas)
 
+**Expanded gameplay additions:** [Ascendant Skills](#ascendant-skills--expertise-points) · [Weapon Mastery](#weapon-expertise--mastery-trees) · [Swappable Racials](#swappable-racials--cultural-mastery) · [Pocket Portals](#pocket-portals--portalcrafting) · [Sailing / seamless three-continent ocean](#traversable-ocean--player-controlled-ships) · [Duels](#expanded-duels--friendly-gold--blood) · [Wanted Levels](#crimes-murder--notoriety) · [Bounty Hunting & Prison](#bounty-hunting-arrests--prison) · [Woodworking](#woodworking--gather-wood--craft-furniture) · [Multimedia Furniture](#multimedia-furniture--player-art) · [Player Businesses](#player-businesses--entertainment-venues) · [Endless Expeditions](#endless-expeditions).
+
+**Newly detailed concepts:** [Diablo-style world loot](#diablo-style-physical-loot-drops--loot-beams) · [Deployable camps & Garrisons](#deployable-camps--garrisons) · [New gear tiers](#new-item-quality-tiers) · [The Living Inn character select](#character-selection-the-living-inn) · [Nat Pagle: Fishing Challenges & Bounties](#nat-pagle--fishing-challenges-bounties--unique-rewards) · [Fictional Drugs / Chems](#fictional-drugs--riskreward-consumables) · [Gambling, Casinos & Lottery](#gambling-casinos--gold-wagering-minigames)
+
+**November 2026 idea additions:** [Cooperative rituals & spell forging](#cooperative-super-spells--group-rituals) · [Player-steered ships](#traversable-ocean--player-controlled-ships) · [Crime & bounty hunting](#crime-notoriety--player-bounties) · [Player contracts & Dungeon Forge](#player-created-contract-boards) · [Player-run NPC jobs](#player-run-jobs--npc-role-replacement--fivem-inspiration) · [Combat pet genetics & breeding](#combat-pet-genetics--individual-values-effort--breeding) · [Rentable alternate-character bots](#rent-your-alternate-characters-as-player-hired-bots) · [Dynamic weather & snow](#dynamic-snow-accumulation-across-azeroth).
+
+**Crime & Justice expansion — November 24, 2026:** [Existing AC/client infrastructure](#crime--justice-source-baseline) · [Unified CrimeMgr](#unified-crime-manager--server-architecture) · [Offenses and wanted balancing](#offense-catalog--wanted-points) · [Regional jurisdictions](#regional-jurisdictions--local-laws) · [Witnesses](#witnesses-detection--reports) · [Owned objects and stolen property](#owned-world-objects--stolen-property) · [Guard enforcement](#guard-ai--pursuit) · [Bounty hunting and prison](#bounty-hunting-arrests--prison) · [Native crime UI](#native-crime--justice-client-integration) · [Maritime crime](#maritime-crime-piracy--privateering) · [Crime development sequence](#crime--justice-development-sequence).
+
 ---
 
 ## 1. Client, UI & Integrations
 
-<details>
-<summary>Topics in this section</summary>
-
-- [Client / Engine Upgrades](#client--engine-upgrades)
-- [Character Selection: The Living Inn](#character-selection-the-living-inn)
-- [Server-Driven Item Definitions — Reduce Item Cache Dependency](#server-driven-item-definitions--reduce-item-cache-dependency)
-- [Built-in Addon Repository](#built-in-addon-repository)
-- [Animated Item Tooltips & Rarity Borders](#animated-item-tooltips--rarity-borders)
-- [Animated 3D Equipment Effects](#animated-3d-equipment-effects)
-- [DragonUI & Classless Resources](#dragonui--classless-resources)
-- [Proximity Voice Chat](#proximity-voice-chat)
-- [Fortnite Dance Emotes — Sound Integration](#fortnite-dance-emotes--sound-integration)
-- [Expanded Native Client Interfaces](#expanded-native-client-interfaces)
-- [Native Crime & Justice Client Integration](#native-crime--justice-client-integration)
-- [Discord Integration](#discord-integration)
-
-</details>
-
 ### Client / Engine Upgrades
 
-> **Extend.** The client already targets x64 and has opt-in protocol extensions. The server still enforces a wallet
-> cap.
->
-> **Backlog focus.** Scope gold and stat width increases field by field. Assess controller and mobile separately.
->
-> - [CMakeLists.txt](https://github.com/STRHercules/wowdecomp/blob/dc9d0a52/CMakeLists.txt)
-> - [uncaps.md](https://github.com/STRHercules/wowdecomp/blob/dc9d0a52/docs/uncaps.md)
-> - [DigitalInventory.cpp](src/server/game/Entities/Player/DigitalInventory.cpp)
-
-- **Remaining protocol and storage limits**
+- **32-bit limit removal / upgrade**
   - Uncap the amount of gold a player can carry.
   - Remove 32-bit-related limits on health, resources, armor, strength, and other stats.
-  - Prioritize fields with a concrete player-facing limit and update each client/server encoding deliberately.
+  - **Goal:** Avoid 32-bit limits altogether.
 - **Native controller support.**
 - **Mobile client.**
 
 ### Character Selection: The Living Inn
-
-> **Source gap.** Esteria already has roster search, sorting and notes, and wowdecomp has character-selection
-> display code.
->
-> **Backlog focus.** Build the inn staging, multi-character ambience and selection camera atop the current roster.
->
-> - [CHARACTER_SELECT.md](docs/CHARACTER_SELECT.md)
-> - [CharacterSelectionDisplay.cpp](https://github.com/STRHercules/wowdecomp/blob/dc9d0a52/WoW/Source/Glue/CharacterSelectionDisplay.cpp)
 
 > **Core concept:** Replace the static character-selection backdrop with a **living, animated inn** where *all of the account's characters* appear to be spending time together between adventures. Think of it as a **living fish tank** of your characters: the room continues to feel alive even when the player is not interacting with the menu.
 
@@ -172,14 +128,6 @@ Let the character-selection inn feel like an evolving record of the player's adv
 **Desired experience:** Opening Esteria feels like walking into the inn where all your adventurers hang out. You see them joking, eating, and relaxing. Click one, the camera finds them, they stand or stop, turn toward you, **salute**, and await your decision to enter Azeroth.
 
 ### Server-Driven Item Definitions — Reduce Item Cache Dependency
-
-> **Extend.** Core item queries and BetterItemReloading already serve and refresh supported item data.
->
-> **Backlog focus.** Define versioned cache invalidation and verify links, tooltips and vendor behavior.
->
-> - [mod-better-item-reloading](modules/mod-better-item-reloading/.github/README.md)
-> - [QueryHandler.cpp](src/server/game/Handlers/QueryHandler.cpp)
-
 Explore removing the 3.3.5a client's reliance on a persistent, manually refreshed **item cache** by resolving item templates and descriptions directly from the Esteria server.
 
 - Request item data from the server when an item is first encountered or its definition is missing, rather than depending on outdated local cache files or client restarts.
@@ -191,13 +139,6 @@ Explore removing the 3.3.5a client's reliance on a persistent, manually refreshe
 > **Technical investigation:** Identify which client systems assume `WDB` / item-cache persistence and which need protocol or rendering changes. The target is a **server-authoritative, automatically refreshed catalog**, not a performance-damaging stream of redundant requests.
 
 ### Built-in Addon Repository
-
-> **Source gap.** EsteriaShell has build-time addon packaging.
->
-> **Backlog focus.** An in-client repository, installation and removal are separate work.
->
-> - [build_shell_mpq.py](https://github.com/STRHercules/wowdecomp/blob/dc9d0a52/Tools/EsteriaShell/build_shell_mpq.py)
-
 - Add an in-game addon browser accessible from character selection.
 - Connect the browser to a GitHub repository of addons.
 - Provide:
@@ -209,13 +150,6 @@ Explore removing the 3.3.5a client's reliance on a persistent, manually refreshe
 - **Preserve** conventional manual addon installation.
 
 ### Animated Item Tooltips & Rarity Borders
-
-> **Source gap.** wowdecomp already has tooltip rendering and script bindings.
->
-> **Backlog focus.** Add optional rarity-specific animations and item presentation.
->
-> - [Tooltip_Scripts.cpp](https://github.com/STRHercules/wowdecomp/blob/dc9d0a52/WoW/Source/UIUtil/Tooltip_Scripts.cpp)
-
 Upgrade item tooltips so inspecting gear feels more rewarding, especially for new item qualities and rare drops.
 
 - Add **rarity-specific borders, frames, glow effects, and subtle animations** to item tooltips.
@@ -227,12 +161,6 @@ Upgrade item tooltips so inspecting gear feels more rewarding, especially for ne
 > **Implementation boundary:** Tooltip styling is client-side; item quality and actual item properties remain server-authoritative. New visual effects must not require custom addons to read an item correctly.
 
 ### Animated 3D Equipment Effects
-
-> **Extend.** Wings and backpacks already provide cosmetic attachments.
->
-> **Backlog focus.** Extend attachments with equipment-driven definitions and reactions.
->
-> - [COSMETICS.md](https://github.com/STRHercules/wowdecomp/blob/dc9d0a52/docs/COSMETICS.md)
 
 Give equipped armor, weapons, and exceptional accessories **visible 3D effects attached to the character**, beyond standard enchant glows.
 
@@ -246,27 +174,12 @@ Give equipped armor, weapons, and exceptional accessories **visible 3D effects a
 
 ### DragonUI & Classless Resources
 
-> **Extend.** Classless has resource bars and EsteriaShell patches DragonUI.
->
-> **Backlog focus.** Verify which simultaneous resource bars are visible in DragonUI and bridge any gaps.
->
-> - [mod-classless-wildcard](modules/mod-classless-wildcard/README.md)
-> - [build_shell_mpq.py](https://github.com/STRHercules/wowdecomp/blob/dc9d0a52/Tools/EsteriaShell/build_shell_mpq.py)
-
 - Integrate classless resource bars natively into DragonUI:
   - Mana.
   - Energy.
   - Rage.
 
 ### Proximity Voice Chat
-
-> **Source gap.** The client and core have voice-chat code. AzerothPlex supports nearby media broadcasts.
->
-> **Backlog focus.** Verify or implement spatial player microphone chat, permissions and indicators.
->
-> - [SoundInterface2VoiceChat.cpp](https://github.com/STRHercules/wowdecomp/blob/dc9d0a52/WoW/Source/SoundInterface/SoundInterface2VoiceChat.cpp)
-> - [VoiceChatHandler.cpp](src/server/game/Handlers/VoiceChatHandler.cpp)
-> - [mod_azeroth_plex.conf.dist](modules/mod-azeroth-plex/conf/mod_azeroth_plex.conf.dist)
 
 - **Addon settings:**
   - Audio device.
@@ -281,16 +194,7 @@ Give equipped armor, weapons, and exceptional accessories **visible 3D effects a
 
 ### Fortnite Dance Emotes — Sound Integration
 
-> **Extend.** The dance collection, /emotes UI and configurable four-page, 32-slot wheel already exist. The realm
-> stores unlocks and slots account-wide.
->
-> **Backlog focus.** Add synchronized dance audio, interruption handling, optional spatial playback and a mute
-> setting.
->
-> - [EsteriaEmotes.cpp](modules/mod-esteria-emotes/src/EsteriaEmotes.cpp)
-> - [EsteriaEmotesWheel.lua](https://github.com/STRHercules/wowdecomp/blob/dc9d0a52/Addons/EsteriaEmotes/EsteriaEmotesWheel.lua)
-
-- Add synchronized **music and sound effects** to the dance animations already available through Esteria Emotes.
+- Add synchronized **music and sound effects** to the Fortnite-inspired dance emote animations already available or being ported into Esteria.
 - Map each dance to an appropriate track or sound cue, with server-visible emote triggers and local audio playback.
 - Start, stop, and loop audio in time with the corresponding animation; cancel both when the emote ends, movement interrupts it, or a new emote begins.
 - Treat nearby players as optional spatial-audio listeners, with distance falloff and a separate **mute emote music** setting.
@@ -298,29 +202,18 @@ Give equipped armor, weapons, and exceptional accessories **visible 3D effects a
 
 ### Expanded Native Client Interfaces
 
-> **Extend.** The wheel, saved transmog outfits, Group Finder, Neighborhood browser and collections entry point
-> already exist.
->
-> **Backlog focus.** Expand existing interfaces with the missing behavior listed below.
->
-> - [EsteriaEmotes.lua](https://github.com/STRHercules/wowdecomp/blob/dc9d0a52/Addons/EsteriaEmotes/EsteriaEmotes.lua)
-> - [Manastorm_Transmog.lua](https://github.com/STRHercules/wowdecomp/blob/dc9d0a52/Addons/Manastorm_Transmog/Manastorm_Transmog.lua)
-> - [EsteriaFinder.lua](https://github.com/STRHercules/wowdecomp/blob/dc9d0a52/Addons/EsteriaFinder/EsteriaFinder.lua)
-> - [Neighborhood.lua](https://github.com/STRHercules/wowdecomp/blob/dc9d0a52/Addons/EsteriaHousing/Neighborhood.lua)
-> - [esteria_microbuttons.lua](https://github.com/STRHercules/wowdecomp/blob/dc9d0a52/Addons/EsteriaShell/esteria_microbuttons.lua)
-
 Make custom Esteria systems discoverable without requiring a collection of external addons. Reuse existing interfaces where possible and introduce dedicated panels where needed.
 
 | Interface | Proposed features |
 | --- | --- |
 | Photo Mode | Free camera within permitted bounds, poses, filters, screenshots, synchronized group poses/camera controls |
-| Outfit Manager | Extend saved transmog outfits to wardrobes and compatible housing mannequins |
-| Emote Wheel | Existing account-wide wheel. Extend with [synchronized audio](#fortnite-dance-emotes--sound-integration), accessibility or more emote types |
+| Outfit Manager | Save and organize complete cosmetic outfits; integrate with wardrobes and mannequins |
+| Emote Wheel | Configurable quick access to favorite emotes and dances |
 | Account Collection Journal | Unified mounts, pets, furniture, artwork, music, cosmetics and other collections |
 | Achievement Showcase | Select achievements, trophies and milestones for a profile |
-| Social Hub / Community Event Finder | Build on EsteriaSocial and Group Finder to surface businesses, player events and tournaments |
+| Social Hub / Community Event Finder | Find groups, businesses, player events, public properties and tournaments |
 | World Event Calendar | Scheduled server and community events, with event details |
-| Property Browser | Extend Neighborhood favorites, recent visits and visiting with public search, reviews and business discovery |
+| Property Browser | Search, favorite, visit, review and discover public housing and businesses |
 | Advanced Inspection | Biography, selected statistics, equipped mastery, Ascendant progress and collectibles |
 | Combat History | Encounter summaries, damage/healing breakdowns, duel history and personal statistics |
 | Account Notifications | Sales, mail, auctions, contracts, title changes and other account updates |
@@ -336,14 +229,6 @@ Make custom Esteria systems discoverable without requiring a collection of exter
 - Keep all game actions authoritative; UI previews, client preferences and shared build codes must never bypass ownership or eligibility checks.
 
 ### Native Crime & Justice Client Integration
-
-> **Extend.** EsteriaWanted already provides crime, bounty and Wilderness views over EsteriaCrime messages.
->
-> **Backlog focus.** Add local law, witnesses and custody to the current UI. Evaluate further native presentation as
-> needed.
->
-> - [CrimeWindow.lua](https://github.com/STRHercules/wowdecomp/blob/dc9d0a52/Addons/EsteriaWanted/CrimeWindow.lua)
-> - [WorldPvpCrimeUi.cpp](modules/mod-esteria-world-pvp/src/WorldPvpCrimeUi.cpp)
 
 Use the source-built 64-bit WotLK client to make crime a native gameplay experience, not a collection of unrelated addon windows. Preserve the existing `Addons/EsteriaWanted/CrimeWindow.lua` interface and `/crime` / `/notoriety` entry points while extending its functionality. See Section 5 for the authoritative server rules.
 
@@ -398,37 +283,12 @@ Addons/EsteriaWanted/
 
 ## 2. Character Creation & Identity
 
-<details>
-<summary>Topics in this section</summary>
-
-- [Character Creation Overhaul](#character-creation-overhaul)
-- [Character Biography](#character-biography)
-- [Custom Titles & Name Colors](#custom-titles--name-colors)
-- [New Starting Zones](#new-starting-zones)
-
-</details>
-
 ### Character Creation Overhaul
-
-> **Extend.** The creator already has retail appearance work, body slider code, a Paths of Fate step and a custom-
-> race roster.
->
-> **Backlog focus.** Audit coverage by race and extend the existing creator flow.
->
-> - [body-sliders-creator-plan.md](https://github.com/STRHercules/wowdecomp/blob/dc9d0a52/docs/body-sliders-creator-plan.md)
-> - [fate_page.lua](https://github.com/STRHercules/wowdecomp/blob/dc9d0a52/Tools/RetailAssets/glue/fate_page.lua)
-> - [RETROPORTED_RACES_IMPLEMENTATION.md](docs/RETROPORTED_RACES_IMPLEMENTATION.md)
 
 - Experience-rate selection (possibly alongside a scaling toggle).
 - Challenge modes.
 
 ### Character Biography
-
-> **Source gap.** Character selection has personal roster notes.
->
-> **Backlog focus.** Public per-character biographies and inspection permissions are separate work.
->
-> - [CHARACTER_SELECT.md](docs/CHARACTER_SELECT.md)
 
 - Add an **optional Biography screen** during character creation; players may leave it blank or skip it.
 - Fields:
@@ -484,12 +344,6 @@ Add server-assigned titles whose ownership follows a live leaderboard, independe
 
 ### New Starting Zones
 
-> **Extend.** Esteria already has race-specific start records and custom starting-zone work.
->
-> **Backlog focus.** Confirm the active start route, quests and assets for each race before proposing another port.
->
-> - [RETROPORTED_RACES_IMPLEMENTATION.md](docs/RETROPORTED_RACES_IMPLEMENTATION.md)
-
 - Naga starting zone.
 - Tuskarr starting zone.
 - Troll starting zone.
@@ -503,36 +357,7 @@ Add server-assigned titles whose ownership follows a live leaderboard, independe
 
 ## 3. Classes, Progression & Scaling
 
-<details>
-<summary>Topics in this section</summary>
-
-- [Classless Builds & Archetypes](#classless-builds--archetypes)
-- [Character Scaling Options](#character-scaling-options)
-- [Combat, Class & Resource Investigations](#combat-class--resource-investigations)
-- [Swappable Racials & Cultural Mastery](#swappable-racials--cultural-mastery)
-- [Ascendant Skills & Expertise Points](#ascendant-skills--expertise-points)
-- [Weapon Expertise / Mastery Trees](#weapon-expertise--mastery-trees)
-- [Alternate Advancement, Prestige & Legacy](#alternate-advancement-prestige--legacy)
-- [Persistent Combat Stealth — Toggleable Ability](#persistent-combat-stealth--toggleable-ability)
-- [Cooperative Super-Spells & Group Rituals](#cooperative-super-spells--group-rituals)
-- [Spell Forging — Player-Designed Abilities](#spell-forging--player-designed-abilities)
-- [Monster Ability Harvesting](#monster-ability-harvesting)
-- [Elemental Physics & Spell-Environment Interactions](#elemental-physics--spell-environment-interactions)
-- [Legion-Style Artifact Weapon Progression](#legion-style-artifact-weapon-progression)
-- [Account-wide Progression](#account-wide-progression)
-- [Tradable Reputation Tokens](#tradable-reputation-tokens)
-- [Tome of Knowledge](#tome-of-knowledge)
-- [Sit Means Rest](#sit-means-rest)
-
-</details>
-
 ### Classless Builds & Archetypes
-
-> **Extend.** Classless free-pick, Wildcard rolls, advancement UI and shared resources exist in source.
->
-> **Backlog focus.** Add archetype presets or restrictions on top of the existing progression.
->
-> - [mod-classless-wildcard](modules/mod-classless-wildcard/README.md)
 
 - Support **multiple saved build loadouts** in the classless system.
 - Add stock WoW and **CoA** classes as selectable **Archetypes**.
@@ -542,13 +367,6 @@ Add server-assigned titles whose ownership follows a live leaderboard, independe
   - Browse shared builds through an in-game server browser.
 
 ### Character Scaling Options
-
-> **Extend.** AutoBalance provides instance scaling and Individual XP provides player XP controls.
->
-> **Backlog focus.** Define which player-selectable power and world scaling rules would be new.
->
-> - [mod-autobalance](modules/mod-autobalance/README.md)
-> - [mod-individual-xp](modules/mod-individual-xp/.github/README.md)
 
 - During character creation, offer:
   - Item scaling.
@@ -574,13 +392,6 @@ Add server-assigned titles whose ownership follows a live leaderboard, independe
   - XP hotspots and tuning multipliers.
 
 ### Swappable Racials & Cultural Mastery
-
-> **Source gap.** Several cultures already have custom racial data.
->
-> **Backlog focus.** Player-facing cultural unlock and swap rules are separate work.
->
-> - [RACIALS.md](docs/design/RACIALS.md)
-> - [rev_20261021010000000_slime_centaur_racials.sql](data/sql/updates/pending_db_world/rev_20261021010000000_slime_centaur_racials.sql)
 
 Separate visual race identity from racial combat choices. A player should not have to choose a race solely for its combat advantage.
 
@@ -714,12 +525,6 @@ Allow players to specialize in a weapon category (Axe, Two-Handed Sword, Mace, S
 
 ### Alternate Advancement, Prestige & Legacy
 
-> **Extend.** The repository documents staged Prestige/Draft and Echoes progression.
->
-> **Backlog focus.** Check current integration and gameplay gates before adding another Prestige or legacy path.
->
-> - [PROGRESSION.md](docs/status/PROGRESSION.md)
-
 - **Alternate advancement:** Continue developing after level cap through skills, FATE, mastery, professions, exploration and reputation rather than equipment alone.
 - **Prestige:** Optional repeatable character advancement after maximum level, with clear reset/retention rules and recognition. Coordinate with the existing CoA Prestige investigation instead of duplicating it.
 - **Legacy:** Optional retirement of characters into a limited account-wide legacy system; explicitly decide what happens to belongings, housing, achievements, pets and roster visibility. Never delete a character implicitly.
@@ -759,12 +564,6 @@ Allow two or more players to **combine coordinated spells into a new effect** th
 > **Implementation dependency:** Cooperative casting needs synchronized server-side ritual state and a custom client presentation. It is more than two ordinary casts happening at the same time.
 
 ### Spell Forging — Player-Designed Abilities
-
-> **Source gap.** Classless offers choices among existing spells, talents and variants.
->
-> **Backlog focus.** Player-authored combinations and their validation are separate work.
->
-> - [mod-classless-wildcard](modules/mod-classless-wildcard/README.md)
 
 Give classless characters a **spell workshop** for assembling their own abilities from approved components, making buildcraft feel experimental rather than limited to predetermined spell lists.
 
@@ -814,14 +613,6 @@ Explore adapting **Legion Artifact Weapons** into Esteria's level-80 and classle
 
 ### Account-wide Progression
 
-> **Extend.** Account achievements, mounts and emote collections already have source implementations.
->
-> **Backlog focus.** Define additional account-wide unlocks feature by feature.
->
-> - [mod-account-achievements](modules/mod-account-achievements/README.md)
-> - [mod-account-mounts](modules/mod-account-mounts/.github/README.md)
-> - [EsteriaEmotes.cpp](modules/mod-esteria-emotes/src/EsteriaEmotes.cpp)
-
 - Make **all reputation account-wide**.
 
 - **Crime exception to evaluate explicitly:** Active wanted levels, warrants, heat, suspicion and prison sentences should be character-scoped rather than shared or tradeable by default. Keep criminal reputation as a separate long-term progression ledger; decide whether it is character/account-wide and whether any underworld progression can be transferred. Never let tradable reputation tokens clear legal charges or create duplicate criminal unlocks.
@@ -857,45 +648,12 @@ Allow players to **withdraw earned reputation** into an itemized token that can 
 
 ## 4. Travel, Exploration & World Events
 
-<details>
-<summary>Topics in this section</summary>
-
-- [Waystones / Gateways](#waystones--gateways)
-- [Pocket Portals & Portalcrafting](#pocket-portals--portalcrafting)
-- [Traversable Ocean & Player-Controlled Ships](#traversable-ocean--player-controlled-ships)
-- [Mount Bonding & Individual Talent Trees](#mount-bonding--individual-talent-trees)
-- [Multi-Passenger "Bus" Mounts](#multi-passenger-bus-mounts)
-- [Buildable, Pilotable Siege Engines](#buildable-pilotable-siege-engines)
-- [Retail Toys & Traversal Gadgets](#retail-toys--traversal-gadgets)
-- [Flightmaster Whistle](#flightmaster-whistle)
-- [Roaming Beasts & Bosses](#roaming-beasts--bosses)
-- [Adaptive Enemies — Persistent Battlefield Ranks](#adaptive-enemies--persistent-battlefield-ranks)
-- [Traveling Caravans](#traveling-caravans)
-- [Traveling Merchants](#traveling-merchants)
-- [Random World Encounters](#random-world-encounters)
-- [Random Zone-Wide Events & World Conditions](#random-zone-wide-events--world-conditions)
-- [Exploration Journal, Regional Mastery & Dynamic Events](#exploration-journal-regional-mastery--dynamic-events)
-- [Nightfall & Storm Danger](#nightfall--storm-danger)
-- [Dynamic Snow Accumulation Across Azeroth](#dynamic-snow-accumulation-across-azeroth)
-- [The Spirit World — Gameplay After Death](#the-spirit-world--gameplay-after-death)
-- [Faction Wars](#faction-wars)
-- [Camping & Survival](#camping--survival)
-
-</details>
-
 ### Waystones / Gateways
 
 - Replace the Waystone icon with the **Esteria icon**.
 - Build a **teleport taxi service** using Waystones/Gateways.
 
 ### Pocket Portals & Portalcrafting
-
-> **Source gap.** Housing supports Home teleport and Loyal Steed stores travel points.
->
-> **Backlog focus.** Crafted player-owned portals with permissions and destinations are separate work.
->
-> - [HousingAdventure.inc](modules/mod-esteria-housing/src/HousingAdventure.inc)
-> - [MountEvolved.cpp](modules/mod-loyal-steed/src/MountEvolved.cpp)
 
 Introduce craftable, consumable **Pocket Portal** items that spawn a temporary portal to the item's specific destination at the user's eligible location.
 
@@ -917,10 +675,6 @@ Introduce craftable, consumable **Pocket Portal** items that spawn a temporary p
 - Validate placement, destination, access, charge consumption, map transfer, group membership, instance restrictions and portal expiry server-side. Prevent criminal escape or encounter bypass where specifically prohibited; normal travel remains available.
 
 ### Traversable Ocean & Player-Controlled Ships
-
-> **Source gap.** Persistent steerable ships and seamless ocean crossings were unconfirmed in the audited source.
->
-> **Backlog focus.** Establish ship movement and continent crossings before crew, cargo and maritime law.
 
 > **Core concept — Sailing:** Build a genuinely traversable, spanning ocean connecting **Eastern Kingdoms, Kalimdor and Northrend**. Players captain, own, upgrade and manually pilot their own ships across open water, sailing between all three continents **seamlessly**, without depending on scripted ferries or mandatory destination-selection menus.
 
@@ -1002,14 +756,6 @@ Expand the unified Crime & Justice system (Section 5) into the future navigable 
 
 ### Mount Bonding & Individual Talent Trees
 
-> **Extend.** Loyal Steed already provides a persistent mount companion, appearance selection, supplies, camps and
-> remembered routes. wowdecomp has mount customization.
->
-> **Backlog focus.** Extend with mount-specific XP, talent trees, progression and racing.
->
-> - [mod-loyal-steed](modules/mod-loyal-steed/README.md)
-> - [EsteriaMountCustomize](https://github.com/STRHercules/wowdecomp/tree/dc9d0a52/Addons/EsteriaMountCustomize)
-
 Reward repeated use of a favorite mount with an individual **bond/proficiency level** and unlockable mount talents.
 
 - Gain bond experience by riding **that specific mount**, not from unrelated mounts or AFK standing still.
@@ -1072,12 +818,6 @@ Reward repeated use of a favorite mount with an individual **bond/proficiency le
 
 ### Adaptive Enemies — Persistent Battlefield Ranks
 
-> **Extend.** Nemesis already promotes eligible enemies, persists ranks, applies scaling and decays old records.
->
-> **Backlog focus.** Extend which enemies can advance and the wider battlefield consequences.
->
-> - [mod-nemesis-system](modules/mod-nemesis-system/README.md)
-
 Allow individual hostile NPCs to **learn from victories**: when they defeat a player or another eligible NPC, they can rise in rank and become more formidable until someone finally kills them.
 
 1. **Private**
@@ -1097,12 +837,6 @@ Allow individual hostile NPCs to **learn from victories**: when they defeat a pl
 > **State model:** Rank belongs to a **specific living spawn instance**, not permanently to every NPC sharing the same creature template.
 
 ### Traveling Caravans
-
-> **Source gap.** The Living World design describes caravans and their events.
->
-> **Backlog focus.** Confirm or build a runnable first route before expanding its economy.
->
-> - [ESTERIA_LIVING_WORLD_IMPLEMENTATION.md](docs/design/ESTERIA_LIVING_WORLD_IMPLEMENTATION.md)
 
 - Caravans travel the world with guards.
 - Sell basic items.
@@ -1169,12 +903,6 @@ Temporarily transform eligible zones with unusual environmental events, each wit
 
 ### Dynamic Snow Accumulation Across Azeroth
 
-> **Source gap.** wowdecomp already has optional volumetric clouds and weather visuals.
->
-> **Backlog focus.** Snow accumulating on world surfaces needs separate material or renderer work.
->
-> - [VOLUMETRIC_CLOUDS.md](https://github.com/STRHercules/wowdecomp/blob/dc9d0a52/docs/VOLUMETRIC_CLOUDS.md)
-
 - Let **snow visibly accumulate wherever it is actually snowing**, not only in world zones that already have permanent snow geometry.
 - Build temporary snow coverage on eligible roofs, ground surfaces, props, vegetation, and buildings regardless of a zone's usual climate.
 - Scale accumulation by snowfall intensity/duration and let it fade or melt when the weather changes; avoid permanently editing terrain files.
@@ -1202,12 +930,6 @@ Instead of death being only a grayscale run to a corpse, introduce an **optional
 
 ### Camping & Survival
 
-> **Extend.** Loyal Steed already has a deployable camp.
->
-> **Backlog focus.** Expand optional survival rules and persistent camp systems if desired.
->
-> - [mod-loyal-steed](modules/mod-loyal-steed/README.md)
-
 - Hunger and thirst.
 - Temperature.
 - Disease and sickness.
@@ -1216,31 +938,12 @@ Instead of death being only a grayscale run to a corpse, introduce an **optional
 
 ## 5. PvP, Factions & Wilderness
 
-<details>
-<summary>Topics in this section</summary>
 
-- [RuneScape-style Wilderness Zones](#runescape-style-wilderness-zones)
-- [Expanded Duels — Friendly, Gold & Blood](#expanded-duels--friendly-gold--blood)
-- [Crime, Notoriety & Player Bounties](#crime-notoriety--player-bounties)
-- [Bounty Hunting, Arrests & Prison](#bounty-hunting-arrests--prison)
-- [Ears](#ears)
-
-</details>
 
 ### RuneScape-style Wilderness Zones
 
-> **Extend.** Zone rotation, gated death pouches, Bloody Auction House recovery and the corpse-reclaim block already
-> have server implementations. EsteriaWanted exposes Wilderness status.
->
-> **Backlog focus.** Tune the current rules and compare the proposed rewards and enemy scaling against source.
->
-> - [WorldPvpWilderness.cpp](src/server/game/Combat/WorldPvpWilderness.cpp)
-> - [WildernessPouch.cpp](src/server/game/Combat/WildernessPouch.cpp)
-> - [MiscHandler.cpp](src/server/game/Handlers/MiscHandler.cpp#L716)
-> - [CrimeWindow.lua](https://github.com/STRHercules/wowdecomp/blob/dc9d0a52/Addons/EsteriaWanted/CrimeWindow.lua)
-
-- Tune the existing configurable **zone count and rotation duration** and review the eligible zone pool.
-- Check current rules against the original gameplay goals:
+- Randomly choose **`X` high-level zones** and designate them as Wilderness zones for **`Y` hours**.
+- During that window:
   - Force PvP on for anyone inside the zone.
   - Make all players hostile to one another **regardless of faction** (e.g., Alliance vs. Alliance).
   - On death, spawn a loot pouch at the player's corpse containing some of their gold, equipped gear, and inventory items.
@@ -1251,17 +954,11 @@ Instead of death being only a grayscale run to a corpse, introduce an **optional
   - Award a small amount of arena points alongside honor for honorable kills.
   - Increase enemy power in the zone.
   - Give **Freeborn** higher honor/arena-point payouts and cause their player kills to drop more gold than those of other factions.
-  - Preserve the existing **corpse-reclaim restriction** in active Wilderness.
+  - **Disable corpse-site revival** while inside the Wilderness zone.
 
 ---
 
 ### Expanded Duels — Friendly, Gold & Blood
-
-> **Extend.** The core already handles ordinary consensual duels.
->
-> **Backlog focus.** Gold escrow and explicitly sanctioned lethal Blood Duels are proposed modes.
->
-> - [DuelHandler.cpp](src/server/game/Handlers/DuelHandler.cpp)
 
 When selecting **Duel** in another player's portrait menu, present three primary options: Friendly Duel, Gold Duel and Blood Duel. Show the rules before acceptance, and keep additional Honor/Training modes optional.
 
@@ -1291,19 +988,11 @@ When selecting **Duel** in another player's portrait menu, present three primary
 
 ### Crime, Notoriety & Player Bounties
 
-> **Extend.** The core already has murder, Wanted, pickpocketing, bounty funding and claims and an ear fence.
->
-> **Backlog focus.** Add regional NPC law without altering player attack rights by accident.
->
-> - [PlayerUpdates.cpp](src/server/game/Entities/Player/PlayerUpdates.cpp)
-> - [WorldPvpPickpocket.cpp](src/server/game/Combat/WorldPvpPickpocket.cpp)
-> - [WorldPvpEscrowCommands.cpp](modules/mod-esteria-world-pvp/src/WorldPvpEscrowCommands.cpp)
-
 Introduce an **outlaw/criminal system** layered over open-world PvP, with escalating notoriety, public manhunts, criminal-only vendors, and player-funded bounties.
 
 #### Crime & Justice Source Baseline
 
-> **Source assessment — November 24, 2026:** Inspection of the EsteriaWoW `main` and wowdecomp `Esteria` repositories found substantial existing world-PvP crime infrastructure. This is source-level evidence, not confirmation of a build, deployment, live behavior or complete implementation. The following design extends those systems instead of replacing them. The findings below describe the local source baseline.
+> **Source assessment — November 24, 2026:** Inspection of the EsteriaWoW `main` and wowdecomp `Esteria` repositories found substantial existing world-PvP crime infrastructure. This is source-level evidence, not confirmation of a build, deployment, live behavior or complete implementation. The following design extends those systems instead of replacing them. The originally linked Gist was not directly retrievable during the assessment; the expanded backlog and repository files were used instead.
 
 | Feature | Existing source evidence / proposed work |
 | --- | --- |
@@ -1364,16 +1053,16 @@ modules/mod-esteria-crime/
 
 #### Pickpocketing & Theft
 
-- Preserve existing player gold pickpocketing and settlement. Compare its cooldown and repeat-target protections against the desired behavior.
+- Let players attempt to **pickpocket gold from another player**, with a success calculation, restrictions, and a **per-target cooldown** to prevent repeat harassment of the same victim.
 - **Original proposed penalty:** A pickpocket attempt forcibly enables the thief's PvP flag and **locks it on for 30 real-world days**. Keep this rule as an explicit design proposal; determine exceptions and whether such a long lock is workable before implementation.
 - Notify the victim when theft succeeds or fails; place a visible marker over the thief to expose them to witnesses or pursuers.
-- Preserve the optional Wilderness inventory-theft path and its mail delivery. Review which supplies should be eligible and what the crime log should expose.
+- Inside active **Wilderness zones**, successful pickpockets also have a small chance to steal eligible **inventory items**, in addition to gold.
 - Specify protected items, no-steal conditions, transfer caps, cooldowns, inventory constraints, failure behavior, and server-side ownership validation.
 
 #### Crimes, Murder & Notoriety
 
 - Raise a character's criminal notoriety as qualifying crimes accumulate; the first detected qualifying crime grants Wanted Level 1. Continued offenses stack until the criminal clears or reduces their active record, rather than refreshing a binary debuff.
-- The existing open-world classifier exempts self-defense, kills of Wanted targets and fights where both players are in active Wilderness. Preserve current duel and instanced PvP behavior. Define any future Blood Duel exception explicitly.
+- Count kills of other players in open-world PvP as murder by default; exclude Battlegrounds, Arenas and mutually sanctioned Blood Duels. Clarify self-defense, other consensual duels, faction wars, Wilderness rules, repeated kills and group participation before enforcing penalties.
 - Track severity and optionally jurisdiction (e.g. Stormwind versus Booty Bay). Show wanted status on nameplates/inspection and qualifying criminals on world map/minimap under disclosure and refresh rules; prefer approximate recent sightings over unrestricted live tracking.
 
 | Wanted level | Proposed designation | Effect |
@@ -1386,7 +1075,7 @@ modules/mod-esteria-crime/
 | 5 | Fugitive | Guard patrols actively pursue |
 | 6 | Public Enemy | Maximum Wanted level; city guards attack on sight |
 
-- The table retains the original tier concepts. For a local-law pilot, use active Wanted for enforcement and criminal reputation for lasting access to fences and contracts. Keep regional offenses separate from existing PvP attack rights. Thresholds, decay and jurisdiction sharing remain design decisions.
+- Certain levels are deliberately beneficial to the criminal playstyle, others detrimental. Thresholds, guard behavior, regional scope, bounty growth and decay are configurable proposals.
 - Possible offense severities: trespassing/pickpocketing (minor); theft (minor–moderate); smuggling/illegal trading (moderate); prison escape (moderate–high); civilian assault/murder (high); killing guards, repeated murder or attacking officials (severe); aiding criminals (variable).
 - Optional witness system: NPCs can report eligible crimes, guards may recognize repeat offenders, disguises temporarily reduce recognition, remote areas have fewer witnesses, and investigations can uncover prior offenses. Player reports must have server-verified evidence; never allow arbitrary false reports to create penalties.
 - Keep **Wanted level** (active legal threat), **criminal reputation** (long-term underworld standing), **bounty** (capture reward) and **criminal record** (lifetime history) separate. Criminal reputation may require an explicit exception to account-wide reputation or a separate character-level active record; decide scope deliberately.
@@ -1465,8 +1154,9 @@ WoW decorative WMO/M2 props generally are not individually interactive. Author o
 
 #### Automatic & Player-Funded Bounties
 
-- Extend existing **automatic and player-funded bounties** if additional offenses should fund rewards. The current board totals both tracks.
-- Preserve eligible **killing-blow** claims and their redemption path. Define how any new warrants or captures affect settlement.
+- Generate an **automatic bounty** after a sufficient amount of crime; scale it with the seriousness or accumulated severity of the criminal's actions.
+- Let other players post additional gold bounties on specified characters. **Automatic and player-funded bounties stack** to form the advertised total.
+- Award the bounty to the player credited with the **killing blow** against the criminal, preserving that explicit design goal.
 - Escrow player-funded bounty gold before listing; prevent repeated self-claims, alts/collusion, staged kills, and cross-account payout exploits.
 - Define whether bounties persist across logout, whether criminal death clears notoriety, and how a failed/expired player bounty is refunded.
 
@@ -1483,10 +1173,12 @@ WoW decorative WMO/M2 props generally are not individually interactive. Author o
 
 #### Fences & Criminal Markets
 
-- The Underbelly ear fence already buys eligible ears and sells a pickpocketing tool and stun powder. Preserve those transactions while extending fences to NPC stolen goods or specialty stock.
+- Add **Fences**: vendors that serve wanted players or those with sufficient criminal standing.
+- Sell specialized pickpocketing tools and **stun consumables** (such as an on-use Kidney Shot–style effect), subject to cooldowns and PvP protections.
+- Buy collected **player ears** at better-than-normal value, linking crime to the existing Ears trophy/currency system.
 - Consider distinctive criminal mounts, armor, contracts, and cosmetic unlocks while preserving fair counterplay for law-abiding players.
 
-- Earlier concept: gate vendors at Wanted Level 2 and above. For expansion, use lasting criminal reputation for career access and active Wanted for local enforcement.
+- Require at least Wanted Level 2 to interact with the basic wanted vendor; higher tiers can grant access to additional vendors, restricted services and underworld merchandise.
 - Potential stock: lockpicks, forged in-game travel papers, illegal portal devices, disguises, smuggled crafting materials, contraband decor, criminal cosmetics, fictional poisons, secret techniques, hidden deeds, mounts, stolen artwork/relics, NPC contract leads and prison-escape equipment.
 - Establish hidden sewer entrances, remote outlaw settlements, smuggler caves, pirate coves, underground fighting pits, inns, transport networks and a criminal-only marketplace distinct from the existing general Black Market Auction House. Consider criminal property deeds gated by reputation.
 - Repeatable criminal contracts: recover stolen goods, smuggle cargo, retrieve confiscated contraband, rescue an NPC prisoner, infiltrate restricted NPC spaces, recover artifacts, deliver undetected packages, fight in underground tournaments or collect fictional NPC debts. Award underworld reputation and escalating access.
@@ -1507,12 +1199,6 @@ WoW decorative WMO/M2 props generally are not individually interactive. Author o
 > **Safety and economy boundary:** Actual theft of in-game assets can easily become abusive. Treat consent/PvP-zone rules, protected inventories, exploit resistance, and grievance recovery as first-class design decisions without quietly removing the intended outlaw fantasy.
 
 ### Bounty Hunting, Arrests & Prison
-
-> **Extend.** Eligible bounty kills and capital-city collection already exist behind escrow gates.
->
-> **Backlog focus.** Licenses, NPC contracts, guard surrender and persistent custody are additional features.
->
-> - [WorldPvpEscrowCommands.cpp](modules/mod-esteria-world-pvp/src/WorldPvpEscrowCommands.cpp)
 
 #### Licensed Bounty Hunting
 
@@ -1606,45 +1292,16 @@ Proposed character database schema (names illustrative; integrate with existing 
 
 ### Ears
 
-> **Present.** Ear trophies, reward exchanges and ear sales to the fence already have server code.
->
-> **Backlog focus.** Keep the current mechanics as the baseline for any eligibility or reward changes.
->
-> - [WorldPvpEar.cpp](src/server/game/Combat/WorldPvpEar.cpp)
-
-- Preserve the existing eligibility rules for earning a physical ear trophy. The trophy records the victim, killer
-  and time of the kill.
-- Extend the existing reward catalog with additional armor or mounts. Consider crafting recipes that consume ears.
+- Ala Diablo, killing an enemy player in open world pvp awards the one who landed the killing blow a physical item that is the 'Ear' of the slain player.
+- Ears will show the time and date of when the ear was claimed, and who it belongs to
+- Ears can be used as currency, or reagents for future crafting systems
+- Vendor who sells exclusive armors/mounts, etc for ears
 
 ---
 
 ## 6. Dungeons, Quests & Challenges
 
-<details>
-<summary>Topics in this section</summary>
-
-- [Extended Instance Limits & Instance Controls](#extended-instance-limits--instance-controls)
-- [Endless Expeditions](#endless-expeditions)
-- [Adventure Company](#adventure-company)
-- [Slayer Contracts / Hunter's Guilds](#slayer-contracts--hunters-guilds)
-- [Ad Hoc / Procedural Quests](#ad-hoc--procedural-quests)
-- [Player-Created Contract Boards](#player-created-contract-boards)
-- [Dungeon Sigils — Player-Selected Difficulty Modifiers](#dungeon-sigils--player-selected-difficulty-modifiers)
-- [Dungeon Forge — Player-Created Adventures](#dungeon-forge--player-created-adventures)
-- [Nat Pagle — Fishing Challenges, Bounties & Unique Rewards](#nat-pagle--fishing-challenges-bounties--unique-rewards)
-- [Adventurer's Guild & Relic Expeditions](#adventurers-guild--relic-expeditions)
-- [Retail Activities to Port](#retail-activities-to-port)
-
-</details>
-
 ### Extended Instance Limits & Instance Controls
-
-> **Extend.** Instance Reset and scaling modules already exist.
->
-> **Backlog focus.** Define which hourly caps, reset permissions or controls need changes by mode.
->
-> - [mod-instance-reset](modules/mod-instance-reset/.github/README.md)
-> - [mod-autobalance](modules/mod-autobalance/README.md)
 
 - Increase the configurable hourly instance limit beyond the existing restriction; exact cap TBD. Consider distinct limits by mode and maintain anti-farming/performance controls.
 - Add saved difficulty preferences, instance statistics, optional eligible automatic resets, replayable legacy raids, solo-scaled dungeons, small-group raid scaling, account-wide completion records and practice modes.
@@ -1652,15 +1309,7 @@ Proposed character database schema (names illustrative; integrate with existing 
 
 ### Endless Expeditions
 
-> **Extend.** Manastorm Endless already has run generation, progression, rewards and client integration.
->
-> **Backlog focus.** Define expedition rules that add to the existing run experience.
->
-> - [mod-manastorm-endless](modules/mod-manastorm-endless/README.md)
-> - [Manastorm](https://github.com/STRHercules/wowdecomp/tree/dc9d0a52/Extensions/Manastorm)
-
-- Explore an extraction option for escalating dungeon runs. Groups can bank accumulated rewards at checkpoints
-  or continue deeper at greater risk.
+- Introduce a repeatable escalating dungeon mode where players face successive encounters and choose to extract accumulated rewards or continue deeper at greater risk.
 - Failure may cost a configurable portion of **unclaimed expedition rewards**, not unrelated inventory. Clearly disclose extraction checkpoints, failure, disconnect, party replacement and recovery rules.
 - Reuse Dungeon Sigils and Adventure Company difficulty infrastructure, with personal/group records, seasonal leaderboards, cosmetics, titles and Expertise materials.
 
@@ -1703,14 +1352,6 @@ Let players publish **custom contracts** on public or player-owned boards—effe
 - Add dedicated law enforcement and underworld contract categories: NPC warrants, authorized player bounties, patrols, escort/protection, recover stolen property, scripted smuggling/heists, prison rehabilitation and future privateering. Ordinary player-authored contracts cannot fabricate a warrant, authorize attacks on protected players, seize property, or pay a bounty twice. Link to the Crime & Justice manager for eligibility and evidence.
 
 ### Dungeon Sigils — Player-Selected Difficulty Modifiers
-
-> **Extend.** Challenge Modes, Mythic+ and Manastorm affixes already have source implementations.
->
-> **Backlog focus.** Choose which current run system owns sigils, selected difficulty and rewards.
->
-> - [mod-challenge-modes](modules/mod-challenge-modes/README.md)
-> - [mod-mythic-plus](modules/mod-mythic-plus/.github/README.md)
-> - [ManastormAffixEngine.h](modules/mod-manastorm-endless/src/ManastormAffixEngine.h)
 
 Let a party apply a **Sigil to a dungeon before entry** to modify encounter behavior in exchange for explicit reward bonuses.
 
@@ -1817,30 +1458,6 @@ Build a fishing progression loop around **Nat Pagle** as a recognizable fishing 
 
 ## 7. Economy, Loot & Vendors
 
-<details>
-<summary>Topics in this section</summary>
-
-- [Remove the Soulbound Mechanic](#remove-the-soulbound-mechanic)
-- [Advanced Crafting — Bespoke, Persistent Items](#advanced-crafting--bespoke-persistent-items)
-- [Crafting Quality, Orders & Salvaging](#crafting-quality-orders--salvaging)
-- [Equipment Familiarity & Individual Item History](#equipment-familiarity--individual-item-history)
-- [New Item Quality Tiers](#new-item-quality-tiers)
-- [Cursed Equipment — Powerful Rewards with Strange Consequences](#cursed-equipment--powerful-rewards-with-strange-consequences)
-- [Sentient Equipment & Talking Weapons](#sentient-equipment--talking-weapons)
-- [Diablo-Style Physical Loot Drops & Loot Beams](#diablo-style-physical-loot-drops--loot-beams)
-- [Black Market Auction House](#black-market-auction-house)
-- [Loot Crates](#loot-crates)
-- [Diablo-style Gambling Vendor](#diablo-style-gambling-vendor)
-- [Server-Wide Lottery](#server-wide-lottery)
-- [Turn Junk into XP](#turn-junk-into-xp)
-- [Universal Cosmetic & Convenience Currency](#universal-cosmetic--convenience-currency)
-- [Trading Post](#trading-post)
-- [Chinese Worldbreaker Vendors](#chinese-worldbreaker-vendors)
-- [Fictional Drugs / Risk–Reward Consumables](#fictional-drugs--riskreward-consumables)
-- [Gambling, Casinos & Gold-Wagering Minigames](#gambling-casinos--gold-wagering-minigames)
-
-</details>
-
 ### Remove the Soulbound Mechanic
 
 - Remove **Soulbound / Bind on Pickup / Bind on Equip / Bind on Use** behavior as a default item restriction across Esteria.
@@ -1863,13 +1480,6 @@ Let artisans customize the **identity of a crafted item**, creating genuinely di
 > **Technical dependency:** Per-item metadata must travel with the item instance. Updating only a shared `item_template` row would incorrectly rename every item made from the same recipe.
 
 ### Crafting Quality, Orders & Salvaging
-
-> **Extend.** Housing Commerce already implements shops and crafting commissions.
->
-> **Backlog focus.** Expand quality, salvage and realm-wide orders around those transactions.
->
-> - [HousingCommerce.inc](modules/mod-esteria-housing/src/HousingCommerce.inc)
-> - [Commerce.lua](https://github.com/STRHercules/wowdecomp/blob/dc9d0a52/Addons/EsteriaHousing/Commerce.lua)
 
 - Add configurable quality tiers and Masterwork items, creator signatures, creation dates, serial numbers for exceptional items, engravings, experimental material combinations, rare recipes/discoveries and crafter reputation. Keep personalization within validated recipe/stat budgets.
 - Add crafting commission orders: public, guild-exclusive or personal, with minimum skill, Ascendant or specialization requirements; customers may supply materials, request approved enhancements and offer payment. Reuse the player contract escrow system; define acceptance, cancellation and material return.
@@ -1923,14 +1533,6 @@ Give selected weapons and armor **personalities, dialogue, and relationships** w
 
 ### Diablo-Style Physical Loot Drops & Loot Beams
 
-> **Extend.** The loot-beam module supplies a rarity hint for lootable corpses, and wowdecomp already renders
-> corpse beams and exposes settings for them.
->
-> **Backlog focus.** Per-item world models, individualized beams and eligible ground pickup are the additions.
->
-> - [mod_loot_beam.cpp](modules/mod-loot-beam/src/mod_loot_beam.cpp)
-> - [LootBeam.cpp](https://github.com/STRHercules/wowdecomp/blob/dc9d0a529a98ae61cc624da5eba9d12371852a33/WoW/Source/Ui/LootBeam.cpp)
-
 Replace the standard **open-corpse-container loot experience** for eligible PvE kills with loot that **bursts outward into the surrounding world**, similar to Diablo.
 
 #### World Drops & Pickup
@@ -1953,30 +1555,17 @@ Replace the standard **open-corpse-container loot experience** for eligible PvE 
 
 ### Black Market Auction House
 
-> **Extend.** The status record describes a staged Lua Black Market with seeded auctions and no world spawn at that
-> point. Bloody Auction House has its own recovery path.
->
-> **Backlog focus.** Verify current Black Market access before expanding its mount catalog.
->
-> - [ModuleStatus.md](docs/status/ModuleStatus.md)
-> - [WildernessPouch.cpp](src/server/game/Combat/WildernessPouch.cpp)
-
 - Sell exclusive mounts as a **gold sink**.
 
 - Keep the general Black Market Auction House, Bloody Auction House (unrecovered Wilderness pouches) and criminal fences/underworld marketplace distinct. Use shared transaction infrastructure but separate inventories, access rules, legal provenance and reward sources. Fences can reject protected or illegitimate assets and may offer legitimate recovery/laundering services where the crime rules allow them (Section 5).
 
 ### Loot Crates
 
-> **Extend.** EsteriaCrates already has server reward pools, persistence and a client addon.
->
-> **Backlog focus.** Check current crate types, keys and presentation before adding tiers and rotations.
->
-> - [EsteriaCrates.cpp](modules/mod-esteria-crates/src/EsteriaCrates.cpp)
-> - [EsteriaCrates](https://github.com/STRHercules/wowdecomp/tree/dc9d0a52/Addons/EsteriaCrates)
-
-- Review whether buying keys with gold should expand as a gold sink, including standard and premium keys.
-- Compare current loot pools with the proposed balance of basic rewards and rarer drops.
-- Proposed tier and reward pool variants:
+- Use as a gold sink: players buy keys with gold to open crates.
+- There will be numerous types of crates each with coorresponding keys and potential contents
+- There will be premium crates with premium keys that have much higher quality base items
+- Most rewards are basic items, with chances at rarer rewards.
+- Crate tiers:
   1. Basic.
   2. Rare.
   3. Epic.
@@ -1990,30 +1579,19 @@ Replace the standard **open-corpse-container loot experience** for eligible PvE 
 
 ### Diablo-style Gambling Vendor
 
-> **Extend.** Esteria Casino has house games and crates already offer randomized items.
->
-> **Backlog focus.** Define the remaining item gambling rules and select the existing surface to extend.
->
-> - [mod-esteria-casino](modules/mod-esteria-casino/README.md)
-> - [EsteriaCrates.cpp](modules/mod-esteria-crates/src/EsteriaCrates.cpp)
-
 - Rotate available stock **every time the shop window opens**.
 - Display an unidentified icon instead of showing the item in advance.
 - Increase gold prices as the player spends more that day.
 - Possible rewards include basic, rare, epic, and legendary items, mounts, etc.
 
 ### Server-Wide Lottery
-
-> **Present.** Esteria Casino already implements the lottery.
->
-> **Backlog focus.** Compare proposed ticket pricing, jackpot and draws with the current implementation.
->
-> - [CasinoLottery.cpp](modules/mod-esteria-casino/src/CasinoLottery.cpp)
-
-- Review the existing ticket price, draw schedule, prize pool and payout rules against the original design goals.
-- Keep the casino lottery as the entry point for any future board, reminders or event presentation.
-- Original variant for comparison: multiple gold tickets, a pooled prize, a 30-day draw, a realm announcement and
-  prize collection through an NPC. Review which differences are worth offering through the existing game.
+- Players an buy a ticket for X gold, or multiple tickets
+- Players who purchase tickets are recorded on the server, with how many tickets they have
+- Gold spent on tickets server-wide is placed into an escrow pool
+- Every 30 days a winner is drawn from the ticket holder database
+    - When the winner is drawn, announce to the server the winner and their winnings
+    - When the winner is drawn, the winner can go to the lottery NPC to redeem their gold
+    - When the winner is drawn, the ticket holder table is cleared and the lottery starts over
 
 ### Turn Junk into XP
 - Generate random zone-specific bounties for gray/junk items.
@@ -2030,16 +1608,9 @@ Create a **single, universal shop currency** for Esteria's cosmetic and convenie
 - Store balances and purchases server-side, validate every debit/credit, and prevent duplicate grants or inconsistent balances across characters.
 - Keep **combat power, competitive advantage, and core progression** outside the convenience catalog unless deliberately addressed by a separate balance decision.
 
-> **Design dependency:** Verify whether the target realm has Trading Post balances and rewards. Define migration before changing any active wallet.
+> **Design dependency:** Decide how existing Trading Post balances and rewards migrate before replacing its currency; avoid leaving players with unusable earned tokens.
 
 ### Trading Post
-
-> **Source gap.** The checkout contains the Trading Post specification.
->
-> **Backlog focus.** Verify live rotation and wallet state before planning a currency migration.
->
-> - [ESTERIA — Retail World of Warcraft Trading Post Implementation.md](docs/ESTERIA%20%E2%80%94%20Retail%20World%20of%20Warcraft%20Trading%20Post%20Implementation.md)
-
 - Rotate exclusive mounts and cosmetics.
 - Integrate its rewards and wallet with the [universal cosmetic & convenience currency](#universal-cosmetic--convenience-currency).
 - Earn its currency by participating in:
@@ -2099,23 +1670,14 @@ Introduce **fictional drugs or chems**, inspired by the tradeoffs of *Skyrim* an
 
 ### Gambling, Casinos & Gold-Wagering Minigames
 
-> **Extend.** Casino already implements Blackjack, Slots, Goblin Dice, Chess, Checkers, Texas Hold’em and the
-> lottery. Arcade has its own module.
->
-> **Backlog focus.** Tie new games and venues to the existing settlement and permission paths.
->
-> - [mod-esteria-casino](modules/mod-esteria-casino/README.md)
-> - [mod-esteria-arcade](modules/mod-esteria-arcade/README.md)
-> - [EsteriaCasino](https://github.com/STRHercules/wowdecomp/tree/dc9d0a52/Addons/EsteriaCasino)
-
-Expand in-world casinos and server-run minigames around the existing **in-game gold stakes**, rules and payout paths.
+Build optional **in-world casinos and player-versus-player wagering** around server-run minigames. Unlike purely recreational housing table games, this system supports actual **in-game gold stakes**, with clearly defined rules, payouts, and protections against scams or gold duplication.
 
 #### Supported Games
 
-- **Chess and checkers:** Extend the existing wagered games with spectator access and any missing timer controls.
-- **Card games:** Build on the existing card-game surface with original Azeroth-themed rules and server-validated turns or draws.
-- **Slot machines:** Extend the existing game to more venues and expose its prize table where players choose a stake.
-- **Quick games:** Use existing Goblin Dice as a baseline for other short, low-stakes games.
+- **Chess and checkers:** Challenge another player, agree to a gold stake, take turns, and finish a rules-enforced match. Include a spectator mode and configurable move timer.
+- **Card games:** Introduce one or more original Azeroth-themed games with public rules, supported hands/decks, and server-validated turns or draws.
+- **Slot machines:** Place interactive machines in casino venues, using server-authoritative randomized results and a published prize table.
+- **Dice or other quick games (optional):** Offer short, low-stakes matches for players who do not want a full board-game session.
 - Use themed tables, dealers, machine models, animations, sounds, and a dedicated lightweight UI showing stakes, rules, turns, and outcomes.
 
 #### Gold Wagers & Settlement
@@ -2151,36 +1713,11 @@ Expand in-world casinos and server-run minigames around the existing **in-game g
 
 ## 8. Housing, Guilds & Professions
 
-<details>
-<summary>Topics in this section</summary>
-
-- [Deployable Camps & Garrisons](#deployable-camps--garrisons)
-- [Property & Ownership](#property--ownership)
-- [Interactive Home & Atmosphere](#interactive-home--atmosphere)
-- [Social & Collaborative Experiences](#social--collaborative-experiences)
-- [Housing Creation & Decor Progression](#housing-creation--decor-progression)
-- [Tinkering — Player-Owned Automatons & Production Lines](#tinkering--player-owned-automatons--production-lines)
-- [Functional Rooms & Optional Activities](#functional-rooms--optional-activities)
-- [Player Businesses & Entertainment Venues](#player-businesses--entertainment-venues)
-- [Player-Run Jobs & NPC Role Replacement — FiveM Inspiration](#player-run-jobs--npc-role-replacement--fivem-inspiration)
-- [Guild Progression](#guild-progression)
-
-</details>
-
 Expand Esteria housing beyond static decoration with customizable environments, collaborative building, social venues, decor progression, and optional interactive activities. The features below are **concepts**, not a finalized implementation order.
 
 **Housing sections:** [Deployable camps & Garrisons](#deployable-camps--garrisons) · [Property & ownership](#property--ownership) · [Interactive home & atmosphere](#interactive-home--atmosphere) · [Social & collaborative experiences](#social--collaborative-experiences) · [Housing creation & decor progression](#housing-creation--decor-progression) · [Functional rooms & optional activities](#functional-rooms--optional-activities) · [Guild progression](#guild-progression)
 
 ### Deployable Camps & Garrisons
-
-> **Extend.** Garrison has plots, construction, followers, missions and client UI. Loyal Steed has camp gameplay.
->
-> **Backlog focus.** Explore persistent portable camps, placement outside authored locations and the proposed
-> housing hybrid.
->
-> - [mod-esteria-garrison](modules/mod-esteria-garrison/README.md)
-> - [EsteriaGarrison](https://github.com/STRHercules/wowdecomp/tree/dc9d0a52/Addons/EsteriaGarrison)
-> - [mod-loyal-steed](modules/mod-loyal-steed/README.md)
 
 #### Deployable C.A.M.P.s — Fallout 76 Inspiration
 
@@ -2215,13 +1752,6 @@ Combine the **freeform decorating, object placement, and collection systems of r
 
 #### Place Houses Almost Anywhere
 
-> **Extend.** Housing already uses neighborhood plots and outdoor decoration.
->
-> **Backlog focus.** Define land rules and map constraints for placement beyond authored plots.
->
-> - [mod_esteria_housing.cpp](modules/mod-esteria-housing/src/mod_esteria_housing.cpp)
-> - [Plot.lua](https://github.com/STRHercules/wowdecomp/blob/dc9d0a52/Addons/EsteriaHousing/Plot.lua)
-
 - Allow players to place houses in the open world **within reasonable restrictions**.
 - Consider excluding cities and placement areas that would interfere with:
   - Quests and events.
@@ -2239,13 +1769,6 @@ Combine the **freeform decorating, object placement, and collection systems of r
 - Apply instance-level stolen provenance to eligible furniture/art and ship decor when they become transferable inventory; avoid duplication between placed objects, storage, mail and listings. See Section 5.
 
 #### Housing Mission Board
-
-> **Extend.** Garrison has missions and housing has a crafting commission board.
->
-> **Backlog focus.** Define housing missions as an integration or a new mission type.
->
-> - [mod-esteria-garrison](modules/mod-esteria-garrison/README.md)
-> - [HousingCommerce.inc](modules/mod-esteria-housing/src/HousingCommerce.inc)
 
 - Add a placeable housing mission board similar to the retail Garrison mission board.
 - Send units/ships on missions for XP, loot, and other rewards.
@@ -2314,12 +1837,6 @@ Combine the **freeform decorating, object placement, and collection systems of r
 
 #### Functional Doors & Secret Doors
 
-> **Extend.** Housing rooms have door sockets, frames and fixtures.
->
-> **Backlog focus.** Expand interactive locks, hidden triggers and permissions where needed.
->
-> - [HousingRooms.h](modules/mod-esteria-housing/src/HousingRooms.h)
-
 Let builders place doors that operate as interactive objects rather than static decorations.
 
 - Open, close, lock, or unlock doors through player interaction.
@@ -2330,12 +1847,6 @@ Let builders place doors that operate as interactive objects rather than static 
 - Validate passage and lock states **server-side**, so unauthorized players cannot bypass restricted areas.
 
 #### Jukebox
-
-> **Source gap.** Everlook Radio provides client audio streaming.
->
-> **Backlog focus.** A furniture jukebox with local scope and playlist controls is separate work.
->
-> - [EverlookRadio.cpp](https://github.com/STRHercules/wowdecomp/blob/dc9d0a52/Extensions/EverlookRadio/src/EverlookRadio.cpp)
 
 Place a music player that controls the property's ambient soundtrack.
 
@@ -2419,32 +1930,18 @@ Allow homeowners to place a guestbook for visitors to leave messages.
 
 #### Co-Decorating
 
-> **Source gap.** Housing exposes guest access and owner edit checks.
->
-> **Backlog focus.** Verify or build delegated edit permissions, attribution and revocation.
->
-> - [HousingRules.h](modules/mod-esteria-housing/src/HousingRules.h)
-> - [HousingWire.h](modules/mod-esteria-housing/src/HousingWire.h)
-
 Let homeowners invite others to help decorate without transferring ownership of the property.
 
 - Add a separate **edit permission** beside existing visitor access, granting decoration rights to selected party/raid members, friends, or guild members, independently of who may visit.
 - Trusted decorators can place, move, rotate, scale, and store decor inside and outside the house, using the **owner's decor budget**.
 - Decor placed by a helper comes from the **helper's storage**; storing that piece returns it to **whoever placed it**.
 - Room layout, house style and parts, plot placement, upgrades, and permissions remain **owner-only**.
-- Verify what actor data the placement history retains. Record the editor for delegated placement, changes and undo.
+- Record who placed or changed each piece (the existing edit log keeps the placing character) so owners can review and undo changes.
 - Revoking edit permission takes effect **immediately**, including for anyone currently editing.
 
 ### Housing Creation & Decor Progression
 
 #### Housing Blueprints
-
-> **Extend.** Garrisons have building blueprints and housing has a room layout editor.
->
-> **Backlog focus.** Reusable, shareable home layouts are a distinct proposed capability.
->
-> - [mod-esteria-garrison](modules/mod-esteria-garrison/README.md)
-> - [Layout.lua](https://github.com/STRHercules/wowdecomp/blob/dc9d0a52/Addons/EsteriaHousing/Layout.lua)
 
 Allow builders to save and reuse **furniture layouts and room designs**.
 
@@ -2472,13 +1969,6 @@ Make collecting decor part of play instead of buying everything for gold from th
 > **Design dependency:** Both house-level progression and the proposed Homemaker/Landlord profession affect housing capacity. Decide how their limits and unlocks interact before implementing them.
 
 #### Retail Decor Coverage
-
-> **Extend.** Housing has a decor asset inventory and client collection UI.
->
-> **Backlog focus.** Fill catalog gaps and verify placement and acquisition for each new set.
->
-> - [existing-assets.md](https://github.com/STRHercules/wowdecomp/blob/dc9d0a52/docs/housing/existing-assets.md)
-> - [Collections.lua](https://github.com/STRHercules/wowdecomp/blob/dc9d0a52/Addons/EsteriaHousing/Collections.lua)
 
 Close the remaining gaps in the retail decor catalog.
 
@@ -2590,20 +2080,9 @@ Introduce placeable, interactive games for social spaces.
 
 ### Player Businesses & Entertainment Venues
 
-> **Extend.** Housing Commerce already has shops, listings and commissions. Household code implements selected
-> placed services.
->
-> **Backlog focus.** Extend business types and discovery around existing transactions and permissions.
->
-> - [HousingCommerce.inc](modules/mod-esteria-housing/src/HousingCommerce.inc)
-> - [HousingHousehold.inc](modules/mod-esteria-housing/src/HousingHousehold.inc)
-
-- Build on existing housing shops, commissions and placed services. Proposed business types include general stores,
-  blacksmiths, alchemy and enchanting services, portal agencies, taverns, hotels, furniture shops, galleries, arcades,
-  museums, pet shops, transportation, bounty agencies, player auction services and equipment rental.
+- Build on existing shops, taverns and offline sales: general stores, blacksmiths, alchemy/enchanting services, portal agencies, restaurants, hotels, furniture shops, art galleries, arcades, museums, pet shops, transportation, bounty agencies, player auction services and equipment rental.
 - Entertainment venues may include movie theaters, casinos (in-game-only wagering under Section 7), music halls, comedy clubs, fighting arenas and racing venues. Owners can configure access/admission, opening hours, announcements, tournaments and permitted prizes.
-- Reuse stock, listings, display cases and sale records. Extend business management with employee permissions,
-  opening hours, advertising, reviews, supplier contracts, wholesale purchasing and optional operating expenses.
+- Add business management: stock, sales history, revenue, employee permissions, opening hours, offline sales, advertisements, customer reviews, reputation, supplier contracts, wholesale purchasing, display cases, receipts and optional operating expenses.
 - Support synced group video, arcade leaderboards (cabinet-local and server-wide), collectible arcade cartridges, cabinet appearances, trivia, billiards/board games, collectible records, instruments, performances/concerts and player-created treasure hunts. Use eligible/authorized game and audio assets.
 - Add player-written books (publish, collect, sell, display) and museums showcasing historical items, trophies and achievements. Treat user content and reviews as moderated, reportable and rate-limited.
 - Extend player contracts to hiring gatherers, decorators, crafters, artists, fishing suppliers, caravan escorts and tournament organizers; validate server-verifiable milestones and escrow payment. Manual service disputes require defined rules.
@@ -2663,26 +2142,7 @@ Let a player **take over the role of an eligible NPC** and become the actual int
 
 ## 9. Hunter & Warlock Pets
 
-<details>
-<summary>Topics in this section</summary>
-
-- [Expanded Tameable Families](#expanded-tameable-families)
-- [Expanded Pet Storage](#expanded-pet-storage)
-- [Combat Pet Genetics — Individual Values, Effort & Breeding](#combat-pet-genetics--individual-values-effort--breeding)
-- [Combat Pet UI, Remote Storage & Multi-Pet Teams](#combat-pet-ui-remote-storage--multi-pet-teams)
-- [Pet Codex / Pokédex](#pet-codex--pokédex)
-- [Necromancy — A Dedicated Crafting & Summoning Profession](#necromancy--a-dedicated-crafting--summoning-profession)
-
-</details>
-
 ### Expanded Tameable Families
-
-> **Extend.** Beastmaster already supports configurable normal, rare and exotic adoption.
->
-> **Backlog focus.** Check actual family and template coverage before adding more. Treat rideable pets as separate
-> work.
->
-> - [mod-npc-beastmaster](modules/mod-npc-beastmaster/README.md)
 
 - Add taming for:
   - Demons.
@@ -2697,23 +2157,10 @@ Let a player **take over the role of an eligible NPC** and become the actual int
 
 ### Expanded Pet Storage
 
-> **Extend.** Beastmaster tracks adopted pets and provides management actions.
->
-> **Backlog focus.** Decide how storage capacity and remote access extend the current pet records.
->
-> - [mod-npc-beastmaster](modules/mod-npc-beastmaster/README.md)
-
 - Uncap combat-pet storage, with remote access and persistent identities.
 - Replace the default Stable Master interface with a **Pokémon-style pet bank**; see [Combat Pet UI, Remote Storage & Multi-Pet Teams](#combat-pet-ui-remote-storage--multi-pet-teams).
 
 ### Combat Pet Genetics — Individual Values, Effort & Breeding
-
-> **Source gap.** Battlemon already has individual stats and breeding.
->
-> **Backlog focus.** Normal hunter and warlock combat pets need their own integration.
->
-> - [mod-battlemon](modules/mod-battlemon/README.md)
-> - [mod-npc-beastmaster](modules/mod-npc-beastmaster/README.md)
 
 Extend tameable **combat pets** with a Pokémon-inspired **IV/EV-style development system**, independently of the separate Battlemon collectible Pokémon game.
 
@@ -2772,17 +2219,6 @@ Explore **Necromancy as a genuine profession/progression path**, rather than sim
 
 ## 10. Companion Pets & Hired Companions
 
-<details>
-<summary>Topics in this section</summary>
-
-- [Premium Companion Pet Services](#premium-companion-pet-services)
-- [Companion Pet Overhaul](#companion-pet-overhaul)
-- [Journey Companion System](#journey-companion-system)
-- [Mercenaries, Expeditions & Residential Creature Taming](#mercenaries-expeditions--residential-creature-taming)
-- [Rent Your Alternate Characters as Player-Hired Bots](#rent-your-alternate-characters-as-player-hired-bots)
-
-</details>
-
 ### Premium Companion Pet Services
 
 - Premium companion pets with useful services:
@@ -2792,13 +2228,6 @@ Explore **Necromancy as a genuine profession/progression path**, rather than sim
   - Trainer.
 
 ### Companion Pet Overhaul
-
-> **Extend.** Manastorm Loot Pet already provides corpse looting.
->
-> **Backlog focus.** Tie ground pickup to physical loot availability and scope pet care or levels separately.
->
-> - [mod-mana-loot-pet](modules/mod-mana-loot-pet/README.md)
-> - [MANASTORM_INTEGRATION.md](https://github.com/STRHercules/wowdecomp/blob/dc9d0a52/docs/MANASTORM_INTEGRATION.md)
 
 - Give noncombat companion pets practical functions:
   - Loot eligible nearby **world drops / ground pickups**, replacing corpse looting when Diablo-style loot is enabled.
@@ -2872,13 +2301,6 @@ Explore **Necromancy as a genuine profession/progression path**, rather than sim
 
 ### Rent Your Alternate Characters as Player-Hired Bots
 
-> **Source gap.** Playerbots and the CharacterSwap extension provide related character and bot facilities.
->
-> **Backlog focus.** Paid rental, consent, downtime, snapshotting and earnings are separate mechanics.
->
-> - [mod-playerbots](modules/mod-playerbots/README.md)
-> - [CharacterSwap](https://github.com/STRHercules/wowdecomp/tree/dc9d0a52/Extensions/CharacterSwap)
-
 Allow a player to offer **their own alternate characters** as AI-controlled mercenaries that **other players can hire**—a character-based extension of the Journey Companion system.
 
 - Owners opt in individual eligible alts and post hire terms (fee, duration, role, supported activities, and availability) in an in-game mercenary marketplace.
@@ -2896,76 +2318,36 @@ Allow a player to offer **their own alternate characters** as AI-controlled merc
 
 ## 11. Battlemon / Pokémon
 
-<details>
-<summary>Topics in this section</summary>
-
-- [Spawning & Progression](#spawning--progression)
-- [Overworld Interaction](#overworld-interaction)
-- [Items & Services](#items--services)
-- [Trading & Battling](#trading--battling)
-- [Pokémon as WoW Items](#pokémon-as-wow-items)
-
-</details>
-
 ### Spawning & Progression
-
-> **Extend.** Battlemon has overworld encounters, IVs, EVs, natures, breeding and Trainer profession gates. Its
-> README also documents a profession-linked Ditto companion.
->
-> **Backlog focus.** Tune spawning and progression, and verify the current profession workflow.
->
-> - [mod-battlemon](modules/mod-battlemon/README.md)
-> - [BattlemonBreeding.cpp](modules/mod-battlemon/src/BattlemonBreeding.cpp)
-> - [BattlemonTrainerProgression.h](modules/mod-battlemon/src/BattlemonTrainerProgression.h)
 
 - Rework Pokémon spawns for more logical placement.
   - Add an admin addon panel with spawn configuration controls.
 - Use move-learning behavior similar to the mainline Pokémon games.
 - Rebalance stats, base values, and growth curves.
-- Retain **IVs/EVs** and breeding. Tune balance and verify the current Trainer profession workflow from enrollment to progression.
+- Include **IVs/EVs**.
+- Add breeding.
+- Implement the **Pokémon Trainer profession** (present in source, but not implemented).
 
 ### Overworld Interaction
 
-> **Present.** Battlemon already has a persistent selected follower.
->
-> **Backlog focus.** Improve discovery, control or behavior where needed.
->
-> - [mod-battlemon](modules/mod-battlemon/README.md)
-
-- Improve discovery and controls for the existing persistent follower.
+- Let the player choose a Pokémon to follow them around the world.
 
 ### Items & Services
 
-> **Present.** Battlemon Center services, supplies and digital storage already exist in source.
->
-> **Backlog focus.** Expand stock and service UI as needed.
->
-> - [BattlemonCenter.cpp](modules/mod-battlemon/src/BattlemonCenter.cpp)
-> - [mod-battlemon](modules/mod-battlemon/README.md)
-
-- Build on the existing Pokémon Center, vendors, consumables and digital storage.
-- Expand stock, presentation and service coverage where the current Center falls short.
+- Pokémon item vendors.
+- Potions, Poké Balls, berries, etc.
+- **PokéCenter**.
+- **Poké Box** for digital Pokémon storage.
 
 ### Trading & Battling
 
-> **Extend.** Battlemon has world battles, player and bot duels, and transferable sealed Pokémon.
->
-> **Backlog focus.** Explore direct roster trades and remote matchmaking as additional features.
->
-> - [mod-battlemon](modules/mod-battlemon/README.md)
-
-- Retain local duels and sealed Poké Ball transfers. Evaluate direct roster trades and remote battle matchmaking as extensions.
+- Trade Pokémon directly with nearby players or remotely.
+- Battle players directly or remotely.
 
 ### Pokémon as WoW Items
 
-> **Present.** Stored Pokémon can be sealed in items that support trade, mail and auction. Species coverage has
-> documented limits.
->
-> **Backlog focus.** Extend custom species coverage and verify redemption and recovery paths.
->
-> - [mod-battlemon](modules/mod-battlemon/README.md)
-
-- Preserve existing sealed Poké Balls and Auction House support. Verify custom-species coverage and recovery after trade, mail or auction transitions.
+- Represent captured Pokémon as WoW items (Poké Balls containing their Pokémon).
+- Permit those items to be sold on the **Auction House**.
 
 ---
 
@@ -2973,25 +2355,11 @@ Allow a player to offer **their own alternate characters** as AI-controlled merc
 
 ### Seasonal Content & Rewards
 
-> **Extend.** SeasonPass already has seasons, points, tiers and a client UI.
->
-> **Backlog focus.** Add seasonal activities and rotations through the existing framework.
->
-> - [seasonpass.conf.dist](modules/mod-seasonpass/conf/seasonpass.conf.dist)
-> - [SeasonPass.lua](modules/mod-seasonpass/SeasonPassUI/SeasonPass.lua)
-
 - Refine existing seasonal activities and their rewards.
 
 ### XP Weekends
 
-> **Extend.** SeasonPass already applies Saturday/Sunday multipliers to pass points and tracked character XP.
->
-> **Backlog focus.** Extend the fixed weekly window with a custom schedule or an event override if needed.
->
-> - [seasonpass.conf.dist](modules/mod-seasonpass/conf/seasonpass.conf.dist)
-> - [SeasonPass.cpp](modules/mod-seasonpass/src/SeasonPass.cpp#L1300)
-
-- Keep the existing enable setting and XP multiplier. Consider a custom schedule or operator override.
+- Support an XP weekend event with a configurable schedule **or** a manual on/off toggle.
 
 ---
 
@@ -3034,10 +2402,7 @@ These concepts create multiple legitimate forms of endgame: raiding, weapon mast
 
 ### Crime & Justice Development Sequence
 
-A proposed sequence for the Crime & Justice career. The phases use qualitative complexity. A first playable test
-could use one shop, one witness, one local fine and one fence, with feedback in the current Crime window. Keep
-local NPC enforcement independent of player attack rights and use criminal reputation for underworld access.
-The larger phases below retain the original design scope.
+A separate, source-informed proposed sequence for the expanded Crime & Justice career. Relative complexity is qualitative, not a delivery estimate, and no build or runtime audit was performed. Retain the earlier general roadmap below as a separate brainstorming snapshot.
 
 | Phase | Scope | Relative complexity |
 | --- | --- | --- |
@@ -3110,7 +2475,7 @@ The following idea remains a placeholder for later definition:
 
 **Previously expanded from the original notes:** [Nat Pagle fishing](#nat-pagle--fishing-challenges-bounties--unique-rewards) · [Fictional drugs / chems](#fictional-drugs--riskreward-consumables) · [Casinos and gold wagering](#gambling-casinos--gold-wagering-minigames).
 
-**Additional November 2026 brainstorm ideas:** Integrated into the existing topical sections above rather than appended as an unorganized list. Expanded progression, duels, crime, housing, economy, client features, Sailing and Woodworking are included. The remaining proposals are design goals. Seamless sailing between all three continents and combined wood gathering and furniture crafting remain explicit concepts.
+**Additional November 2026 brainstorm ideas:** Integrated into the existing topical sections above rather than appended as an unorganized list. Expanded progression, duels, crime, housing, economy, client features, Sailing and Woodworking are included. All additions remain **concept proposals**, not approved implementation requirements; seamless sailing between all three continents and combined wood gathering/furniture crafting are explicit design goals.
 
 ---
 
