@@ -108,6 +108,12 @@ BOUNDARY_SQL = HERE.parent / "data" / "sql" / "db-world" / "seamless_ocean_bound
 ADOPT, STREAM = 1, 0  # SwapMode values in SeamlessOcean.cpp
 
 
+def touches_land(plan: dict, land: set, x: int, y: int) -> bool:
+    """A neighbour (8-way) is a coast copy or a continent tile the sea map does not carry."""
+    return any(plan.get(n) == "coast" or (n in land and n not in plan)
+               for n in ((x + i, y + j) for i in (-1, 0, 1) for j in (-1, 0, 1)) if n != (x, y))
+
+
 def boundary_rules(plans: dict[int, dict], parents: dict[int, set]) -> dict[tuple, tuple]:
     """(map, x, y) -> (to_map, mode, dx, dy): the map a player in that tile belongs on, when it is not `map`.
 
@@ -128,6 +134,10 @@ def boundary_rules(plans: dict[int, dict], parents: dict[int, set]) -> dict[tupl
                 rules[(sea.map_id, x, y)] = (dest, STREAM, dx, dy)
             elif kind == "coast":
                 rules[(sea.map_id, x, y)] = (sea.parent_id, ADOPT, 0.0, 0.0)
+            elif kind == "sea" and touches_land(plan, land, x, y):
+                # Neutral band: whoever is here stays on their map, so sailing along a jagged coast does not flip
+                # sea <-> continent at every tile edge (hysteresis of a tile instead of 2 * MARGIN).
+                continue
             elif sea.parent_id is not None:
                 rules[(sea.parent_id, x, y)] = (sea.map_id, ADOPT, 0.0, 0.0)
         # Continent tiles next to the plan that the sea map still lacks (none since plan_tiles copies neighbours).
