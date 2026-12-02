@@ -11,8 +11,10 @@
 #include "Chat.h"
 #include "CommandScript.h"
 #include "Creature.h"
+#include "CreatureScript.h"
 #include "DatabaseEnv.h"
 #include "DBCStores.h"
+#include "ItemScript.h"
 #include "Log.h"
 #include "Map.h"
 #include "MapMgr.h"
@@ -20,6 +22,7 @@
 #include "Player.h"
 #include "PlayerScript.h"
 #include "ScriptMgr.h"
+#include "ScriptedGossip.h"
 #include "TemporarySummon.h"
 #include "Vehicle.h"
 #include "WorldPacket.h"
@@ -27,6 +30,7 @@
 #include <algorithm>
 #include <iterator>
 #include <mutex>
+#include <set>
 #include <unordered_map>
 
 using namespace Acore::ChatCommands;
@@ -133,9 +137,98 @@ namespace
     constexpr uint32 BoundaryCheckIntervalMs = 250;
     constexpr uint32 HandoffCooldownMs = 2000; // after a completed handoff, before the next may start
 
-    // Seamless Test Ship: a driveable vehicle (data/sql/db-world/seamless_test_ship.sql). The client swims it at the
-    // surface whatever the water-walk flag says, so creature speed_swim sets its speed.
-    constexpr uint32 ShipEntry = 9610000;
+    // Ships are driveable creature vehicles kept at the surface. Hulls were measured moving at run speed (speed_run);
+    // speed_swim is set to the same yd/s in case one swims. The GM test ship (.seamless ship, seamless_test_ship.sql) comes first,
+    // the player hulls (seamless_ships.sql) after it.
+    constexpr uint32 TestShipEntry = 9610000;
+    constexpr uint32 LastShipEntry = 9610099;
+
+    bool IsShipEntry(uint32 entry)
+    {
+        return entry >= TestShipEntry && entry <= LastShipEntry;
+    }
+
+    // Hull tiers are bought at a Shipwright for the whole account (characters `seamless_ship_unlock`). Tiers 3 and 5
+    // wait on retroported art (.agents/plans/seamless-ocean/seamless-ocean.SHIPS.md).
+    struct HullTier
+    {
+        uint8 tier;
+        char const* name;
+        uint8 level;
+        uint32 cost; // copper
+    };
+
+    constexpr HullTier HullTiers[] =
+    {
+        { 1, "Rowboat",  20, 0 }, // shortcut: free from the Shipwright; give it from the "Sea Legs" quest later
+        { 2, "Longboat", 40, 250 * GOLD },
+        { 4, "Frigate",  70, 7500 * GOLD }
+    };
+
+    // One creature per art variant; a character sails any variant of a tier its account owns (`seamless_ship`).
+    // turnRate matches the hull's Vehicle row (tools/make_test_map.py HULLS).
+    struct Hull
+    {
+        uint32 entry;
+        uint8 tier;
+        char const* name;
+        float draft;    // least water depth (yd) the whistle calls it into
+        float turnRate; // rad/s
+    };
+
+    constexpr Hull Hulls[] =
+    {
+        { 9610001, 1, "Stormwind Rowboat",   1.0f, 3.142f },
+        { 9610002, 1, "Silvermoon Rowboat",  1.0f, 3.142f },
+        { 9610003, 1, "Darnassian Skiff",    1.0f, 3.142f },
+        { 9610004, 2, "Vrykul Longboat",     2.0f, 2.0f },
+        { 9610005, 2, "Vrykul Raider",       2.0f, 2.0f },
+        { 9610006, 2, "Tauren Canoe",        1.0f, 2.4f },
+        { 9610007, 4, "Alliance Icebreaker", 4.0f, 1.2f },
+        { 9610008, 4, "Forsaken Frigate",    4.0f, 1.2f }
+    };
+
+    constexpr uint32 WhistleItem = 961050;
+    constexpr uint32 ShipwrightText = 9610100;
+    constexpr float MaxDockHeight = 8.0f; // how far above the water a dock's deck may be
+
+    Hull const* FindHull(uint32 entry)
+    {
+        auto it = std::find_if(std::begin(Hulls), std::end(Hulls), [entry](Hull const& h) { return h.entry == entry; });
+        return it != std::end(Hulls) ? &*it : nullptr;
+    }
+
+    HullTier const* FindTier(uint32 tier)
+    {
+        auto it = std::find_if(std::begin(HullTiers), std::end(HullTiers),
+            [tier](HullTier const& t) { return t.tier == tier; });
+        return it != std::end(HullTiers) ? &*it : nullptr;
+    }
+
+    // shortcut: synchronous character DB reads on a whistle or Shipwright click (rare, one-row lookups); make them
+    // async if they show in map update times.
+    Hull const* ChosenHull(Player* player)
+    {
+        QueryResult result = CharacterDatabase.Query("SELECT `hull` FROM `seamless_ship` WHERE `guid` = {}",
+            player->GetGUID().GetCounter());
+        return result ? FindHull(result->Fetch()[0].Get<uint32>()) : nullptr;
+    }
+
+    std::set<uint8> UnlockedTiers(Player* player)
+    {
+        std::set<uint8> tiers;
+        QueryResult result = CharacterDatabase.Query("SELECT `tier` FROM `seamless_ship_unlock` WHERE `account` = {}",
+            player->GetSession()->GetAccountId());
+
+        if (result)
+        {
+            do
+                tiers.insert(result->Fetch()[0].Get<uint8>());
+            while (result->NextRow());
+        }
+
+        return tiers;
+    }
 
     struct BoundaryState final : DataMap::Base
     {
@@ -155,7 +248,7 @@ namespace
     {
         Unit* base = player->GetVehicleBase();
 
-        if (!base || base->GetEntry() != ShipEntry || base->GetCharmerGUID() != player->GetGUID())
+        if (!base || !IsShipEntry(base->GetEntry()) || base->GetCharmerGUID() != player->GetGUID())
             return nullptr;
 
         return base->ToCreature();
@@ -181,14 +274,14 @@ namespace
 
     // Map::SummonCreature with the driver's fixed ship GUID instead of a generated one (at the player, so the grid
     // is loaded).
-    bool SpawnShip(Player* player, Position const& pos)
+    bool SpawnShip(Player* player, Position const& pos, uint32 entry)
     {
         DespawnShip(player);
 
         Map* map = player->GetMap();
         TempSummon* ship = new TempSummon(nullptr, player->GetGUID());
 
-        if (!ship->Create(ShipCounter(player), map, player->GetPhaseMask(), ShipEntry, 0, pos.GetPositionX(),
+        if (!ship->Create(ShipCounter(player), map, player->GetPhaseMask(), entry, 0, pos.GetPositionX(),
             pos.GetPositionY(), pos.GetPositionZ(), pos.GetOrientation()))
         {
             delete ship;
@@ -210,6 +303,11 @@ namespace
         ship->SetWaterWalking(true);
         player->EnterVehicle(ship, 0);
         ship->SetWaterWalking(true); // again: once the driver's client controls the ship it needs the move packet
+
+        // Forced after boarding, so the change goes to the driver's client, which moves the ship.
+        if (Hull const* hull = FindHull(entry))
+            ship->SetSpeed(MOVE_TURN_RATE, hull->turnRate / float(M_PI), true);
+
         LOG_INFO("module.seamless", "ship {} summoned for {} on map {}, aboard {}, driving {}", ship->GetGUID().ToString(),
             player->GetName(), map->GetId(), player->GetVehicleBase() == ship, DrivenShip(player) != nullptr);
         return true;
@@ -234,7 +332,7 @@ namespace
         return x >= b.minX && x <= b.maxX && y >= b.minY && y <= b.maxY ? &b : nullptr;
     }
 
-    // Swimmers, flyers and the driver of the test ship; no other vehicles or transports.
+    // Swimmers, flyers and ship captains; no other vehicles or transports.
     bool CanCrossBoundary(Player* player)
     {
         return player->IsInWorld() && player->IsAlive() && !player->IsBeingTeleported() && !player->IsInFlight()
@@ -342,9 +440,9 @@ namespace
                 Creature* stale = to->GetCreature((*taken)->GetGUID());
                 LOG_WARN("module.seamless", "{} not relocated to map {}: {} is already there{}", player->GetName(),
                     r.toMap, stale->GetGUID().ToString(),
-                    stale->GetEntry() == ShipEntry ? " (stale ship, removed)" : "");
+                    IsShipEntry(stale->GetEntry()) ? " (stale ship, removed)" : "");
 
-                if (stale->GetEntry() == ShipEntry)
+                if (IsShipEntry(stale->GetEntry()))
                     stale->DespawnOrUnsummon();
 
                 continue;
@@ -555,11 +653,183 @@ public:
             return false;
         }
 
-        if (!SpawnShip(player, player->GetPosition()))
+        if (!SpawnShip(player, player->GetPosition(), TestShipEntry))
         {
-            handler->SendErrorMessage("Could not summon creature {} (is seamless_test_ship.sql applied?).", ShipEntry);
+            handler->SendErrorMessage("Could not summon creature {} (is seamless_test_ship.sql applied?).",
+                TestShipEntry);
             return false;
         }
+
+        return true;
+    }
+};
+
+// Sells hull tiers (account-wide), sets which hull the whistle calls and hands out the whistle.
+class npc_seamless_shipwright : public CreatureScript
+{
+public:
+    npc_seamless_shipwright() : CreatureScript("npc_seamless_shipwright") { }
+
+    enum Actions : uint32
+    {
+        ACTION_CHOOSE_HULL = 1000, // + index into Hulls
+        ACTION_BUY_TIER    = 2000, // + tier
+        ACTION_WHISTLE     = 3000
+    };
+
+    bool OnGossipHello(Player* player, Creature* creature) override
+    {
+        ClearGossipMenuFor(player);
+        std::set<uint8> unlocked = UnlockedTiers(player);
+        Hull const* chosen = ChosenHull(player);
+
+        for (HullTier const& tier : HullTiers)
+        {
+            if (!unlocked.count(tier.tier))
+            {
+                std::string text = tier.cost ? Acore::StringFormat("Buy {} hulls (level {})", tier.name, tier.level)
+                    : Acore::StringFormat("Claim a free {} (level {})", tier.name, tier.level);
+                std::string popup = tier.cost
+                    ? Acore::StringFormat("Buy {} hulls for every character on your account?", tier.name) : "";
+                AddGossipItemFor(player, GOSSIP_ICON_VENDOR, text, GOSSIP_SENDER_MAIN, ACTION_BUY_TIER + tier.tier,
+                    popup, tier.cost, false);
+                continue;
+            }
+
+            for (uint32 i = 0; i < std::size(Hulls); ++i)
+                if (Hulls[i].tier == tier.tier)
+                    AddGossipItemFor(player, GOSSIP_ICON_TAXI, Acore::StringFormat("Sail the {}{}", Hulls[i].name,
+                        chosen == &Hulls[i] ? " (current)" : ""), GOSSIP_SENDER_MAIN, ACTION_CHOOSE_HULL + i);
+        }
+
+        if (!player->HasItemCount(WhistleItem, 1, true))
+            AddGossipItemFor(player, GOSSIP_ICON_CHAT, "I need a Ship's Whistle.", GOSSIP_SENDER_MAIN, ACTION_WHISTLE);
+
+        SendGossipMenuFor(player, ShipwrightText, creature->GetGUID());
+        return true;
+    }
+
+    bool OnGossipSelect(Player* player, Creature* creature, uint32 /*sender*/, uint32 action) override
+    {
+        if (action == ACTION_WHISTLE)
+            GiveWhistle(player);
+        else if (action > ACTION_BUY_TIER && action < ACTION_WHISTLE)
+            BuyTier(player, action - ACTION_BUY_TIER);
+        else if (action >= ACTION_CHOOSE_HULL && action - ACTION_CHOOSE_HULL < std::size(Hulls))
+            Choose(player, Hulls[action - ACTION_CHOOSE_HULL]);
+
+        return OnGossipHello(player, creature);
+    }
+
+private:
+    static void GiveWhistle(Player* player)
+    {
+        if (!player->HasItemCount(WhistleItem, 1, true) && !player->AddItem(WhistleItem, 1))
+            ChatHandler(player->GetSession()).SendNotification("Make room in your bags for the whistle.");
+    }
+
+    static void Choose(Player* player, Hull const& hull)
+    {
+        if (!UnlockedTiers(player).count(hull.tier))
+            return;
+
+        CharacterDatabase.DirectExecute("REPLACE INTO `seamless_ship` (`guid`, `hull`) VALUES ({}, {})",
+            player->GetGUID().GetCounter(), hull.entry);
+
+        if (!GetState(player)->ship.IsEmpty())
+            ChatHandler(player->GetSession()).PSendSysMessage("The {} comes the next time you whistle.", hull.name);
+    }
+
+    static void BuyTier(Player* player, uint32 tierId)
+    {
+        HullTier const* tier = FindTier(tierId);
+        ChatHandler chat(player->GetSession());
+
+        if (!tier || UnlockedTiers(player).count(tier->tier))
+            return;
+
+        if (player->GetLevel() < tier->level)
+        {
+            chat.SendNotification(Acore::StringFormat("You must be level {} to buy a {}.", tier->level, tier->name));
+            return;
+        }
+
+        if (!player->HasEnoughMoney(tier->cost))
+        {
+            chat.SendNotification("You don't have enough gold.");
+            return;
+        }
+
+        player->ModifyMoney(-int32(tier->cost));
+        CharacterDatabase.DirectExecute("INSERT IGNORE INTO `seamless_ship_unlock` (`account`, `tier`) VALUES ({}, {})",
+            player->GetSession()->GetAccountId(), tier->tier);
+        LOG_INFO("module.seamless", "{} bought ship tier {} for {} copper", player->GetName(), tier->tier, tier->cost);
+
+        auto first = std::find_if(std::begin(Hulls), std::end(Hulls),
+            [tier](Hull const& h) { return h.tier == tier->tier; });
+        Choose(player, *first);
+        GiveWhistle(player);
+    }
+};
+
+// Summons the chosen hull beside the player in deep enough water (swimming, or on a dock above it), or sends the
+// current ship away. Returning true keeps the item's carrier spell from being cast.
+class item_seamless_ship_whistle : public ItemScript
+{
+public:
+    item_seamless_ship_whistle() : ItemScript("item_seamless_ship_whistle") { }
+
+    bool OnUse(Player* player, Item* /*item*/, SpellCastTargets const& /*targets*/) override
+    {
+        ChatHandler chat(player->GetSession());
+
+        if (!GetState(player)->ship.IsEmpty())
+        {
+            player->ExitVehicle();
+            DespawnShip(player);
+            return true;
+        }
+
+        Hull const* hull = ChosenHull(player);
+
+        if (!hull)
+        {
+            chat.SendNotification("Visit a Shipwright to choose a ship first.");
+            return true;
+        }
+
+        if (!player->IsAlive() || player->IsInCombat() || player->GetVehicle() || player->GetTransport()
+            || player->IsInFlight() || player->GetMap()->Instanceable())
+        {
+            chat.SendNotification("You can't call your ship right now.");
+            return true;
+        }
+
+        auto liquidAt = [player](float z)
+        {
+            return player->GetMap()->GetLiquidData(player->GetPhaseMask(), player->GetPositionX(),
+                player->GetPositionY(), z, player->GetCollisionHeight(), MAP_LIQUID_TYPE_WATER | MAP_LIQUID_TYPE_OCEAN);
+        };
+
+        // A dock's deck counts as the ground above the water (no liquid); look again from just under the deck, where
+        // the ground is the sea floor.
+        LiquidData liquid = liquidAt(player->GetPositionZ());
+
+        if (liquid.Status == LIQUID_MAP_NO_WATER)
+            liquid = liquidAt(player->GetPositionZ() - 1.0f);
+
+        if (liquid.Status == LIQUID_MAP_NO_WATER || liquid.Level - liquid.DepthLevel < hull->draft
+            || player->GetPositionZ() - liquid.Level > MaxDockHeight)
+        {
+            chat.SendNotification(Acore::StringFormat("Your {} needs deeper water. Swim out or stand on a dock.",
+                hull->name));
+            return true;
+        }
+
+        Position pos(player->GetPositionX(), player->GetPositionY(), liquid.Level, player->GetOrientation());
+
+        if (!SpawnShip(player, pos, hull->entry))
+            chat.SendNotification("Your ship could not come.");
 
         return true;
     }
@@ -588,4 +858,6 @@ void AddSeamlessOceanScripts()
     new SeamlessOceanCommandScript();
     new SeamlessOceanPlayerScript();
     new SeamlessOceanWorldScript();
+    new npc_seamless_shipwright();
+    new item_seamless_ship_whistle();
 }

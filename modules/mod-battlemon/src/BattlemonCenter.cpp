@@ -27,14 +27,7 @@ public:
         ClearGossipMenuFor(player);
         AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Heal my Pokemon party.", GOSSIP_SENDER_MAIN,
             BattlemonCenter::Heal);
-        AddGossipItemFor(player, GOSSIP_ICON_VENDOR, "Browse the Battlemon shop.", GOSSIP_SENDER_MAIN,
-            BattlemonCenter::Shop);
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Manage my Pokemon and moves.", GOSSIP_SENDER_MAIN,
-            BattlemonCenter::Party);
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Seal a stored Pokemon in a Poke Ball.", GOSSIP_SENDER_MAIN,
-            BattlemonCenter::Storage);
-        AddGossipItemFor(player, GOSSIP_ICON_VENDOR, "Buy supplies with Battlemon Points (menu).",
-            GOSSIP_SENDER_MAIN, BattlemonCenter::Supplies);
+        // Shop, party, sealing and supplies live in the Battlemon UI; the NPC only heals and runs the Day Care.
         if (sBattlemonMgr->BreedingEnabled())
             AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Visit the Pokemon Day Care.", GOSSIP_SENDER_MAIN,
                 BattlemonCenter::DayCare);

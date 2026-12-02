@@ -1,16 +1,16 @@
 """Seamless Ocean DBC patch: the sea maps' Map.dbc rows (from make_ocean_maps.SEAS), default lights for the seas
-without a continent (Light.dbc, client only) and the test ship's seats.
+without a continent (Light.dbc, client only) and the ship vehicles (HULLS).
 
-The ship vehicle keeps the steam tank's controls (vehicle 56) with a driver seat placed and framed for the Vrykul
-longboat model (vehicle 27's seats). The first test map, 1460 (a Map.dbc copy of map 0), is retired: install no
-longer adds it and removes its server grids. Run with WoW closed.
+Each ship vehicle keeps the steam tank's controls (vehicle 56) with a driver seat placed and framed for its model
+(the seats of a stock vehicle on the same model, e.g. vehicle 27 for the Vrykul longboat). The first test map, 1460
+(a Map.dbc copy of map 0), is retired: install no longer adds it and removes its server grids. Run with WoW closed.
 
   python -I make_test_map.py plan              # print what would be written
   python -I make_test_map.py install           # client patch MPQ + server SQL files
   python -I make_test_map.py uninstall         # remove the client patch
 
 Server SQL is written to ../data/sql/db-world/ and applied by hand (module SQL is not auto-applied here); apply
-seamless_test_ship_vehicle.sql before seamless_test_ship.sql.
+seamless_ship_vehicles.sql before seamless_test_ship.sql and seamless_ships.sql.
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ from __future__ import annotations
 import subprocess
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
@@ -30,10 +31,9 @@ CLIENT_DATA = Path(r"G:\3.3.5a - Dev\Data")
 PATCH = CLIENT_DATA / ("Patch-" + "Z" * 31 + "SeamlessOcean.MPQ")
 CONTAINER = "housing-stage"
 SERVER_DATA = "/azerothcore/env/dist/data"
-SHIP_SQL_FILE = HERE.parent / "data" / "sql" / "db-world" / "seamless_test_ship_vehicle.sql"
+SHIP_SQL_FILE = HERE.parent / "data" / "sql" / "db-world" / "seamless_ship_vehicles.sql"
 SEA_SQL_FILE = HERE.parent / "data" / "sql" / "db-world" / "seamless_ocean_maps.sql"
-SHIP_VEHICLE = 914600  # free in client DBCs (custom rows end at 910015) and in vehicle_dbc / vehicleseat_dbc
-SHIP_SEAT = 914600
+SHIP_VEHICLE = 914600  # test ship; hulls follow (HULLS). Custom rows elsewhere end at 910015.
 CONTROL_VEHICLE = 56   # Alliance Steam Tank: driver seat that can steer, vehicle UI
 MODEL_VEHICLE = 27     # Vrykul Landing Ship: seats attached to the longboat model (display 23278)
 DB_CONTAINER = "ac-database"
@@ -121,8 +121,15 @@ def open_sea_skies(light: lib.Dbc, params: lib.Dbc, ints: lib.Dbc, floats: lib.D
     return changed
 
 
+def client_files() -> lib.ClientFiles:
+    """The client's archives without our own patch: install rebuilds it from what lies underneath."""
+    cf = lib.ClientFiles(CLIENT_DATA, HERE)
+    cf.archives = [a for a in cf.archives if a.name.lower() != PATCH.name.lower()]
+    return cf.open()
+
+
 def client_map_dbc() -> tuple[bytes, str]:
-    cf = lib.ClientFiles(CLIENT_DATA, HERE).open()
+    cf = client_files()
     data = cf.read("DBFilesClient\\Map.dbc")
     if data is None:
         raise SystemExit("client Map.dbc not found")
@@ -146,28 +153,69 @@ def client_dbc(cf: lib.ClientFiles, name: str) -> lib.Dbc:
     return lib.Dbc(data)
 
 
-def ship_rows(veh: lib.Dbc, seat: lib.Dbc) -> tuple[list[int], list[int]]:
-    """New Vehicle + driver VehicleSeat rows: controls from CONTROL_VEHICLE, placement/camera from MODEL_VEHICLE."""
-    if veh.get(SHIP_VEHICLE) is not None or seat.get(SHIP_SEAT) is not None:
-        raise SystemExit(f"Vehicle/seat {SHIP_VEHICLE}/{SHIP_SEAT} already exists; pick other ids")
-    ctrl, model = veh.get(CONTROL_VEHICLE), veh.get(MODEL_VEHICLE)
+class Hull(NamedTuple):
+    """A player ship's Vehicle row: seats from the model's own vehicle, driver controls from CONTROL_VEHICLE."""
+    vehicle: int                  # new Vehicle.dbc id; its driver seat gets the same VehicleSeat id
+    model: int                    # vehicle whose seats are attached to this hull's model
+    turn: float | None            # m_turnSpeed (rad/s); None keeps the steam tank's
+    zoom: tuple[float, float, float]  # driver camera: entering zoom, min, max
+    extra: tuple[tuple[float, float, float], ...] = ()  # more passenger seats: offsets from the last seat's attachment
+
+
+# Player hulls (SeamlessOcean.cpp Hulls); passenger seats per tier: rowboat 1, canoe 3, longboat 6, frigate 7.
+HULLS = [
+    Hull(914600, MODEL_VEHICLE, None, (25.0, 8.0, 45.0)),                    # GM test ship (longboat)
+    Hull(914601, 548, 3.142, (12.0, 4.0, 30.0)),                             # rowboat (human)
+    Hull(914602, 616, 3.142, (12.0, 4.0, 30.0)),                             # rowboat (blood elf)
+    Hull(914603, 615, 3.142, (12.0, 4.0, 30.0)),                             # skiff (night elf)
+    Hull(914604, MODEL_VEHICLE, 2.0, (25.0, 8.0, 45.0)),                     # Vrykul longboats
+    Hull(914605, 88, 2.4, (14.0, 5.0, 30.0), ((1.5, 0.0, 0.0), (-1.5, 0.0, 0.0), (-3.0, 0.0, 0.0))),  # canoe
+    Hull(914606, 472, 1.2, (45.0, 15.0, 90.0), ((30.0, -10.0, 12.0), (20.0, 10.0, 10.0), (-5.0, 0.0, 12.0))),
+    Hull(914607, 471, 1.2, (45.0, 15.0, 90.0), ((25.0, -10.0, 10.0), (20.0, 10.0, 10.0), (5.0, 5.0, 15.0))),
+]
+EXTRA_SEAT = 914611  # first id for the extra passenger seats
+
+
+def hull_rows(veh: lib.Dbc, seat: lib.Dbc) -> tuple[list[list[int]], list[list[int]]]:
+    """New Vehicle rows and the VehicleSeat rows they add (driver seats, extra passenger seats)."""
+    vrows, srows, next_extra = [], [], EXTRA_SEAT
+    ctrl = veh.get(CONTROL_VEHICLE)
     driver = seat.get(ctrl[6])
-    srow = list(seat.get(model[6]))
-    srow[0] = SHIP_SEAT
-    for i in (1, 41, 44, 45):  # Flags (CAN_CONTROL...), VehicleAbilityDisplay, UiSkin, FlagsB
-        srow[i] = driver[i]
-    # Both source seats lock the camera near the seat; let the driver zoom out over the longboat.
-    srow[1] |= 0x01000000  # VEHICLE_SEAT_FLAG_ENABLE_VEHICLE_ZOOM
-    srow[55:58] = [lib.f2u(25.0), lib.f2u(8.0), lib.f2u(45.0)]  # CameraEnteringZoom, CameraSeatZoomMin/Max
-    vrow = list(ctrl)
-    vrow[0] = SHIP_VEHICLE
-    vrow[6:14] = [SHIP_SEAT] + list(model[7:14])  # passengers keep the landing ship's own seats
-    for i in (14, 17, 33):  # mouse-look pitch, camera pitch/yaw offsets
-        vrow[i] = model[i]
-    # CameraFadeDistScalarMin/Max: the client fades the vehicle while the camera is within scalar x model radius;
-    # the longboat is so large that 1.0/1.5 hid it (and its driver) permanently.
-    vrow[15] = vrow[16] = lib.f2u(0.0)
-    return vrow, srow
+    for hull in HULLS:
+        if veh.get(hull.vehicle) is not None or seat.get(hull.vehicle) is not None:
+            raise SystemExit(f"Vehicle/seat {hull.vehicle} already exists; pick other ids")
+        model = veh.get(hull.model)
+        seats = [x for x in model[6:14] if x]
+        srow = list(seat.get(seats[0]))
+        srow[0] = hull.vehicle
+        for i in (1, 41, 44, 45):  # Flags (CAN_CONTROL...), VehicleAbilityDisplay, UiSkin, FlagsB
+            srow[i] = driver[i]
+        # The source seats lock the camera near the seat; let the driver zoom out over the hull.
+        srow[1] |= 0x01000000  # VEHICLE_SEAT_FLAG_ENABLE_VEHICLE_ZOOM
+        srow[55:58] = [lib.f2u(z) for z in hull.zoom]  # CameraEnteringZoom, CameraSeatZoomMin/Max
+        srows.append(srow)
+        ids = [hull.vehicle] + seats[1:]
+        for offset in hull.extra:
+            extra = list(seat.get(seats[-1]))
+            assert seat.get(next_extra) is None, next_extra
+            extra[0] = next_extra
+            extra[3:6] = [lib.f2u(v) for v in offset]  # AttachmentOffsetX/Y/Z
+            srows.append(extra)
+            ids.append(next_extra)
+            next_extra += 1
+        assert len(ids) <= 8, hull
+        vrow = list(ctrl)
+        vrow[0] = hull.vehicle
+        if hull.turn is not None:
+            vrow[2] = lib.f2u(hull.turn)
+        vrow[6:14] = ids + [0] * (8 - len(ids))
+        for i in (14, 17, 33):  # mouse-look pitch, camera pitch/yaw offsets
+            vrow[i] = model[i]
+        # CameraFadeDistScalarMin/Max: the client fades the vehicle while the camera is within scalar x model
+        # radius; the longboat is so large that 1.0/1.5 hid it (and its driver) permanently.
+        vrow[15] = vrow[16] = lib.f2u(0.0)
+        vrows.append(vrow)
+    return vrows, srows
 
 
 def db_columns(table: str) -> list[tuple[str, str]]:
@@ -225,22 +273,22 @@ def main() -> None:
     client.rows.extend(sea_rows(client))
     server = server_map_dbc()
     server_sea_rows = sea_rows(server)
-    cf = lib.ClientFiles(CLIENT_DATA, HERE).open()
+    cf = client_files()
     cveh, cseat = client_dbc(cf, "Vehicle"), client_dbc(cf, "VehicleSeat")
     clight = client_dbc(cf, "Light")
     new_lights = light_rows(clight)
     clight.rows.extend(new_lights)
     lparams, lints, lfloats = (client_dbc(cf, n) for n in ("LightParams", "LightIntBand", "LightFloatBand"))
     skies = open_sea_skies(clight, lparams, lints, lfloats)
-    vrow, seat_row = ship_rows(cveh, cseat)
-    cveh.rows.append(vrow)
-    cseat.rows.append(seat_row)
+    vrows, seat_rows = hull_rows(cveh, cseat)
+    cveh.rows.extend(vrows)
+    cseat.rows.extend(seat_rows)
     sveh, sseat = server_dbc("Vehicle"), server_dbc("VehicleSeat")
-    server_vrow, server_seat_row = ship_rows(sveh, sseat)
+    server_vrows, server_seat_rows = hull_rows(sveh, sseat)
     print(f"client Map.dbc provider: {provider} ({len(client.rows)} rows after add, sea maps "
           f"{[r[0] for r in server_sea_rows]})")
-    print(f"client Vehicle.dbc provider: {cf.provider('DBFilesClient/Vehicle.dbc')}; ship vehicle {SHIP_VEHICLE}, "
-          f"driver seat {SHIP_SEAT} flags {seat_row[1]:#x}, seats {[x for x in vrow[6:14] if x]}")
+    print(f"client Vehicle.dbc provider: {cf.provider('DBFilesClient/Vehicle.dbc')}; hull vehicles "
+          + ", ".join(f"{r[0]} seats {[x for x in r[6:14] if x]}" for r in vrows))
     print(f"client Light.dbc provider: {cf.provider('DBFilesClient/Light.dbc')}; new lights "
           f"{[(r[0], r[1]) for r in new_lights]}; skybox removed: {skies}")
     print(f"patch: {PATCH.name}; server rows from container {CONTAINER}")
@@ -258,11 +306,12 @@ def main() -> None:
     handle = lib.open_ro(PATCH)
     sea_id = server_sea_rows[0][0]
     assert lib.Dbc(storm.read(handle, "DBFilesClient\\Map.dbc")).get(sea_id) is not None, "patch read-back failed"
-    assert lib.Dbc(storm.read(handle, "DBFilesClient\\Vehicle.dbc")).get(SHIP_VEHICLE) == vrow, "read-back failed"
-    SHIP_SQL_FILE.write_text("-- Seamless Test Ship vehicle (generated by tools/make_test_map.py; apply before "
-                             "seamless_test_ship.sql).\n"
-                             + insert_sql("vehicleseat_dbc", db_columns("vehicleseat_dbc"), sseat, server_seat_row)
-                             + insert_sql("vehicle_dbc", db_columns("vehicle_dbc"), sveh, server_vrow),
+    assert lib.Dbc(storm.read(handle, "DBFilesClient\\Vehicle.dbc")).get(SHIP_VEHICLE) == vrows[0], "read-back failed"
+    seat_cols, veh_cols = db_columns("vehicleseat_dbc"), db_columns("vehicle_dbc")
+    SHIP_SQL_FILE.write_text("-- Ship vehicles: the test ship and the player hulls (generated by "
+                             "tools/make_test_map.py; apply before seamless_test_ship.sql and seamless_ships.sql).\n"
+                             + "".join(insert_sql("vehicleseat_dbc", seat_cols, sseat, r) for r in server_seat_rows)
+                             + "".join(insert_sql("vehicle_dbc", veh_cols, sveh, r) for r in server_vrows),
                              encoding="utf-8", newline="\n")
     SEA_SQL_FILE.write_text("-- Seamless Ocean sea maps (generated by tools/make_test_map.py from "
                             "make_ocean_maps.SEAS).\n"

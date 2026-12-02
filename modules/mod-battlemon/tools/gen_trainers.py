@@ -217,12 +217,12 @@ def offset(pos, forward, side):
     return (m, x + forward * math.cos(o) - side * math.sin(o), y + forward * math.sin(o) + side * math.cos(o), z, o)
 
 
-def template(entry, name, subname, display, script):
+def template(entry, name, subname, display, script, npcflag=1):
     return [
         f'DELETE FROM `creature_template` WHERE `entry` = {entry};',
         'INSERT INTO `creature_template` (`entry`, `name`, `subname`, `minlevel`, `maxlevel`, `faction`, `npcflag`, '
         '`speed_walk`, `speed_run`, `unit_class`, `type`, `flags_extra`, `ScriptName`) VALUES '
-        f'({entry}, {q(name)}, {q(subname)}, 80, 80, 35, 1, 1, 1.14286, 1, 7, 2, {q(script)});',
+        f'({entry}, {q(name)}, {q(subname)}, 80, 80, 35, {npcflag}, 1, 1.14286, 1, 7, 2, {q(script)});',
         f'DELETE FROM `creature_template_model` WHERE `CreatureID` = {entry};',
         'INSERT INTO `creature_template_model` (`CreatureID`, `Idx`, `CreatureDisplayID`, `DisplayScale`, '
         f'`Probability`) VALUES ({entry}, 0, {display}, 1, 1);',
@@ -410,7 +410,8 @@ def build(report):
         placed.append(f'gym {gym}{faction} {name} beside {anchor[0]} (map {leader[0]} {leader[1]:.0f}, {leader[2]:.0f})')
         lines.append('')
     for faction, (entry, name, display) in STEWARDS.items():
-        lines += template(entry, name, 'Battlemon Steward', display, 'npc_battlemon_center')
+        # npcflag 3: gossip + quest giver (gen_progress.py hands out the Battlemon quests here).
+        lines += template(entry, name, 'Battlemon Steward', display, 'npc_battlemon_center', 3)
     lines.append('')
     for entry, stage, name, sub, display, anchor, team in LEAGUE:
         lines += template(entry, name, sub, display, 'npc_battlemon_trainer')

@@ -165,11 +165,11 @@ INSERT INTO `creature` (`guid`, `id`, `map`, `spawnMask`, `phaseMask`, `position
 INSERT INTO `creature` (`guid`, `id`, `map`, `spawnMask`, `phaseMask`, `position_x`, `position_y`, `position_z`, `orientation`, `spawntimesecs`, `wander_distance`, `MovementType`, `Comment`) VALUES (9800031, 951202, 571, 1, 1, 2837.877, 6183.141, 84.683, 3.822, 300, 0, 0, 'mod-battlemon trainers');
 
 DELETE FROM `creature_template` WHERE `entry` = 951201;
-INSERT INTO `creature_template` (`entry`, `name`, `subname`, `minlevel`, `maxlevel`, `faction`, `npcflag`, `speed_walk`, `speed_run`, `unit_class`, `type`, `flags_extra`, `ScriptName`) VALUES (951201, 'Steward Ellie Brightwater', 'Battlemon Steward', 80, 80, 35, 1, 1, 1.14286, 1, 7, 2, 'npc_battlemon_center');
+INSERT INTO `creature_template` (`entry`, `name`, `subname`, `minlevel`, `maxlevel`, `faction`, `npcflag`, `speed_walk`, `speed_run`, `unit_class`, `type`, `flags_extra`, `ScriptName`) VALUES (951201, 'Steward Ellie Brightwater', 'Battlemon Steward', 80, 80, 35, 3, 1, 1.14286, 1, 7, 2, 'npc_battlemon_center');
 DELETE FROM `creature_template_model` WHERE `CreatureID` = 951201;
 INSERT INTO `creature_template_model` (`CreatureID`, `Idx`, `CreatureDisplayID`, `DisplayScale`, `Probability`) VALUES (951201, 0, 5444, 1, 1);
 DELETE FROM `creature_template` WHERE `entry` = 951202;
-INSERT INTO `creature_template` (`entry`, `name`, `subname`, `minlevel`, `maxlevel`, `faction`, `npcflag`, `speed_walk`, `speed_run`, `unit_class`, `type`, `flags_extra`, `ScriptName`) VALUES (951202, 'Steward Grenna Ashmane', 'Battlemon Steward', 80, 80, 35, 1, 1, 1.14286, 1, 7, 2, 'npc_battlemon_center');
+INSERT INTO `creature_template` (`entry`, `name`, `subname`, `minlevel`, `maxlevel`, `faction`, `npcflag`, `speed_walk`, `speed_run`, `unit_class`, `type`, `flags_extra`, `ScriptName`) VALUES (951202, 'Steward Grenna Ashmane', 'Battlemon Steward', 80, 80, 35, 3, 1, 1.14286, 1, 7, 2, 'npc_battlemon_center');
 DELETE FROM `creature_template_model` WHERE `CreatureID` = 951202;
 INSERT INTO `creature_template_model` (`CreatureID`, `Idx`, `CreatureDisplayID`, `DisplayScale`, `Probability`) VALUES (951202, 0, 5706, 1, 1);
 
