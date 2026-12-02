@@ -637,6 +637,11 @@ public:
 
     virtual void SetMap(Map* map);
     virtual void ResetMap();
+    // Map::SeamlessTransfer only: leave the old map's far/zone-wide visibility lists (while still in its grid),
+    // switch map while staying in world, then refresh position data and join the new map's lists.
+    void SeamlessLeaveMap();
+    void SeamlessSetMap(Map* map);
+    void SeamlessJoinedMap();
     [[nodiscard]] Map* GetMap() const { ASSERT(m_currMap); return m_currMap; }
     [[nodiscard]] Map* FindMap() const { return m_currMap; }
     //used to check all object's GetMap() calls when object is not in world!

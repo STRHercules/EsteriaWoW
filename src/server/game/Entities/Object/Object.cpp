@@ -2243,6 +2243,27 @@ void WorldObject::SetMap(Map* map)
     sScriptMgr->OnWorldObjectSetMap(this, map);
 }
 
+void WorldObject::SeamlessLeaveMap()
+{
+    RemoveFromMapVisibilityOverrideContainers();
+}
+
+void WorldObject::SeamlessSetMap(Map* map)
+{
+    m_currMap = map;
+    m_mapId = map->GetId();
+    m_InstanceId = map->GetInstanceId();
+}
+
+void WorldObject::SeamlessJoinedMap()
+{
+    UpdatePositionData();
+
+    // Far-visible objects rejoin through Map::AddToGrid, like AddToMap.
+    if (IsZoneWideVisible())
+        GetMap()->AddWorldObjectToZoneWideVisibleMap(_zoneId, this);
+}
+
 void WorldObject::ResetMap()
 {
     ASSERT(m_currMap);

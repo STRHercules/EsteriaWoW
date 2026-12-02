@@ -15,6 +15,7 @@
 #include "DBCStores.h"
 #include "Log.h"
 #include "Map.h"
+#include "MapMgr.h"
 #include "ObjectAccessor.h"
 #include "Player.h"
 #include "PlayerScript.h"
@@ -25,6 +26,7 @@
 #include "WorldScript.h"
 #include <algorithm>
 #include <iterator>
+#include <mutex>
 #include <unordered_map>
 
 using namespace Acore::ChatCommands;
@@ -37,14 +39,12 @@ namespace
 
     enum class SwapMode : uint8
     {
-        Stream = 0, // destination tiles differ: stream them in without blocking
-        Adopt  = 1  // destination tiles are identical: keep the parsed ones
+        Stream   = 0, // destination tiles differ: stream them in without blocking
+        Adopt    = 1, // destination tiles are identical: keep the parsed ones
+        Relocate = 2  // no teleport follows: the server moved the player already (Map::SeamlessTransfer)
     };
 
-    // keep: objects the client should not take out of range because the new map sends them again under the same
-    // GUIDs (the ship and the others aboard), so they stay the same objects on the client.
-    bool SendSeamlessTransfer(Player* player, uint32 mapId, float x, float y, float z, float o, SwapMode mode,
-        std::vector<ObjectGuid> const& keep = {})
+    void SendTransferPacket(Player* player, uint32 mapId, SwapMode mode, std::vector<ObjectGuid> const& keep = {})
     {
         WorldPacket data(SMSG_ESTERIA_SEAMLESS_TRANSFER, 4 + 1 + 1 + keep.size() * 8);
         data << uint32(mapId);
@@ -55,6 +55,14 @@ namespace
             data << guid;
 
         player->SendDirectMessage(&data);
+    }
+
+    // keep: objects the client should not take out of range because the new map sends them again under the same
+    // GUIDs (the ship and the others aboard), so they stay the same objects on the client.
+    bool SendSeamlessTransfer(Player* player, uint32 mapId, float x, float y, float z, float o, SwapMode mode,
+        std::vector<ObjectGuid> const& keep = {})
+    {
+        SendTransferPacket(player, mapId, mode, keep);
 
         LOG_INFO("module.seamless", "Seamless transfer of {} from map {} to map {} ({}) at {} {} {}, keeping {}",
             player->GetName(), player->GetMapId(), mapId, mode == SwapMode::Adopt ? "adopt" : "stream", x, y, z,
@@ -215,6 +223,8 @@ namespace
         ship->SetWaterWalking(true);
         player->EnterVehicle(ship, 0);
         ship->SetWaterWalking(true); // again: once the driver's client controls the ship it needs the move packet
+        LOG_INFO("module.seamless", "ship {} summoned for {} on map {}, aboard {}, driving {}", ship->GetGUID().ToString(),
+            player->GetName(), map->GetId(), player->GetVehicleBase() == ship, DrivenShip(player) != nullptr);
         return true;
     }
 
@@ -288,6 +298,109 @@ namespace
         return player->IsInWorld() && player->IsAlive() && !player->IsBeingTeleported() && !player->IsInFlight()
             && (!player->GetVehicle() || DrivenShip(player)) && !player->GetTransport();
     }
+
+    // Same-frame handoffs (continent <-> its sea) move the player without a teleport. Detected during the map
+    // update (map threads), done from the world update once no map is updating.
+    struct Relocation
+    {
+        ObjectGuid player;
+        uint32 fromMap;
+        uint32 toMap;
+    };
+
+    std::mutex RelocationLock;
+    std::vector<Relocation> PendingRelocations;
+
+    void QueueRelocation(Player* player, uint32 toMap)
+    {
+        std::lock_guard<std::mutex> guard(RelocationLock);
+        PendingRelocations.push_back({ player->GetGUID(), player->GetMapId(), toMap });
+    }
+
+    // A player and what travels with it: its pet and other summons (totems are dropped), and when it drives the
+    // ship, the ship and everyone aboard with their own summons.
+    void GatherTravellers(Player* player, std::vector<Player*>& players, std::vector<Creature*>& creatures)
+    {
+        auto addCreature = [&](Unit* unit)
+        {
+            Creature* creature = unit ? unit->ToCreature() : nullptr;
+
+            if (creature && creature->IsInWorld() && creature->GetMap() == player->GetMap()
+                && std::find(creatures.begin(), creatures.end(), creature) == creatures.end())
+                creatures.push_back(creature);
+        };
+
+        auto addPlayer = [&](Player* p)
+        {
+            players.push_back(p);
+            p->UnsummonAllTotems();
+
+            for (Unit* controlled : p->m_Controlled)
+                addCreature(controlled);
+        };
+
+        addPlayer(player);
+
+        if (Creature* ship = DrivenShip(player))
+        {
+            addCreature(ship);
+
+            for (auto const& [seatId, seat] : ship->GetVehicleKit()->Seats)
+            {
+                Unit* passenger = ship->GetVehicleKit()->GetPassenger(seatId);
+
+                if (!passenger || passenger == player)
+                    continue;
+
+                if (Player* p = passenger->ToPlayer())
+                    addPlayer(p);
+                else
+                    addCreature(passenger);
+            }
+        }
+    }
+
+    void ProcessRelocations()
+    {
+        std::vector<Relocation> todo;
+        {
+            std::lock_guard<std::mutex> guard(RelocationLock);
+            todo.swap(PendingRelocations);
+        }
+
+        for (Relocation const& r : todo)
+        {
+            Player* player = ObjectAccessor::FindPlayer(r.player);
+
+            // Re-checked: the player may have died, logged out or moved since the map update queued it.
+            if (!player || !player->IsInWorld() || player->GetMapId() != r.fromMap || player->IsBeingTeleported())
+                continue;
+
+            Map* to = sMapMgr->CreateBaseMap(r.toMap);
+
+            if (!to || to->Instanceable())
+                continue;
+
+            std::vector<Player*> players;
+            std::vector<Creature*> creatures;
+            GatherTravellers(player, players, creatures);
+
+            for (Player* p : players)
+            {
+                SendTransferPacket(p, r.toMap, SwapMode::Relocate);
+                GetState(p)->cooldown = HandoffCooldownMs;
+            }
+
+            to->SeamlessTransfer(players, creatures);
+
+            Unit* base = player->GetVehicleBase();
+            LOG_INFO("module.seamless", "{} relocated from map {} to map {} with {} players, {} creatures (vehicle "
+                "{} entry {} map {} charmer {}, controlled {})", player->GetName(), r.fromMap, r.toMap, players.size(),
+                creatures.size(), base ? base->GetGUID().ToString() : "none", base ? base->GetEntry() : 0,
+                base ? int32(base->GetMapId()) : -1, base ? base->GetCharmerGUID().ToString() : "none",
+                player->m_Controlled.size());
+        }
+    }
 }
 
 // Starts a handoff when a player crosses a boundary; logs each completed map change.
@@ -352,7 +465,14 @@ public:
 
         // The driver left the ship (or it died): clear it away.
         if (!state->ship.IsEmpty() && !DrivenShip(player))
+        {
+            Unit* base = player->GetVehicleBase();
+            LOG_INFO("module.seamless", "{} no longer drives ship {} (vehicle {}, charmer {}): despawning, found {}",
+                player->GetName(), state->ship.ToString(), base ? base->GetGUID().ToString() : "none",
+                base ? base->GetCharmerGUID().ToString() : "none",
+                ObjectAccessor::GetCreature(*player, state->ship) != nullptr);
             DespawnShip(player);
+        }
 
         if (state->cooldown || !CanCrossBoundary(player))
             return;
@@ -368,6 +488,13 @@ public:
 
         // Set before teleporting: a refused teleport must not be retried every check.
         state->cooldown = HandoffCooldownMs;
+
+        // Same coordinate frame: no teleport, the player (and its ship and crew) just change map.
+        if (boundary->dx == 0.0f && boundary->dy == 0.0f)
+        {
+            QueueRelocation(player, boundary->toMap);
+            return;
+        }
 
         Position pos = player->GetPosition();
 
@@ -505,11 +632,17 @@ public:
 
         SwapMode swapMode = SwapMode::Stream;
 
+        if (mode && *mode == "relocate")
+        {
+            QueueRelocation(player, mapId);
+            return true;
+        }
+
         if (mode && *mode == "adopt")
             swapMode = SwapMode::Adopt;
         else if (mode && *mode != "stream")
         {
-            handler->SendErrorMessage("Mode must be adopt or stream.");
+            handler->SendErrorMessage("Mode must be adopt, stream or relocate.");
             return false;
         }
 
@@ -582,11 +715,18 @@ public:
 class SeamlessOceanWorldScript : public WorldScript
 {
 public:
-    SeamlessOceanWorldScript() : WorldScript("SeamlessOceanWorldScript", { WORLDHOOK_ON_STARTUP }) { }
+    SeamlessOceanWorldScript() : WorldScript("SeamlessOceanWorldScript", { WORLDHOOK_ON_STARTUP, WORLDHOOK_ON_UPDATE })
+    { }
 
     void OnStartup() override
     {
         LoadBoundaries();
+    }
+
+    // Runs after MapMgr::Update has waited for every map thread.
+    void OnUpdate(uint32 /*diff*/) override
+    {
+        ProcessRelocations();
     }
 };
 

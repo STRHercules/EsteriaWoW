@@ -774,6 +774,125 @@ void Map::RemovePlayerFromMap(Player* player, bool remove)
     }
 }
 
+void Map::SeamlessTransfer(std::vector<Player*> const& players, std::vector<Creature*> const& creatures)
+{
+    std::vector<WorldObject*> travellers(players.begin(), players.end());
+    travellers.insert(travellers.end(), creatures.begin(), creatures.end());
+    std::unordered_set<WorldObject const*> const moving(travellers.begin(), travellers.end());
+    std::unordered_set<WorldObject*> pendingValues; // had unsent field changes on the old map
+
+    // Leave the old map: everyone staying behind loses sight of the travellers and the travelling players lose
+    // sight of everyone staying behind; the travellers keep seeing each other (no destroy, no re-create).
+    for (WorldObject* obj : travellers)
+    {
+        Map* from = obj->GetMap();
+        ObjectVisibilityContainer& visibility = obj->GetObjectVisibilityContainer();
+        VisiblePlayersMap& seenBy = visibility.GetVisiblePlayersMap();
+
+        for (auto itr = seenBy.begin(); itr != seenBy.end();)
+        {
+            if (moving.contains(itr->second))
+            {
+                ++itr;
+                continue;
+            }
+
+            obj->DestroyForPlayer(itr->second);
+            itr = visibility.UnlinkVisibilityFromWorldObject(itr->second, itr);
+        }
+
+        if (Player* player = obj->ToPlayer())
+        {
+            UpdateData data;
+            VisibleWorldObjectsMap* sees = visibility.GetVisibleWorldObjectsMap();
+
+            for (auto itr = sees->begin(); itr != sees->end();)
+            {
+                if (moving.contains(itr->second))
+                {
+                    ++itr;
+                    continue;
+                }
+
+                data.AddOutOfRangeGUID(itr->first);
+                itr = visibility.UnlinkVisibilityFromPlayer(itr->second, itr);
+            }
+
+            if (data.HasData())
+            {
+                WorldPacket packet;
+                data.BuildPacket(packet);
+                player->SendDirectMessage(&packet);
+            }
+        }
+
+        Unit* unit = obj->ToUnit();
+        unit->GetThreatMgr().RemoveMeFromThreatLists();
+        unit->CombatStop();
+        obj->SeamlessLeaveMap();
+
+        if (from->_updateObjects.erase(obj))
+            pendingValues.insert(obj);
+
+        if (Player* player = obj->ToPlayer())
+        {
+            from->UpdatePlayerZoneStats(player->GetZoneId(), MAP_INVALID_ZONE);
+            player->RemoveFromGrid();
+            from->UpdateIteratorBack(player);
+            player->GetMapRef().unlink();
+            sScriptMgr->OnPlayerLeaveMap(from, player);
+        }
+        else if (Creature* creature = obj->ToCreature())
+        {
+            creature->RemoveFromGrid();
+            from->RemoveObjectFromMapUpdateList(creature);
+            creature->SetUpdateState(UpdatableMapObject::UpdateState::NotUpdating); // a pending add is not reset
+            creature->_moveState = MAP_OBJECT_CELL_MOVE_NONE; // the old map's move list skips it (FindMap differs)
+            from->GetObjectsStore().Remove<Creature>(creature->GetGUID());
+        }
+
+        obj->SeamlessSetMap(this);
+    }
+
+    // Join this map at the same coordinates.
+    for (WorldObject* obj : travellers)
+    {
+        Cell cell(obj->GetPositionX(), obj->GetPositionY());
+
+        if (Player* player = obj->ToPlayer())
+        {
+            LoadGridsInRange(*player, MAX_VISIBILITY_DISTANCE);
+            AddToGrid(player, cell);
+            player->GetMapRef().link(this, player);
+        }
+        else if (Creature* creature = obj->ToCreature())
+        {
+            EnsureGridLoaded(cell);
+            AddToGrid(creature, cell);
+            // shortcut: guardian/critter GUIDs come from the old map's generator and could collide here; give
+            // travelling summons global GUIDs if that ever shows.
+            GetObjectsStore().Insert<Creature>(creature->GetGUID(), creature);
+            AddObjectToPendingUpdateList(creature);
+        }
+
+        obj->SeamlessJoinedMap();
+
+        if (pendingValues.contains(obj))
+            _updateObjects.insert(obj);
+    }
+
+    for (Player* player : players)
+    {
+        uint32 newZone, newArea;
+        player->GetZoneAndAreaId(newZone, newArea);
+        player->UpdateZone(newZone, newArea);
+        sScriptMgr->OnPlayerEnterMap(this, player);
+    }
+
+    for (WorldObject* obj : travellers)
+        obj->UpdateObjectVisibility(false);
+}
+
 void Map::AfterPlayerUnlinkFromMap()
 {
     if (IsScriptedPrivateInstance() &&
