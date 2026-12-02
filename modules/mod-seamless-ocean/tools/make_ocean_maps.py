@@ -57,8 +57,8 @@ class Sea:
 # Great Sea 36 rows north (PLAN "World ocean", placement approved 2026-12-01). Each sea fills every tile of its frame
 # that the atlas gives it, around its continent. The two corners beside Northrend's frame are open-ocean maps in
 # frames of their own (Kalimdor's and EK's shifted north), lit like the Northern Sea. All use EK's flat ocean tile
-# 22,52 as the template.
-# shortcut: the east-west wrap has no map yet; horizon water hides the edge until it does.
+# 22,52 as the template. The atlas wraps east-west (WRAP): sailing west off Kalimdor's frame enters EK's from the
+# east, the same 61-column frame shift as the Great Sea seam.
 SEAS = [
     Sea(1461, "SeamlessWestSea", "Western Sea", 0, "Azeroth", (61, 0), (22, 52)),
     Sea(1462, "SeamlessEastSea", "Eastern Sea", 1, "Kalimdor", (0, 0), (22, 52)),
@@ -67,19 +67,25 @@ SEAS = [
     Sea(1465, "SeamlessNorthEastSea", "Northeastern Sea", None, None, (61, -36), (22, 52), row_from=571),
 ]
 NORTH_SEAM = 4  # first global row south of the Northern Sea: 5-7 tiles from Kalimdor, EK and Northrend land
+# East-west period of the atlas: global columns gx and gx + WRAP are the same tile. Kalimdor's columns 0-2 and EK's
+# 61-63 overlap at the wrap like EK's 0-2 and Kalimdor's 61-63 do at the Great Sea seam. Canonical columns are
+# WEST..WEST + WRAP - 1.
+WRAP, WEST = 122, 2
 
 
 def owner(gx: int, gy: int) -> int | None:
     """Sea map whose frame owns global tile (gx, gy), None past the world's edge. Every seam lies at least one tile
     inside both frames it joins (the Northern Sea stops two columns short of its frame's sides, the corners take
     row 0 of Kalimdor's and EK's frames, Kalimdor's frame owns up to column 62 and EK's starts at 61), so each
-    frame keeps a strip of its neighbour's tiles as overlap and there is terrain under the handoff margin."""
+    frame keeps a strip of its neighbour's tiles as overlap and there is terrain under the handoff margin. Columns
+    wrap (WRAP): Kalimdor's frame owns 2..62, EK's 63..123, the corners 2..32 and 93..123."""
+    gx = (gx - WEST) % WRAP + WEST
     if 33 <= gx <= 92 and -36 <= gy < NORTH_SEAM:
         return 1463
     if -36 <= gy <= 0:
-        return 1464 if 0 <= gx <= 32 else 1465 if 93 <= gx <= 124 else None
+        return 1464 if gx <= 32 else 1465 if gx >= 93 else None
     if 0 < gy < 64:
-        return 1462 if 0 <= gx <= 62 else 1461 if 63 <= gx <= 124 else None
+        return 1462 if gx <= 62 else 1461
     return None
 
 
@@ -87,9 +93,14 @@ def frame_owner(sea: Sea, t: tuple[int, int]) -> int | None:
     return owner(t[0] + sea.offset[0], t[1] + sea.offset[1])
 
 
-def shift(a: Sea, b: Sea) -> tuple[float, float]:
-    """World (dx, dy) from a's frame to b's (ADT row = 32 - x / TILE, column = 32 - y / TILE)."""
-    return (b.offset[1] - a.offset[1]) * TILE, (b.offset[0] - a.offset[0]) * TILE
+def target_tile(a: Sea, b: Sea, t: tuple[int, int]) -> tuple[int, int]:
+    """Tile t of a's frame in b's frame: the same global tile, across the wrap if that is where b's frame has it."""
+    gx, gy = t[0] + a.offset[0], t[1] + a.offset[1]
+    for k in (0, WRAP, -WRAP):
+        x, y = gx + k - b.offset[0], gy - b.offset[1]
+        if 0 <= x < 64 and 0 <= y < 64:
+            return x, y
+    raise AssertionError((a.map_id, t, b.map_id))
 
 PURE_OCEAN_MAX_Z = -20.0  # a continent tile is open sea if no terrain rises above this and water covers it all
 MARGIN = 50.0  # yards inside a foreign-owned tile before the handoff starts; twice this is the hysteresis gap
@@ -110,8 +121,8 @@ def boundary_rules(plans: dict[int, dict], parents: dict[int, set]) -> dict[tupl
         for (x, y), kind in plan.items():
             if kind == "overlap":
                 to = seas[frame_owner(sea, (x, y))]
-                dx, dy = shift(sea, to)
-                t = (x - round(dy / TILE), y - round(dx / TILE))
+                t = target_tile(sea, to, (x, y))
+                dx, dy = (y - t[1]) * TILE, (x - t[0]) * TILE  # ADT row = 32 - x / TILE, column = 32 - y / TILE
                 # A coast tile there (Kalimdor's GM island) belongs to that frame's continent: hand straight to it.
                 dest = to.parent_id if plans[to.map_id].get(t) == "coast" else to.map_id
                 rules[(sea.map_id, x, y)] = (dest, STREAM, dx, dy)
