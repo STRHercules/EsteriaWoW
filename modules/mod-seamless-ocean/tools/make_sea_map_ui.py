@@ -5,9 +5,8 @@
   python -I make_sea_map_ui.py preview X # renders continent tile list X ("Azeroth 20,42 ...") to PNGs in the scratch dir
 
 World map: the client places the player through WorldMapTransforms (map + region -> another map + offset), the way
-it puts Azuremyst on Kalimdor's map. Each sea map gets one row onto the continent whose coordinates it shares, so
-GetPlayerMapPosition and the Azeroth view stop returning 0,0 at sea. The two corner seas use Northrend's frame,
-whose rows they share (make_ocean_maps.SEAS offsets).
+it puts Azuremyst on Kalimdor's map. Each sea tile gets its own placement between the nearby continents' drawings
+(see transform_rows), so GetPlayerMapPosition and the Azeroth view stop returning 0,0 at sea.
 
 Minimap: tiles are looked up by "<map dir>\\mapX_YY.blp" in Textures\\Minimap\\md5translate.trs. The sea maps have
 no entries at all, and the merged continents lack images for their Cataclysm tiles (Vashj'ir, Tol Barad, Kezan's
@@ -69,20 +68,102 @@ def tile_key(directory: str, x: int, y: int) -> str:
     return f"{directory}\\map{x}_{y:02d}.blp"  # the client's s_minimapTileFormat
 
 
-def transform_rows(db: lib.Dbc) -> list[list[int]]:
-    """One WorldMapTransforms row per sea: its whole map onto the continent frame it shares (offset in yards)."""
-    frames = {mid: next(s.offset for s in mo.SEAS if s.parent_id == mid) for mid in CONTINENTS}
+FRAMES = {mid: next(s.offset for s in mo.SEAS if s.parent_id == mid) for mid in CONTINENTS}
+
+
+def above_sea(adt: bytes) -> bool:
+    """Any terrain vertex above sea level (z 0): the tile shows land on the world map's drawing."""
+    for tag, o, _s in mo.chunks(adt):
+        if tag == "MCNK":
+            vt = o + struct.unpack_from("<I", adt, o + 8 + 0x14)[0]
+            if struct.unpack_from("<f", adt, o + 8 + 0x70)[0] + max(struct.unpack_from("<145f", adt, vt + 8)) > 0:
+                return True
+    return False
+
+
+def continent_land(cf: lib.ClientFiles) -> dict[int, np.ndarray]:
+    """Global (gx, gy) centre of every continent tile with terrain above sea level."""
+    out = {}
+    for mid, directory in CONTINENTS.items():
+        folder = mo.SEAS[0].folder(directory)
+        fx, fy = FRAMES[mid]
+        out[mid] = np.array([(x + fx + 0.5, y + fy + 0.5) for (x, y) in mo.parent_tiles(cf.read(folder + ".wdt"))
+                             if above_sea(cf.read(f"{folder}_{x}_{y}.adt"))], np.float64)
+    return out
+
+
+def projection(cf: lib.ClientFiles) -> dict[int, tuple[float, float, float, float]]:
+    """Per continent (a0, b0, a1, b1): the Azeroth view draws world (X, Y) at (a0 - Y * b0, a1 - X * b1)
+    (CGWorldMap::GetWorldPosition with WorldMapContinent offset and scale)."""
+    out = {}
+    for r in lib.Dbc(cf.read("DBFilesClient\\WorldMapContinent.dbc")).rows:
+        if r[1] in CONTINENTS:
+            off0, off1, scale = (lib.u2f(v) for v in r[6:9])
+            out[r[1]] = (off0 * 0.015968064 + 0.5, 0.00002994012 * scale, off1 * 0.023952097 + 0.5,
+                         0.000044910183 * scale)
+    return out
+
+
+def tile_transform(land, proj, sea, x: float, y: float) -> tuple[int, float, float]:
+    """(continent, X offset, Y offset) for the sea point at tile coordinates (x + 0.5, y + 0.5): its Azeroth-view
+    position blends where the two nearest continents would draw it, each weighted by the distance to the other's
+    land (linear, so the arrow slides from one coast's drawing to the other's), and the point goes to the nearest
+    continent's map with the offset that draws it there."""
+    gx, gy = x + sea.offset[0] + 0.5, y + sea.offset[1] + 0.5
+    lx, ly = (32 - y - 0.5) * mo.TILE, (32 - x - 0.5) * mo.TILE  # tile centre, sea-local world X / Y
+    picks = []
+    for mid, pts in land.items():
+        k = min((0, -1, 1), key=lambda k: np.min((pts[:, 0] - gx - k * mo.WRAP) ** 2 + (pts[:, 1] - gy) ** 2))
+        d = max(1.0, float(np.sqrt(np.min((pts[:, 0] - gx - k * mo.WRAP) ** 2 + (pts[:, 1] - gy) ** 2))))
+        fx, fy = FRAMES[mid]
+        # Global tile = local tile + frame offset; world X follows tile y, world Y tile x (both decreasing).
+        cx = lx + (fy - sea.offset[1]) * mo.TILE
+        cy = ly + (fx - sea.offset[0] - k * mo.WRAP) * mo.TILE
+        a0, b0, a1, b1 = proj[mid]
+        picks.append((d, mid, a0 - cy * b0, a1 - cx * b1))
+    (da, target, ixa, iya), (db, _m, ixb, iyb) = sorted(picks)[:2]
+    ix, iy = ixa, iya
+    if abs(ixa - ixb) < 0.3:  # not across the east-west wrap, where the two drawings are a map-width apart
+        ix = (ixa * db + ixb * da) / (da + db)
+        iy = (iya * db + iyb * da) / (da + db)
+    a0, b0, a1, b1 = proj[target]
+    return target, (a1 - iy) / b1 - lx, (a0 - ix) / b0 - ly
+
+
+def transform_rows(db: lib.Dbc, land, proj) -> list[list[int]]:
+    """WorldMapTransforms rows placing every sea tile on a continent's world map.
+
+    The world maps do not share one layout with the sea atlas: the Azeroth view draws Northrend nearly touching
+    Kalimdor, where the atlas has ~20 tiles of sea, so one whole-map row per sea drew the Northern Sea south of
+    Northrend on top of Kalimdor. Each 2x2-tile block instead gets its own placement (tile_transform at its centre):
+    next to a coast it is nearly exact, between continents it slides from one drawing to the other. Offsets are
+    rounded to 25 yards so equal neighbours merge into rectangles. shortcut: one offset per block, so the arrow
+    steps by a few pixels at block edges mid-ocean; finer blocks cost more rows (scanned per lookup)."""
     rows, next_id = [], max(r[0] for r in db.rows) + 1
     for sea in mo.SEAS:
-        target = sea.parent_id if sea.parent_id is not None else 571
         assert not any(r[1] == sea.map_id for r in db.rows), f"WorldMapTransforms already has map {sea.map_id}"
-        fx, fy = frames[target]
-        # Global tile = local tile + frame offset; world X follows tile y, world Y tile x (both decreasing).
-        dx, dy = (fy - sea.offset[1]) * mo.TILE, (fx - sea.offset[0]) * mo.TILE
-        lim = 32 * mo.TILE
-        rows.append([next_id, sea.map_id] + [lib.f2u(v) for v in (-lim, -lim, lim, lim)]
-                    + [target, lib.f2u(dx), lib.f2u(dy), 0])
-        next_id += 1
+        key = []
+        for y in range(64):
+            key.append([])
+            for x in range(64):
+                t, ox, oy = tile_transform(land, proj, sea, x // 2 * 2 + 0.5, y // 2 * 2 + 0.5)
+                key[y].append((t, round(ox / 25) * 25, round(oy / 25) * 25))
+        done = np.zeros((64, 64), bool)
+        for y in range(64):
+            for x in range(64):
+                if done[y, x]:
+                    continue
+                x1 = x
+                while x1 + 1 < 64 and not done[y, x1 + 1] and key[y][x1 + 1] == key[y][x]:
+                    x1 += 1
+                y1 = y
+                while y1 + 1 < 64 and all(not done[y1 + 1, i] and key[y1 + 1][i] == key[y][x] for i in range(x, x1 + 1)):
+                    y1 += 1
+                done[y:y1 + 1, x:x1 + 1] = True
+                target, ox, oy = key[y][x]
+                region = ((32 - y1 - 1) * mo.TILE, (32 - x1 - 1) * mo.TILE, (32 - y) * mo.TILE, (32 - x) * mo.TILE)
+                rows.append([next_id, sea.map_id] + [lib.f2u(v) for v in region] + [target, lib.f2u(ox), lib.f2u(oy), 0])
+                next_id += 1
     return rows
 
 
@@ -304,10 +385,14 @@ def main() -> None:
         print(f"{sea.directory}: {counts[0]} continent copies, {counts[1]} ocean tiles")
 
     wmt = lib.Dbc(cf.read("DBFilesClient\\WorldMapTransforms.dbc"))
-    new_rows = transform_rows(wmt)
+    new_rows = transform_rows(wmt, continent_land(cf), projection(cf))
     wmt.rows.extend(new_rows)
-    print(f"WorldMapTransforms provider: {cf.provider('DBFilesClient/WorldMapTransforms.dbc')}; rows "
-          + ", ".join(f"{row[1]}->{row[6]} offset ({lib.u2f(row[7]):.0f}, {lib.u2f(row[8]):.0f})" for row in new_rows))
+    per = {}
+    for row in new_rows:
+        per.setdefault((row[1], row[6]), 0)
+        per[(row[1], row[6])] += 1
+    print(f"WorldMapTransforms provider: {cf.provider('DBFilesClient/WorldMapTransforms.dbc')}; {len(new_rows)} rows "
+          "(sea map -> continent: regions): " + ", ".join(f"{m}->{t}: {n}" for (m, t), n in sorted(per.items())))
     print(f"md5translate entries added: {len(added)}; images: {len(files)}")
     if action != "install":
         return
