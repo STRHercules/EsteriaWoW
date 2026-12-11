@@ -41,6 +41,10 @@
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "DBCStores.h"
+#include "CellImpl.h"
+#include "GridNotifiers.h"
+#include "GridNotifiersImpl.h"
+#include "Tokenize.h"
 #include "WorldPacket.h"
 #include "WorldSession.h"
 #include <cmath>
@@ -49,6 +53,7 @@
 #include <deque>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <mutex>
 #include <unordered_map>
@@ -290,6 +295,11 @@ namespace
     constexpr uint32 ServiceDecorBase = 40000;
     constexpr uint8 ServiceKindOf(uint32 decorId) { return decorId > ServiceDecorBase && decorId <= ServiceDecorBase + 7 ? uint8(decorId - ServiceDecorBase) : 0; }
     void LoadCommerce();
+    void LoadWorldHomes();
+    void LoadWorldHomeConfig();
+    void WorldHomeUpdate(uint32 diff);
+    bool WorldHomeDoor(Player* player, GameObject* go);
+    bool ApartmentSelect(Player* player, GameObject* go, uint32 sender, uint32 action);
     void SpawnMerchant(Map* map, Placed const& p);
     void ShopPlaced(House const& house, Placed const& p, Player* player, CharacterDatabaseTransaction trans);
     void ShopRemoved(uint64 placedId, CharacterDatabaseTransaction trans);
@@ -813,8 +823,13 @@ namespace
                 for (int i = 0; i < 3; ++i) e.pos[i] = f[2 + i].Get<float>();
                 e.rotDeg = f[5].Get<float>();
                 e.style = f[6].Get<uint32>(); e.matX = f[7].Get<float>(); e.matZ = f[8].Get<float>();
+                // entry 0 on a door hook: the house model has its own door (a converted .glb house); a GOOBER piece is
+                // itself the front door (the vault seal). A .glb house is a GENERIC piece: the client loads only a WMO
+                // for a MAP_OBJECT, never an M2.
                 GameObjectTemplate const* go = sObjectMgr->GetGameObjectTemplate(e.entry);
-                if (!go || (go->type != GAMEOBJECT_TYPE_MAP_OBJECT && e.role != "front_door"))
+                bool const doorless = e.role == "door_hook" && !e.entry;
+                if (!doorless && (!go || (go->type != GAMEOBJECT_TYPE_MAP_OBJECT && go->type != GAMEOBJECT_TYPE_GOOBER
+                    && go->type != GAMEOBJECT_TYPE_GENERIC && e.role != "front_door")))
                 {
                     LOG_ERROR("module", "housing: exterior piece names a non map-object gameobject_template {}; skipped", e.entry);
                     continue;
@@ -910,6 +925,7 @@ namespace
         LoadCommerce();
         LoadAdventure();
         LoadCollections();
+        LoadWorldHomes();
         s_loaded = true;
         LOG_INFO("module", "housing: loaded {} catalog entries, {} room templates, {} room kinds, {} houses, {} neighborhoods",
             s_catalog.size(), s_rooms.size(), s_kinds.size(), s_houses.size(), s_hoods.size());
@@ -2049,6 +2065,7 @@ namespace
         std::vector<uint32> doorEntries;
         std::vector<std::pair<float, float>> doorMats; // x out of the door, z up
         uint32 frontDoor = 0;
+        bool selfDoor = false; // a piece of this style is clickable: it is the front door, so no mat
         PlotLook const l = LookOf(lot);
         // where the house stands: the plot's spot, moved and turned as its owner set it
         float const hx = plot.house[0] + l.dx, hy = plot.house[1] + l.dy, hz = plot.house[2] + l.dz;
@@ -2098,22 +2115,29 @@ namespace
                 continue;
             if (e.role == "door_hook")
             {
-                doors.push_back(h);
+                doors.push_back({ h.x * s, h.y * s, h.z * s, h.rotDeg });
                 doorEntries.push_back(e.entry);
                 doorMats.push_back({ e.matX, e.matZ });
                 continue;
             }
-            Rooms::Pose const p = Rooms::OnPlot(hx, hy, hz, yaw, h);
-            out.push_back({ e.entry, p.x, p.y, p.z, p.yaw });
+            Rooms::Pose const p = Rooms::OnPlot(hx, hy, hz, yaw, { h.x * s, h.y * s, h.z * s, h.rotDeg });
+            Placement piece{ e.entry, p.x, p.y, p.z, p.yaw };
+            piece.scale = s;
+            out.push_back(piece);
+            if (GameObjectTemplate const* go = sObjectMgr->GetGameObjectTemplate(e.entry))
+                selfDoor = selfDoor || go->type == GAMEOBJECT_TYPE_GOOBER;
         }
         if (!doors.empty())
         {
             size_t const i = Rooms::FrontDoor(hx, hy, hz, yaw, doors, plot.corner[0], plot.corner[1]);
             Rooms::Pose const p = Rooms::OnPlot(hx, hy, hz, yaw, doors[i]);
-            Placement piece{ doorEntries[i], p.x, p.y, p.z, p.yaw };
-            piece.scale = s;
-            out.push_back(piece);
-            if (frontDoor)
+            if (doorEntries[i])
+            {
+                Placement piece{ doorEntries[i], p.x, p.y, p.z, p.yaw };
+                piece.scale = s;
+                out.push_back(piece);
+            }
+            if (frontDoor && !selfDoor)
                 out.push_back({ frontDoor, p.x + p.nx * doorMats[i].first * s, p.y + p.ny * doorMats[i].first * s,
                     p.z + doorMats[i].second * s, p.yaw });
             if (door)
@@ -2127,7 +2151,7 @@ namespace
     }
 
     // One exterior piece, a temporary GameObject in a neighborhood's instance (sized before it enters the map, as Spawn).
-    ObjectGuid SpawnPiece(Map* map, Placement const& p)
+    ObjectGuid SpawnPiece(Map* map, Placement const& p, bool large = false)
     {
         GameObjectTemplate const* info = sObjectMgr->GetGameObjectTemplate(p.entry);
         if (!info)
@@ -2143,6 +2167,8 @@ namespace
             return ObjectGuid::Empty;
         }
         go->SetObjectScale(p.scale);
+        if (large) // a world home on a continent: seen from far off, not popping in at the usual 100 yd
+            go->SetVisibilityDistanceOverride(VisibilityDistanceType::Large);
         go->SetRespawnTime(0);
         go->SetSpawnedByDefault(false);
         map->AddToMap(go, false);
@@ -2886,6 +2912,7 @@ namespace
 #include "HousingAdventure.inc"
 #include "HousingCollections.inc"
 #include "HousingHousehold.inc"
+#include "HousingWorldHome.inc"
 
     void HandleAction(WorldSession* session, WorldPacket& packet)
     {
@@ -2906,6 +2933,8 @@ namespace
                 HandleAdventure(player, Split(text));
             else if (text.rfind("col\t", 0) == 0) // and section 4
                 HandleCollection(player, Split(text));
+            else if (text.rfind("wh\t", 0) == 0) // and world homes
+                HandleWorldHome(player, Split(text));
             else
                 HandleCommerce(player, text);
             return;
@@ -3475,9 +3504,14 @@ namespace
         bool OnGossipHello(Player* player, GameObject* go) override
         {
             std::lock_guard<std::recursive_mutex> guard(s_lock);
-            Hood const* hood = s_config.enabled && s_loaded ? HoodOfMap(go->GetMap()) : nullptr;
-            if (!hood)
+            if (!s_config.enabled || !s_loaded)
                 return true;
+            Hood const* hood = HoodOfMap(go->GetMap());
+            if (!hood)
+            {
+                WorldHomeDoor(player, go);
+                return true;
+            }
             for (auto const& [lot, houseId] : s_plotHouse)
             {
                 Plot const* plot = lot.first == hood->id ? PlotOfLot(lot) : nullptr;
@@ -3496,6 +3530,14 @@ namespace
                     ChatHandler(player->GetSession()).SendNotification("This is someone's home. The owner has not opened it to you.");
                 break;
             }
+            return true;
+        }
+
+        bool OnGossipSelect(Player* player, GameObject* go, uint32 sender, uint32 action) override
+        {
+            std::lock_guard<std::recursive_mutex> guard(s_lock);
+            if (s_config.enabled && s_loaded)
+                ApartmentSelect(player, go, sender, action);
             return true;
         }
     };
@@ -3585,6 +3627,7 @@ namespace
             s_config.maxAnimated = sConfigMgr->GetOption<uint32>("EsteriaHousing.MaxAnimatedDisplays", 12);
             s_config.repairDiscount = std::min<uint32>(25, sConfigMgr->GetOption<uint32>("EsteriaHousing.RepairDiscount", 10));
             s_config.hearthCooldown = std::clamp<uint32>(sConfigMgr->GetOption<uint32>("EsteriaHousing.HearthCooldownMinutes", 30), 1, 1440);
+            LoadWorldHomeConfig();
             if (s_config.enabled && !s_loaded && sObjectMgr->GetGameObjectTemplates()->size())
                 Load(); // a .reload config that turns housing on after startup
             ApplyHooks();
@@ -3619,7 +3662,10 @@ namespace
                 SweepOrders();
             }
             if (s_loaded)
+            {
                 TrainingTick(diff);
+                WorldHomeUpdate(diff);
+            }
             for (auto it = s_catalogDue.begin(); it != s_catalogDue.end();)
             {
                 if (it->second > diff)
@@ -3812,4 +3858,6 @@ void AddSC_mod_esteria_housing()
     new EsteriaHousingGuilds();
     new EsteriaHousingWorld();
     new EsteriaHousingMaps();
+    new EsteriaHousingWorldHomes();
+    new worldhome_commandscript();
 }

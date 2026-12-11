@@ -53,6 +53,25 @@
 #    EsteriaHousing.HearthCooldownMinutes
 #        Description: Minutes between uses of a House Hearthstone (an innkeeper in a house binds it), 1 to 1440.
 #        Default:     30
+#
+#    EsteriaHousing.WorldHome.*
+#        World homes: one house per account placed in the open world (wowdecomp docs/housing/world-homes.md).
+#        Maps                   Map ids a home may stand on.                        Default: 0,1,530,571,1820
+#        BlockedAreas           Zone or area ids refused besides cities and sanctuaries (flags). Default: (none)
+#        PlacePrice             Copper per placement (covers the first week).       Default: 2500000 (250 gold)
+#        WeeklyUpkeep           Copper a week, paid from the home's coffer.         Default: 500000 (50 gold)
+#        MaxPrepaidWeeks        Weeks of upkeep the coffer may hold.                Default: 12
+#        PackUpWeeks            Unpaid weeks before the home is packed up (it locks at the first). Default: 4
+#        WeeklyWear             Condition points lost a week (100 is perfect).      Default: 20
+#        DisrepairSurcharge     Percent more upkeep while condition is 0.           Default: 50
+#        Materials              item:points refilling condition, taken in this order.
+#        FootprintYards         Radius checked for ground, water and slope, times the house's size. Default: 14
+#        MaxHeightSpread        Yards of ground height difference allowed inside it. Default: 6
+#        Spacing                Yards between two world homes.                      Default: 80
+#        SpawnClearance         Yards from the walls to any world NPC (not critters) or non-doodad object. Default: 20
+#        FlightMasterClearance  Yards from the walls to a flight master.            Default: 60
+#        EntranceClearance      Yards from the walls to a dungeon or zone entrance. Default: 40
+#        GMs in GM mode skip the area, spacing and clearance rules.
 
 EsteriaHousing.Enable = 0
 EsteriaHousing.RoomTemplate = 1
@@ -66,3 +85,39 @@ EsteriaHousing.GuildNeighborhoodPrice = 50000000
 EsteriaHousing.MaxAnimatedDisplays = 12
 EsteriaHousing.RepairDiscount = 10
 EsteriaHousing.HearthCooldownMinutes = 30
+EsteriaHousing.WorldHome.Maps = "0,1,530,571,1820"
+EsteriaHousing.WorldHome.BlockedAreas = ""
+EsteriaHousing.WorldHome.PlacePrice = 2500000
+EsteriaHousing.WorldHome.WeeklyUpkeep = 500000
+EsteriaHousing.WorldHome.MaxPrepaidWeeks = 12
+EsteriaHousing.WorldHome.PackUpWeeks = 4
+EsteriaHousing.WorldHome.WeeklyWear = 20
+EsteriaHousing.WorldHome.DisrepairSurcharge = 50
+EsteriaHousing.WorldHome.Materials = "4470:1,2996:1,2997:2,4305:3,4339:4,14048:5,21840:6,41510:8,2318:1,2319:2,4234:3,4304:4,8170:5,21887:6,33568:8,2840:1,2841:2,3575:3,3860:4,12359:5,23445:6,36916:7,36913:8,2836:1,2838:2,7912:3,12365:4"
+EsteriaHousing.WorldHome.FootprintYards = 14
+EsteriaHousing.WorldHome.MaxHeightSpread = 6
+EsteriaHousing.WorldHome.Spacing = 80
+EsteriaHousing.WorldHome.SpawnClearance = 20
+EsteriaHousing.WorldHome.FlightMasterClearance = 60
+EsteriaHousing.WorldHome.EntranceClearance = 40
+
+#    EsteriaHousing.WorldHome.MonsterClearance
+#        Description: Yards plain monsters (no quest, vendor, trainer or other service) and herb, ore and fishing nodes
+#                     must keep from the walls. Service NPCs and other objects keep SpawnClearance.
+#        Default:     2
+
+EsteriaHousing.WorldHome.MonsterClearance = 2
+
+#
+#    EsteriaHousing.Apartment.*
+#        Description: Apartment buildings (GMs place them with .apartment add [units]); players rent a unit at the door.
+#                     A unit is the account's one world home: same coffer, lock and pack-up rules, no condition.
+#        MoveInFee    - copper paid on moving in; covers the first week (default 500000 = 50g)
+#        WeeklyRent   - copper a week from the coffer (default 250000 = 25g)
+#        Units        - units in a new building when .apartment add names none (1-24, default 12)
+#        Style        - the house style a new building is built in (default 90042, Lioncrest Inn)
+
+EsteriaHousing.Apartment.MoveInFee = 500000
+EsteriaHousing.Apartment.WeeklyRent = 250000
+EsteriaHousing.Apartment.Units = 12
+EsteriaHousing.Apartment.Style = 90042

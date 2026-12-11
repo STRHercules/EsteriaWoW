@@ -1,3 +1,7 @@
+DROP TABLE IF EXISTS `housing_apartment_unit`;
+DROP TABLE IF EXISTS `housing_apartment_building`;
+DROP TABLE IF EXISTS `housing_world_clock`;
+DROP TABLE IF EXISTS `housing_world_home`;
 DROP TABLE IF EXISTS `housing_hearth`;
 DROP TABLE IF EXISTS `housing_storage_log`;
 DROP TABLE IF EXISTS `housing_storage_item`;
