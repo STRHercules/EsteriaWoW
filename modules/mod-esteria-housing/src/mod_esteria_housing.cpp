@@ -31,6 +31,7 @@
 #include "PerkFx.h"
 #include "Player.h"
 #include "ScriptMgr.h"
+#include "LegacyMgr.h"
 #include "BodyShapeWire.h"
 #include "RetailLookWire.h"
 #include "ScriptedCreature.h"
@@ -1530,6 +1531,7 @@ namespace
             after = "'" + Json(p) + "'";
             ShopPlaced(*house, p, player, trans);
             HouseholdPlaced(p, house->account, trans);
+            sLegacyMgr->CreditOnce(player, LEGACY_HOMESTEADING, 5, LEGACY_MILESTONE_DECOR, e.decorId);
             Spawn(map, p);
             MerchantJustPlaced(player, p);
         }
@@ -1837,10 +1839,11 @@ namespace
             if (!Fits(layouts, room, piece, kind, house.MaxLevel()))
                 return "Those stairs no longer fit there, or the floor below is taken.";
             auto const top = Rooms::Attach(s_kinds, layouts, room, piece, StairwellTop);
-            uint32 const price = RoomPrice(s_kinds.at(stairwell));
+            uint32 const price = sLegacyMgr->Discounted(player, RoomPrice(s_kinds.at(stairwell)), "room_discount_pct");
             if (!player->HasEnoughMoney(price))
                 return "You cannot afford that room.";
             player->ModifyMoney(-int32(price));
+            sLegacyMgr->Credit(player, LEGACY_HOMESTEADING, 15);
             SaveRoom(house, { stairwell, top->x, top->y, top->quarter, int8(top->level - 1) });
             SaveRoom(house, *top);
             RoomsChanged(player->GetMap(), house);
@@ -1850,10 +1853,11 @@ namespace
             return IsStairwell(kind) ? "That stairwell no longer fits there, or the floor above is taken."
                 : "That room no longer fits there.";
         auto const placed = Rooms::Attach(s_kinds, layouts, room, piece, kind);
-        uint32 const price = RoomPrice(s_kinds.at(kind));
+        uint32 const price = sLegacyMgr->Discounted(player, RoomPrice(s_kinds.at(kind)), "room_discount_pct");
         if (!player->HasEnoughMoney(price))
             return "You cannot afford that room.";
         player->ModifyMoney(-int32(price));
+        sLegacyMgr->Credit(player, LEGACY_HOMESTEADING, 15);
         SaveRoom(house, *placed);
         if (IsStairwell(kind))
             SaveRoom(house, { StairwellTop, placed->x, placed->y, placed->quarter, int8(placed->level + 1) });
@@ -1874,10 +1878,11 @@ namespace
             return "There is no space for stairs above that.";
         if (house.rooms.size() + 1 > MaxRooms(house))
             return "Your house already has the most rooms it can hold.";
-        uint32 const price = RoomPrice(s_kinds.at(below->kind));
+        uint32 const price = sLegacyMgr->Discounted(player, RoomPrice(s_kinds.at(below->kind)), "room_discount_pct");
         if (!player->HasEnoughMoney(price))
             return "You cannot afford that room.";
         player->ModifyMoney(-int32(price));
+        sLegacyMgr->Credit(player, LEGACY_HOMESTEADING, 15);
         HouseRoom& r = house.rooms[room];
         r.layout.kind = below->kind;
         CharacterDatabase.Execute("UPDATE housing_room_layout SET kind = {} WHERE room_id = {}", r.layout.kind, r.id);
@@ -2780,11 +2785,15 @@ namespace
         if (!(RightsIn(player, *hood) & RightBuy))
             return hood->kind == HoodGuild ? "Your guild rank may not buy plots here."
                 : "Only the owner and those they invite may buy plots here.";
-        if (!player->HasEnoughMoney(s_config.plotPrice))
+        uint32 const price = sLegacyMgr->Discounted(player, s_config.plotPrice, "plot_discount_pct");
+        if (!player->HasEnoughMoney(price))
             return "You cannot afford this plot.";
         std::string const error = ClaimPlot(player, *hood, plot, houseId);
         if (error.empty())
-            player->ModifyMoney(-int32(s_config.plotPrice));
+        {
+            player->ModifyMoney(-int32(price));
+            sLegacyMgr->Credit(player, LEGACY_HOMESTEADING, 50);
+        }
         return error;
     }
 
@@ -3258,7 +3267,8 @@ namespace
             uint16 count;
             packet >> decorId >> count;
             auto entry = s_catalog.find(decorId);
-            uint32 const price = entry == s_catalog.end() ? 0 : DecorPrice(entry->second) * count; // at most 100 x 5 g
+            uint32 const price = entry == s_catalog.end() ? 0     // at most 100 x 5 g
+                : sLegacyMgr->Discounted(player, DecorPrice(entry->second) * count, "decor_discount_pct");
             Owned& o = s_owned[account][decorId];
             if (entry == s_catalog.end() || count < 1 || count > 100 || o.owned + count > 1000)
                 error = "That decor cannot be bought.";
@@ -3305,8 +3315,8 @@ namespace
         {
             uint8 what;
             packet >> what;
-            uint32 const price = what == UpgradeFloors ? FloorPrice(*own) : what == UpgradeDecor ? DecorPrice(*own)
-                : what == UpgradeRooms ? RoomLimitPrice(*own) : 0;
+            uint32 const price = sLegacyMgr->Discounted(player, what == UpgradeFloors ? FloorPrice(*own)
+                : what == UpgradeDecor ? DecorPrice(*own) : what == UpgradeRooms ? RoomLimitPrice(*own) : 0, "room_discount_pct");
             if (!price)
                 error = "That is already as large as it gets.";
             else if (!player->HasEnoughMoney(price))
@@ -3314,6 +3324,7 @@ namespace
             else
             {
                 player->ModifyMoney(-int32(price));
+                sLegacyMgr->Credit(player, LEGACY_HOMESTEADING, 15);
                 if (what == UpgradeFloors || what == UpgradeRooms)
                 {
                     if (what == UpgradeFloors)

@@ -424,11 +424,14 @@ void WorldSession::HandleCharEnum(PreparedQueryResult result, PreparedQueryResul
         data << parkedLookCount << CharacterRetailLook::ParkedMagic; // RLP1: GUID + the Two Forms look that is not showing.
     }
 
+    sScriptMgr->OnBeforeSendCharEnum(this, data);   // module tail blocks (Legacy LGE1) go last, so the client strips them first
     SendPacket(&data);
 }
 
-void WorldSession::HandleCharEnumOpcode(WorldPacket& /*recvData*/)
+void WorldSession::HandleCharEnumOpcode(WorldPacket& recvData)
 {
+    sScriptMgr->OnCharEnumRequest(this, recvData);   // e.g. a Legacy talent learned at character select (LGB1 footer)
+
     CharacterDatabasePreparedStatement* stmt = nullptr;
 
     /// get all the data necessary for loading all characters (along with their pets) on the account

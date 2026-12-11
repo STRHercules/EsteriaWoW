@@ -9,6 +9,7 @@
 // their old behaviour.
 
 #include "BattlemonMgr.h"
+#include "LegacyMgr.h"
 #include "BattlemonEvolution.h"
 #include "BattlemonHeldItems.h"
 #include "BattlemonSpawns.h"
@@ -766,6 +767,8 @@ void BattlemonMgr::OnTrainerResult(Player* player, uint32 entry, uint32 spawnId,
         }
         for (uint8 s = 0; s < BattlemonStats::Stat::COUNT; ++s)
             row.ind.ev[s] = trainee.ind.ev[s];
+        if (float const pct = sLegacyMgr->Mod(player, "battlemon_xp_pct"); pct > 0.0f)
+            gained += uint32(gained * pct / 100.0f);
         if (row.level >= cap)
             gained = 0;
         auto const levels = AddExp(row, gained, cap);

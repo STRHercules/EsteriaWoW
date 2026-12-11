@@ -1,4 +1,5 @@
 #include "BattlemonNpcTrainers.h"
+#include "LegacyMgr.h"
 #include "BattlemonTuning.h"
 #include "BattlemonTrainerProgression.h"
 #include "BattlemonMgr.h"
@@ -857,6 +858,8 @@ void BattlemonMgr::CatchCredit(Player* player, BattlemonOwned const& row)
 {
     using namespace BattlemonProgress;
     QuestCredit(player, CREDIT_CATCH);
+    if (!sLegacyMgr->CreditOnce(player, LEGACY_COMPANIONSHIP, 10, LEGACY_MILESTONE_BATTLEMON, row.speciesId))
+        sLegacyMgr->Credit(player, LEGACY_COMPANIONSHIP, 1);
     if (BattlemonSpecies const* sp = GetSpecies(row.speciesId))
         for (std::string const& type : { sp->type1, sp->type2 })
             for (uint32 i = 0; i < std::size(TYPES); ++i)
@@ -2728,6 +2731,8 @@ void BattlemonMgr::AwardAndPersist(Player* player, BattlemonEncounter& enc)
         bool const traded = row.ind.otGuid && row.ind.otGuid != guid;
         uint32 gained = BattlemonStatRules::ExpGain(baseExp, enc.enemy.level, row.level, share, false, traded,
                                                     BattlemonHeldItems::ExpMul(member.heldItem));
+        if (float const pct = sLegacyMgr->Mod(player, "battlemon_xp_pct"); pct > 0.0f)
+            gained += uint32(gained * pct / 100.0f);
         if (row.level >= cap)
             gained = 0;
         BattlemonOwned const before = row;
@@ -4262,6 +4267,8 @@ bool BattlemonMgr::ThrowAt(Player* player, uint32 owner, std::string const& ball
     say("You threw a " + def->name + "!");
     if (ball == "MASTERBALL")
         odds = 1000;
+    else if (float const pct = sLegacyMgr->Mod(player, "battlemon_catch_pct"); pct > 0.0f)
+        odds = std::min<uint32>(1000, uint32(odds * (1.0f + pct / 100.0f)));
     BattlemonWild::CatchRoll const roll = BattlemonWild::RollCatch(odds, DexProgress(owner).first,
         [] { return rand_norm(); });
     if (roll.critical)

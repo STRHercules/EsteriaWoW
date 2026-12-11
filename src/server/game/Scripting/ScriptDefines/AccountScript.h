@@ -21,6 +21,9 @@
 #include "ScriptObject.h"
 #include <vector>
 
+class WorldPacket;
+class WorldSession;
+
 enum AccountHook
 {
     ACCOUNTHOOK_ON_ACCOUNT_LOGIN,
@@ -32,6 +35,8 @@ enum AccountHook
     ACCOUNTHOOK_ON_PASSWORD_CHANGE,
     ACCOUNTHOOK_ON_FAILED_PASSWORD_CHANGE,
     ACCOUNTHOOK_CAN_ACCOUNT_CREATE_CHARACTER,
+    ACCOUNTHOOK_ON_CHAR_ENUM_REQUEST,
+    ACCOUNTHOOK_ON_BEFORE_SEND_CHAR_ENUM,
     ACCOUNTHOOK_END
 };
 
@@ -67,6 +72,12 @@ public:
 
     // Called when creating a character on the Account
     [[nodiscard]] virtual bool CanAccountCreateCharacter(uint32 /*accountId*/, uint8 /*charRace*/, uint8 /*charClass*/) { return true;}
+
+    // Called when the client asks for its character list (CMSG_CHAR_ENUM); a custom client may append a footer
+    virtual void OnCharEnumRequest(WorldSession* /*session*/, WorldPacket& /*recvData*/) { }
+
+    // Called just before SMSG_CHAR_ENUM is sent; appended tail blocks are stripped by the native client
+    virtual void OnBeforeSendCharEnum(WorldSession* /*session*/, WorldPacket& /*data*/) { }
 };
 
 #endif

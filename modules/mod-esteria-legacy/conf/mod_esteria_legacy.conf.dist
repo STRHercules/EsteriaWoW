@@ -1,0 +1,44 @@
+[worldserver]
+
+# Legacy: account-wide progression (mod-esteria-legacy).
+Legacy.Enable = 1
+
+# Share of every XP gain (kills, quests, exploration) credited as Legacy XP, in percent.
+# Max-level characters still earn it from the XP a kill or quest would have given.
+Legacy.XpSharePct = 10
+
+# Daily soft cap per account: full rate up to the cap, then OverCapPct percent. 0 disables the cap.
+# Milestones ignore the cap.
+Legacy.DailyCap = 50000
+Legacy.OverCapPct = 25
+
+# Legacy XP for a character reaching each multiple of 10 levels: LevelMilestoneXp * (level / 10). Once per character.
+Legacy.LevelMilestoneXp = 1000
+
+# XP to go from rank r-1 to rank r = RankBaseXp * r ^ RankExponent. Ranks are endless.
+Legacy.RankBaseXp = 1000
+Legacy.RankExponent = 1.5
+
+# Respec (one tree at a time): costs RespecBaseGold * 2 ^ (recent respecs), at most RespecMaxGold.
+# The recent-respec count drops by 1 for every RespecDecayDays days since the last respec of that tree.
+Legacy.RespecBaseGold = 10
+Legacy.RespecMaxGold = 1000
+Legacy.RespecDecayDays = 7
+
+#    Legacy.ThemeXpPerAffinity
+#        Legacy XP granted per point of Branch Affinity earned from theme activity (counts toward the daily cap).
+#        Default: 10
+Legacy.ThemeXpPerAffinity = 10
+
+#    Legacy.AffinityTier1 / Legacy.AffinityTier2
+#        Branch Affinity a branch needs to open its tier III talents (tier 1) and its capstone (tier 2).
+#        Default: 250 / 1000
+Legacy.AffinityTier1 = 250
+Legacy.AffinityTier2 = 1000
+
+#    Legacy.BackfillPct
+#        One-time launch grant, given the first time any character of an account logs in: this percent (0-50,
+#        0 = off) of the Legacy XP its existing characters' levels, explored areas, flight paths and profession
+#        skill points would have earned under the live rules. Legacy XP only; Affinity is never backfilled.
+#        Default: 35
+Legacy.BackfillPct = 35

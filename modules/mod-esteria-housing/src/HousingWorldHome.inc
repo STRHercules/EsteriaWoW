@@ -128,7 +128,9 @@
     {
         if (h.building)
             return s_wh.aptRent;
-        return h.condition ? s_wh.upkeep : uint64(s_wh.upkeep) * (100 + s_wh.surcharge) / 100;
+        uint64 const cost = h.condition ? s_wh.upkeep : uint64(s_wh.upkeep) * (100 + s_wh.surcharge) / 100;
+        float const pct = std::min(sLegacyMgr->ModAccount(h.account, "upkeep_discount_pct"), 90.0f);   // the owner may be offline
+        return pct > 0.0f ? uint64(cost * (1.0f - pct / 100.0f)) : cost;
     }
 
     // The neighborhood plot a world home stands in for: its spot is the house, its cornerstone where the owner stood.
@@ -501,7 +503,10 @@
     {
         uint64 const cost = WeekCost(h);
         if (h.state == WhActive && h.coffer >= cost)
+        {
             h.coffer -= cost;
+            sLegacyMgr->CreditAccount(h.account, LEGACY_HOMESTEADING, 10);
+        }
         else
         {
             h.owed += cost;
@@ -1031,6 +1036,7 @@
         s_worldHomes[account] = h;
         SaveWorldHome(h);
         player->ModifyMoney(-int32(s_wh.placePrice));
+        sLegacyMgr->CreditOnce(player, LEGACY_HOMESTEADING, 50, LEGACY_MILESTONE_WORLD_HOME, 0);
         CharacterDatabaseTransaction trans = CharacterDatabase.BeginTransaction();
         player->SaveInventoryAndGoldToDB(trans);
         CharacterDatabase.CommitTransaction(trans);

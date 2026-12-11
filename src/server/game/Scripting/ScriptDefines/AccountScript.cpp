@@ -64,6 +64,16 @@ bool ScriptMgr::CanAccountCreateCharacter(uint32 accountId, uint8 charRace, uint
     CALL_ENABLED_BOOLEAN_HOOKS(AccountScript, ACCOUNTHOOK_CAN_ACCOUNT_CREATE_CHARACTER, !script->CanAccountCreateCharacter(accountId, charRace, charClass));
 }
 
+void ScriptMgr::OnCharEnumRequest(WorldSession* session, WorldPacket& recvData)
+{
+    CALL_ENABLED_HOOKS(AccountScript, ACCOUNTHOOK_ON_CHAR_ENUM_REQUEST, script->OnCharEnumRequest(session, recvData));
+}
+
+void ScriptMgr::OnBeforeSendCharEnum(WorldSession* session, WorldPacket& data)
+{
+    CALL_ENABLED_HOOKS(AccountScript, ACCOUNTHOOK_ON_BEFORE_SEND_CHAR_ENUM, script->OnBeforeSendCharEnum(session, data));
+}
+
 AccountScript::AccountScript(char const* name, std::vector<uint16> enabledHooks) :
     ScriptObject(name, ACCOUNTHOOK_END)
 {

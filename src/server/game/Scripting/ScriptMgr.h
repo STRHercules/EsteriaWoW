@@ -515,6 +515,8 @@ public: /* AccountScript */
     void OnPasswordChange(uint32 accountId);
     void OnFailedPasswordChange(uint32 accountId);
     bool CanAccountCreateCharacter(uint32 accountId, uint8 charRace, uint8 charClass);
+    void OnCharEnumRequest(WorldSession* session, WorldPacket& recvData);
+    void OnBeforeSendCharEnum(WorldSession* session, WorldPacket& data);
 
 public: /* GuildScript */
     void OnGuildAddMember(Guild* guild, Player* player, uint8& plRank);
