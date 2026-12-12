@@ -1,8 +1,110 @@
-# Seamless islands: handoff
+# Great Sea islands: handoff for Claude
 
-State as of 2026-12-12. Five standalone maps now also sit inside the Western Sea (map 1461, `SeamlessWestSea`). All of
-it is **installed on Live and in the player download**. No build or install is half done. Committed
-and pushed on EsteriaWoW `main` (`d1f803a7f`).
+For a new Claude Code session that continues this work. State as of 2026-12-12.
+
+- **Done:** five standalone maps now also sit inside the Western Sea (map 1461, `SeamlessWestSea`). They are installed
+  on Live and in the player download, and committed on EsteriaWoW `main`. No build or install is half done.
+- **Next:** the user wants to keep going with the 15 places under "To port". Only planning exists for those so far.
+
+## The chat this comes from
+
+Everything below was worked out in one Claude Code chat. Read it when this file does not explain *why* something is so.
+
+- Session ID: `71bb81bd-2b0a-4234-a896-49bcf988fbfd` (project folder `R:/Users/Zach/Documents/GitHub/wowdecomp`)
+- Reopen it in a terminal, from that folder: `claude --resume 71bb81bd-2b0a-4234-a896-49bcf988fbfd`
+- Full transcript:
+  `C:/Users/Zach/.claude/projects/R--Users-Zach-Documents-GitHub-wowdecomp/71bb81bd-2b0a-4234-a896-49bcf988fbfd.jsonl`.
+  It is over 17 MB, so search it instead of reading it whole. Useful words: `make_islands`, `RisenDepths`,
+  `widen_alpha`, `Shore`, `shade_sea`, `install.sh`, `vmap4_extractor`.
+- It was summarized partway, so its early part (the first two islands, the creatures, the world diagram) is only in the
+  transcript.
+- Project memories from it: `seamless-islands`, `azeroth-world-inventory`, `cdn-manifest`, `world-homes`.
+
+The user's messages in that chat that set the direction:
+
+1. Place Fading Island and Azzarfaire in the sea; "Do both at once"; "Yes, install".
+2. Add graveyards and Fading Island's CoA creatures: "Yes, both together".
+3. A diagram of every landmass now in Azeroth.
+4. "I want to now work on adding these to the great sea; Risen Depths, Karma, ExpIsland". Answers given: use the proposed
+   spots, add a sloped shore to Karma, install when checks pass.
+5. Make Karma's water the same color as the Great Sea.
+6. Commit everything to the main branches, then continue with the list below.
+
+## To port
+
+The user's list, in their grouping:
+
+**Expansion landmasses**
+- [ ] Pandaria
+- [ ] Broken Isles
+- [ ] Kul Tiras
+- [ ] Zandalar
+- [ ] Dragon Isles
+- [ ] Khaz Algar / Isle of Dorn
+
+**Expedition islands**
+- [ ] Dread Chain
+- [ ] Jorundall
+- [ ] Molten Clay (Retail calls it Molten Cay)
+- [ ] Rotting Mire
+- [ ] Skittering Hollow
+- [ ] Un'gol Ruins
+- [ ] Verdant Wilds
+- [ ] Whispering Reef
+
+**Floating over the Great Sea**
+- [ ] Zephras Isle (from WoW: Forever; in the air, with open, sailable sea underneath)
+
+### What exists already
+
+- **Plan:** `docs/GREAT_SEA_RETAIL_PORT.md` in the wowdecomp repository, drafted outside this chat. It has Retail map IDs,
+  intended positions, conversion steps and test steps. Its claims were not checked in this chat, and it predates the
+  commit, so ignore where it calls the island tool untracked.
+- **Survey of free sea:** `Tools/great_sea_survey.py` and `Tools/great_sea_chart.py` in wowdecomp, uncommitted when this
+  was written and made by another session. Check `git status` and ask whether that session is finished before editing them.
+  They write `great-sea-survey.csv` and `great-sea-survey.png` to wowdecomp's `build/`, which git ignores.
+- **Layout picture:** the plan links an image of the positions the user wants. If the link is dead, ask for it again.
+
+### Settle the fit first
+
+The survey suggests the plan's positions are the hard part. Space is in tiles of 533 yards, wide x tall, and excludes a
+one-tile margin:
+
+| Free block | Where (global tile, top left) |
+|---|---|
+| 29x35 | far northwest, gx 3 gy -35 |
+| 29x35 | far northeast, gx 94 gy -35 |
+| 15x33 | east of Eastern Kingdoms, gx 108 gy 30 |
+| 12x59 | west of Kalimdor, gx 3 gy 4 |
+| 10x31 | east of Northrend, gx 82 gy -28 |
+
+Crossing the seams between sea maps, the northeast block grows to 43x46, but an island across a seam needs the handoff
+rules and shared terrain extended. The open strip between Kalimdor and the Western Sea islands is only about 7 wide. So the
+plan's "between Broken Isles and Pandaria" and "south central" positions probably do not fit at full size. No continent
+has been measured yet. Likely choices for the user: different positions, more sea maps, or a larger world.
+
+### Suggested order
+
+1. Measure all 15 places from Retail data: tile mask without the surrounding ocean, heights, sea level.
+2. Make a placement map with every one drawn to scale. **Get the user's approval of the positions before converting.**
+3. Pilot one expedition island from Retail to finished sea tiles in a separate stage folder and client copy. The plan
+   suggests Verdant Wilds.
+4. Then the other expedition islands, then the continents. Zephras Isle can go separately once its source is found; the
+   plan says its map data is partly encrypted.
+
+Use the `wow-retroport` skill for conversion. Differences from the five islands so far:
+
+- Those were already 3.3.5 maps in our client. These need converting from Retail first (models, textures, terrain).
+- `make_islands.py` only targets map 1461 and needs rectangular islands. Continents need another sea map as target and
+  tile masks.
+- All places that use `extract=True` currently share one collision tree that must not overlap the shifted islands' rows.
+  New places between them will trip the `merge_trees` assertion. Fix the merging; do not remove the assertion.
+- A floating island cannot replace sea tiles, since a tile has one ground height. It has to be placed objects.
+- Disk space is short: about 43 GB free on G:, 17 GB on E: (backups), 5 GB on T:.
+
+Not decided by the user: positions, creatures and quests (assume land only until asked), whether Khaz Algar includes its
+underground zones, and any install. The earlier "install when checks pass" covered only Risen Depths, Karma and Experience
+Island.
 
 ## What is where
 
@@ -46,7 +148,7 @@ python make_islands.py check   G:/housing-build/seamless-islands   # must finish
   `md5translate.trs` and `Azeroth.wdl`. After reinstalling anything from `make_test_map.py`, `make_sea_map_ui.py` or
   `make_ocean_maps.py`, or adding rows to those DBCs elsewhere, rebuild and reinstall it, or it hides the new rows.
 - `make_ocean_maps.py install` deletes every `1461????.map` on the server and writes plain ocean. Reinstall the island
-  grids after it. Check which data volume and database `make_test_map.py` points .
+  grids after it. First check which data volume and database `make_test_map.py` points at.
 - **`ISLANDS` must stay in row order**, with the extracted islands next to each other: collision trees are joined by
   splitting on that axis.
 - **4-bit texture masks:** 1430 and 1412 use them, the sea map does not. `widen_alpha` converts them losslessly.
@@ -104,7 +206,7 @@ matches the sea; installed server files and MPQ equal the staged ones; Live rest
 Not checked: the three newer places and the water fix in game, NPC movement there, and spirit healers on the spot. The
 Risen Depths healers at graveyards 1854 and 1856 stand underwater, at their original positions.
 
-## Open items (none requested yet; ask the user first)
+## Open items on the five islands (none requested; ask the user first)
 
 - Risen Depths, Experience Island and Karma have no creatures besides healers. No spawn data for them exists here.
 - Karma's generated beach has no minimap image, so it probably shows as water. Its sand may not blend perfectly with
