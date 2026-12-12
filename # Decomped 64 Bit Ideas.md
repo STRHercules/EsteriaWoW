@@ -1,5 +1,23 @@
 # Esteria — Client & Gameplay Idea Backlog
 
+
+- Locational Body Damage
+
+
+- Sickness/Disease
+
+
+
+
+
+
+
+
+
+
+
+
+
 > **Working notes / brainstorming document.** A collection of client, gameplay, UI, and world-system ideas for Esteria. These are concepts, not finalized implementation requirements or a prioritized roadmap.
 
 > **Placeholders:** `X`, `Y`, and question marks indicate values or decisions to be determined. Ideas with no detailed specification are retained under **Unscoped / Exploratory Ideas**.

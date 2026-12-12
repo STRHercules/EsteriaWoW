@@ -4,8 +4,10 @@
 */
 
 void AddAccountMountsScripts();
+void AddLimousineLampsScripts();
 
 void Addmod_account_mountsScripts()
 {
     AddAccountMountsScripts();
+    AddLimousineLampsScripts();
 }

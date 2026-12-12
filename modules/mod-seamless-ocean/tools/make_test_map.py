@@ -124,7 +124,9 @@ def open_sea_skies(light: lib.Dbc, params: lib.Dbc, ints: lib.Dbc, floats: lib.D
 def client_files() -> lib.ClientFiles:
     """The client's archives without our own patch: install rebuilds it from what lies underneath."""
     cf = lib.ClientFiles(CLIENT_DATA, HERE)
-    cf.archives = [a for a in cf.archives if a.name.lower() != PATCH.name.lower()]
+    # The limousine patch (tools/limousine) sorts above ours and copies our Vehicle rows: rerun its install after ours.
+    ignored = {PATCH.name.lower(), ("Patch-" + "Z" * 32 + "Limousine.MPQ").lower()}
+    cf.archives = [a for a in cf.archives if a.name.lower() not in ignored]
     return cf.open()
 
 
