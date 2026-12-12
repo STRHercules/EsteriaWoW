@@ -60,10 +60,17 @@ The user's list, in their grouping:
 - **Plan:** `docs/GREAT_SEA_RETAIL_PORT.md` in the wowdecomp repository, drafted outside this chat. It has Retail map IDs,
   intended positions, conversion steps and test steps. Its claims were not checked in this chat, and it predates the
   commit, so ignore where it calls the island tool untracked.
-- **Survey of free sea:** `Tools/great_sea_survey.py` and `Tools/great_sea_chart.py` in wowdecomp, uncommitted when this
-  was written and made by another session. Check `git status` and ask whether that session is finished before editing them.
-  They write `great-sea-survey.csv` and `great-sea-survey.png` to wowdecomp's `build/`, which git ignores.
-- **Layout picture:** the plan links an image of the positions the user wants. If the link is dead, ask for it again.
+- **World map: use `docs/azeroth-map.png` beside this file.** The user wants this one as the reference, not the chart made
+  by the other session (`great-sea-survey.png`). It is drawn from the real terrain and includes all five islands.
+  Scale: 20 pixels per tile; the top-left corner is global tile gx 2, gy -27, and 8 empty rows above it are cropped off.
+  Draw proposed positions on this map, to scale. To redraw it, run `python draw2.py` in
+  `G:/housing-build/seamless-islands/map-drawing` (full size there: `azeroth.png`, 40 pixels per tile).
+- **Survey of free sea:** `Tools/great_sea_survey.py` in wowdecomp (uncommitted when this was written, made by another
+  session) lists which tiles are free in `build/great-sea-survey.csv`. Use its numbers, not its picture. Check
+  `git status` and whether that session is finished before editing it.
+- **Wanted positions:** the plan links an image of the layout. If the link is dead, ask the user for it again.
+- The world already has some Battle for Azeroth expedition islands (pink on the map): Havenswood, Crestfall, Crapopolis
+  and a few unnamed isles. Compare the unnamed ones with the list above before importing anything twice.
 
 ### Settle the fit first
 
@@ -86,7 +93,7 @@ has been measured yet. Likely choices for the user: different positions, more se
 ### Suggested order
 
 1. Measure all 15 places from Retail data: tile mask without the surrounding ocean, heights, sea level.
-2. Make a placement map with every one drawn to scale. **Get the user's approval of the positions before converting.**
+2. Draw every one to scale on `docs/azeroth-map.png`. **Get the user's approval of the positions before converting.**
 3. Pilot one expedition island from Retail to finished sea tiles in a separate stage folder and client copy. The plan
    suggests Verdant Wilds.
 4. Then the other expedition islands, then the continents. Zephras Isle can go separately once its source is found; the
@@ -214,6 +221,5 @@ Risen Depths healers at graveyards 1854 and 1856 stand underwater, at their orig
 - Small water-shade jumps at tile edges: Experience Island 19 points (faint), Fading Island 90 points (some large).
 - About two thirds of Fading Island's land is named "Helyas revenge (general area)" (area 10111).
 - On Fading Island, Hardluck town has no pathing (map 907 had none either) and 30 placeholder quest NPCs have no quests.
-- Many landmasses in the connected world are missing from the world map. Diagram:
-  `G:/housing-build/seamless-islands/azeroth-map.png` (made before the last three islands).
+- Many landmasses in the connected world are missing from the in-game world map; `docs/azeroth-map.png` shows them all.
 - Character guid 560 was last seen logged out on standalone map 1412 and was left there.
