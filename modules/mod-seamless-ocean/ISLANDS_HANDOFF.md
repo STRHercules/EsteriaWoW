@@ -1,8 +1,8 @@
 # Seamless islands: handoff
 
 State as of 2026-12-12. Five standalone maps now also sit inside the Western Sea (map 1461, `SeamlessWestSea`). All of
-it is **installed on Live and in the player download**. No build or install is half done. **Nothing here is
-committed** (see "Uncommitted files").
+it is **installed on Live and in the player download**. No build or install is half done. Committed
+and pushed on EsteriaWoW `main` (`d1f803a7f`).
 
 ## What is where
 
@@ -46,7 +46,7 @@ python make_islands.py check   G:/housing-build/seamless-islands   # must finish
   `md5translate.trs` and `Azeroth.wdl`. After reinstalling anything from `make_test_map.py`, `make_sea_map_ui.py` or
   `make_ocean_maps.py`, or adding rows to those DBCs elsewhere, rebuild and reinstall it, or it hides the new rows.
 - `make_ocean_maps.py install` deletes every `1461????.map` on the server and writes plain ocean. Reinstall the island
-  grids after it. Check which data volume and database `make_test_map.py` points at first (it has an uncommitted change).
+  grids after it. Check which data volume and database `make_test_map.py` points .
 - **`ISLANDS` must stay in row order**, with the extracted islands next to each other: collision trees are joined by
   splitting on that axis.
 - **4-bit texture masks:** 1430 and 1412 use them, the sea map does not. `widen_alpha` converts them losslessly.
@@ -115,10 +115,3 @@ Risen Depths healers at graveyards 1854 and 1856 stand underwater, at their orig
 - Many landmasses in the connected world are missing from the world map. Diagram:
   `G:/housing-build/seamless-islands/azeroth-map.png` (made before the last three islands).
 - Character guid 560 was last seen logged out on standalone map 1412 and was left there.
-
-## Uncommitted files
-
-On `main` in EsteriaWoW, all untracked: this file, `tools/make_islands.py`, `tools/fading_island_creatures.sql` and its
-undo, `tools/seamless_islands_graveyards_2_undo.sql`, and both `seamless_islands_graveyards*.sql`. The modified
-`tools/make_test_map.py` is an **earlier change that is not part of this work**; leave it out of an islands commit unless
-the user says otherwise. Commit and push only when the user asks.
