@@ -227,6 +227,8 @@ namespace
     std::vector<Plot> s_plots;
     std::vector<ExteriorPiece> s_exterior;
     std::map<uint32, std::string> s_exteriorStyles;                    // style -> name
+    std::unordered_map<uint32, std::string> s_styleCategory;           // the style browser's tab: Vanilla, StarCraft, Custom
+    std::set<uint32> s_bareStyles;                                     // styles without a foundation unless the owner adds one
     std::map<uint32, Fixture> s_fixtures;                              // component -> part
     std::unordered_map<uint32, std::vector<std::pair<uint8, Rooms::Hook>>> s_fixtureHooks; // shape -> (type, hook)
     std::map<std::tuple<uint32, uint8, uint32, uint8>, uint32> s_plotFixture; // neighborhood, plot, theme, type -> component
@@ -299,6 +301,9 @@ namespace
     void LoadWorldHomes();
     void LoadWorldHomeConfig();
     void WorldHomeUpdate(uint32 diff);
+    bool Floating(uint32 style);
+    bool OnFloatingHome(Player* p);
+    extern std::map<ObjectGuid, uint32> s_settling;
     bool WorldHomeDoor(Player* player, GameObject* go);
     bool ApartmentSelect(Player* player, GameObject* go, uint32 sender, uint32 action);
     void SpawnMerchant(Map* map, Placed const& p);
@@ -746,6 +751,8 @@ namespace
         s_plots.clear();
         s_exterior.clear();
         s_exteriorStyles.clear();
+        s_bareStyles.clear();
+        s_styleCategory.clear();
         s_plotLook.clear();
         s_plotHouse.clear();
         s_fixtures.clear();
@@ -785,10 +792,15 @@ namespace
                 Field* f = result->Fetch();
                 s_plotFixture[{ f[0].Get<uint32>(), f[1].Get<uint8>(), f[2].Get<uint32>(), f[3].Get<uint8>() }] = f[4].Get<uint32>();
             } while (result->NextRow());
-        if (QueryResult result = WorldDatabase.Query("SELECT style, name FROM housing_exterior_style"))
+        if (QueryResult result = WorldDatabase.Query("SELECT style, name, foundation, category FROM housing_exterior_style"))
             do
-                s_exteriorStyles[result->Fetch()[0].Get<uint32>()] = result->Fetch()[1].Get<std::string>();
-            while (result->NextRow());
+            {
+                Field* f = result->Fetch();
+                s_exteriorStyles[f[0].Get<uint32>()] = f[1].Get<std::string>();
+                s_styleCategory[f[0].Get<uint32>()] = f[3].Get<std::string>();
+                if (!f[2].Get<uint8>())
+                    s_bareStyles.insert(f[0].Get<uint32>());
+            } while (result->NextRow());
         if (QueryResult result = CharacterDatabase.Query("SELECT neighborhood_id, plot, style, offset_x, offset_y, turn, offset_z, scale "
             "FROM housing_plot_style"))
             do
@@ -1595,6 +1607,8 @@ namespace
                     s_pendingHood[player->GetGUID()] = hood->second;
                 s_returnHood.erase(hood);
             }
+            if (!IsNeighborhoodMap(to.GetMapId()))
+                s_settling[player->GetGUID()] = 0; // the island it was entered from may be gone
             player->TeleportTo(to.GetMapId(), to.GetPositionX(), to.GetPositionY(), to.GetPositionZ(), to.GetOrientation());
         }
         else
@@ -2195,6 +2209,9 @@ namespace
         lots.erase(it);
     }
 
+    constexpr uint8 NoSkirtArtKit = 255; // the client (Extensions/Foundation) draws no foundation under this art kit
+    std::vector<ObjectGuid> SpawnPieces(Map* map, std::vector<Placement> const& pieces, uint8 artKit, bool large);
+
     // The house on a plot, rebuilt in its neighborhood's live instance (map, else the live one, if any) after anything
     // about it changed; nothing stands on a free plot.
     void RefreshExterior(Lot const& lot, Map* map = nullptr)
@@ -2208,10 +2225,8 @@ namespace
         ClearExterior(map, lot.second);
         if (!s_plotHouse.count(lot))
             return;
-        auto& spawned = s_lotSpawned[map->GetInstanceId()][lot.second];
-        for (Placement const& p : Exterior(lot, *plot))
-            if (ObjectGuid const guid = SpawnPiece(map, p); !guid.IsEmpty())
-                spawned.push_back(guid);
+        s_lotSpawned[map->GetInstanceId()][lot.second] = SpawnPieces(map, Exterior(lot, *plot),
+            s_bareStyles.count(LookOf(lot).style) ? NoSkirtArtKit : 0, false);
     }
 
     // A neighborhood instance's houses and outdoor decor, once, as the first player arrives.
@@ -2458,11 +2473,12 @@ namespace
         data << uint16(plot.index + 1) << status << s_config.plotPrice << uint8(0) << HoodName(*hood) << owner << message;
         PlotLook const l = LookOf(lot);
         data << l.style << l.dx << l.dy << l.dz << l.turn << l.scale << PlotReachYd;
-        uint8 const styles = status == PlotYours ? uint8(std::min<size_t>(s_exteriorStyles.size(), 255)) : 0;
+        size_t const onPlots = std::count_if(s_exteriorStyles.begin(), s_exteriorStyles.end(), [](auto const& e) { return !Floating(e.first); });
+        uint8 const styles = status == PlotYours ? uint8(std::min<size_t>(onPlots, 255)) : 0; // islands are world homes only
         data << styles;
         size_t n = 0;
         for (auto const& [id, name] : s_exteriorStyles)
-            if (n++ < styles)
+            if (!Floating(id) && n++ < styles)
                 data << id << name;
         ByteBuffer parts;
         uint8 types = 0;
@@ -3199,7 +3215,7 @@ namespace
             {
                 uint32 style;
                 packet >> style;
-                if (s_exteriorStyles.count(style))
+                if (s_exteriorStyles.count(style) && !Floating(style))
                     look.style = style;
                 else
                     message = "That house style is not available.";
@@ -3742,7 +3758,11 @@ namespace
                 return;
             }
             if (!IsHousingMap(map->GetId()))
+            {
+                if (OnFloatingHome(player)) // logging in on one, or travelling there
+                    s_settling[player->GetGUID()] = 0;
                 return;
+            }
             s_pending.erase(player->GetGUID());
             House* house = HouseOfInstance(map);
             if (!house) // The interior map is reserved for houses

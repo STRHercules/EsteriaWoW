@@ -28,7 +28,7 @@
         bool warned = false;             // the pack-up warning went out
         uint32 building = 0;             // an apartment unit: its building (pos is the building's); 0 a house of its own
         uint8 unit = 0;
-        uint8 skirt = 0;                 // foundation skirt style, an index into SkirtNames
+        uint8 skirt = 0;                 // foundation skirt style, an index into SkirtNames, plus SkirtOff
     };
 
     // The client's foundation skirt styles (Extensions/Foundation, World\Esteria\Houses\Foundation.styles holds their
@@ -37,7 +37,9 @@
     char const* const SkirtNames[] = { "Timber and stone", "Grey blocks", "Fieldstone", "Castle stone", "Cobblestone",
         "Red brick", "Wood planks", "Abbey brick", "River rock" };
     constexpr uint8 SkirtCount = uint8(std::size(SkirtNames));
-    constexpr uint8 SkirtArtKit(uint8 skirt) { return uint8(200 + skirt); }
+    constexpr uint8 SkirtOff = 0x80; // the owner wants no foundation; the style is kept for when it comes back
+    constexpr uint8 SkirtArtKit(uint8 skirt) { return skirt & SkirtOff ? NoSkirtArtKit : uint8(200 + skirt); }
+    constexpr uint8 CleanSkirt(uint8 skirt) { return (skirt & ~SkirtOff) < SkirtCount ? skirt : uint8(skirt & SkirtOff); }
 
     // An apartment building a GM placed (housing_apartment_building): its exterior is a house style on the pseudo lot
     // BuildingLot(id); its front door mat opens the units menu.
@@ -73,6 +75,18 @@
     std::map<uint32, ApartmentBuilding> s_buildings;                    // id -> building
     std::unordered_map<uint32, std::vector<ObjectGuid>> s_buildingSpawned;
     std::unordered_map<uint32, std::pair<float, float>> s_buildingDoor; // id -> its door mat (x, y)
+
+    // "Floating" house styles (housing_exterior_style.category): islands placed in mid-air at the player's own height. Their
+    // origin is their lawn; FloatingRadius reaches their rim, in yards at size 1.
+    constexpr float FloatingRadius = 24.0f;
+    constexpr uint32 FloatHoldMs = 8000;
+    constexpr uint32 SpellSlowFall = 130;
+    std::map<ObjectGuid, uint32> s_settling; // players an island may not be under (yet): ms left held up, 0 = not looked at
+    bool Floating(uint32 style)
+    {
+        auto it = s_styleCategory.find(style);
+        return it != s_styleCategory.end() && it->second == "Floating";
+    }
 
     Lot WorldLot(uint32 account) { return { WorldLotBase | account, 0 }; }
     Lot BuildingLot(uint32 id) { return { BuildingLotBase | id, 0 }; }
@@ -157,17 +171,27 @@
     }
 
     // artKit: sent on every piece (the client reads the skirt style off whichever model has a foundation outline)
-    std::vector<ObjectGuid> SpawnPieces(Map* map, std::vector<Placement> const& pieces, uint8 artKit = 0)
+    std::vector<ObjectGuid> SpawnPieces(Map* map, std::vector<Placement> const& pieces, uint8 artKit, bool large = true)
     {
+        uint32 mat = 0;
+        for (ExteriorPiece const& e : s_exterior)
+            if (e.role == "front_door")
+                mat = e.entry;
         std::vector<ObjectGuid> out;
-        for (Placement const& p : pieces)
-            if (ObjectGuid const guid = SpawnPiece(map, p, true); !guid.IsEmpty())
+        for (Placement p : pieces)
+        {
+            // no foundation: a mat that would lie on it lies on the terrain, so a slope neither buries nor floats it
+            if (artKit == NoSkirtArtKit && p.entry == mat && p.z - pieces.front().z < 0.5f)
+                if (float const ground = map->GetHeight(p.x, p.y, p.z + 4.0f, false); std::fabs(ground - p.z) < 4.0f)
+                    p.z = ground + 0.02f;
+            if (ObjectGuid const guid = SpawnPiece(map, p, large); !guid.IsEmpty())
             {
                 if (artKit)
                     if (GameObject* go = map->GetGameObject(guid))
                         go->SetGoArtKit(artKit);
                 out.push_back(guid);
             }
+        }
         return out;
     }
 
@@ -177,6 +201,12 @@
             for (ObjectGuid const& guid : guids)
                 if (GameObject* go = map->GetGameObject(guid))
                 {
+                    for (ExteriorPiece const& e : s_exterior) // whoever stands on an island must not drop out of the sky
+                        if (e.entry == go->GetEntry() && Floating(e.style))
+                            for (auto const& ref : map->GetPlayers())
+                                if (Player* p = ref.GetSource(); p && p->GetExactDist2d(go) < (FloatingRadius + 3) * go->GetObjectScale()
+                                    && std::fabs(p->GetPositionZ() - go->GetPositionZ()) < 50 * go->GetObjectScale())
+                                    s_settling[p->GetGUID()] = 0;
                     go->SetRespawnTime(0);
                     go->Delete();
                 }
@@ -218,6 +248,69 @@
         }
     }
 
+    bool OnFloatingHome(Player* p)
+    {
+        for (auto const& [account, h] : s_worldHomes)
+        {
+            if (h.state == WhPacked || h.building || h.map != p->GetMapId())
+                continue;
+            PlotLook const l = LookOf(WorldLot(account));
+            float const z = p->GetPositionZ() - h.pos[2] - l.dz;
+            if (Floating(l.style) && z > -3 && z < 30 * l.scale
+                && p->GetExactDist2d(h.pos[0] + l.dx, h.pos[1] + l.dy) < (FloatingRadius + 1) * l.scale)
+                return true;
+        }
+        return false;
+    }
+
+    // Someone arriving on an island is held up until their client has loaded it; with no island there (any more) they
+    // drift down instead of falling to their death.
+    void SettleTick(uint32 diff)
+    {
+        for (auto it = s_settling.begin(); it != s_settling.end();)
+        {
+            Player* p = ObjectAccessor::FindConnectedPlayer(it->first);
+            if (!p)
+            {
+                it = s_settling.erase(it);
+                continue;
+            }
+            if (!p->IsInWorld() || p->IsBeingTeleported())
+            {
+                ++it;
+                continue;
+            }
+            if (it->second) // held
+            {
+                if (it->second > diff)
+                {
+                    it->second -= diff;
+                    ++it;
+                    continue;
+                }
+                p->SetDisableGravity(false);
+                it = s_settling.erase(it);
+                continue;
+            }
+            bool const held = OnFloatingHome(p) && !p->IsFlying() && p->IsAlive();
+            float const ground = p->GetMap()->GetHeight(p->GetPhaseMask(), p->GetPositionX(), p->GetPositionY(),
+                p->GetPositionZ() + 2, true, 1000);
+            if (p->IsAlive() && !p->IsFlying() && !p->IsInFlight() && (held || p->GetPositionZ() - ground > 10))
+                p->CastSpell(p, SpellSlowFall, true);
+            if (held)
+            {
+                p->SetDisableGravity(true);
+                it->second = FloatHoldMs;
+                ++it;
+            }
+            else
+            {
+                p->SetDisableGravity(false); // in case it was packed up while they were held
+                it = s_settling.erase(it);
+            }
+        }
+    }
+
     // Turns the house until the door Exterior() picks faces the stand point squarely (turning moves the door, so a few
     // passes). Returns the yaw.
     float FaceDoor(Lot const& lot, WorldHome h)
@@ -239,8 +332,9 @@
         return h.pos[3];
     }
 
-    // Everything a site must pass. h has map, pos (x y; z is set here from the ground) and stand filled in.
-    std::string CheckWorldSite(Player* player, WorldHome& h, float scale)
+    // Everything a site must pass. h has map, pos (x y; z is set here from the ground, an island keeps its own) and stand
+    // filled in.
+    std::string CheckWorldSite(Player* player, WorldHome& h, float scale, bool floating)
     {
         bool const gm = player->IsGameMaster();
         if (!s_wh.maps.count(h.map))
@@ -252,14 +346,14 @@
             return "You can't build while in combat.";
         if (!player->IsAlive())
             return "You can't build while dead.";
-        if (player->IsInFlight() || player->IsFlying() || player->IsFalling())
+        if (player->IsInFlight() || player->IsFalling() || (player->IsFlying() && !floating))
             return "Stand on the ground to build.";
-        if (player->IsInWater())
+        if (player->IsInWater() && !floating)
             return "You can't build in water.";
         if (player->GetTransport())
             return "You can't build on a ship or zeppelin.";
         uint32 const phase = player->GetPhaseMask();
-        float const r = s_wh.footprint * scale;
+        float const r = (floating ? FloatingRadius : s_wh.footprint) * scale;
         float const top = player->GetPositionZ() + 20.0f;
         float lo = 1e9f, hi = -1e9f, centre = 0;
         for (int i = 0; i <= 12; ++i)
@@ -270,6 +364,14 @@
                 float const a = float(i - 1) * float(M_PI) / 6;
                 x += r * std::cos(a);
                 y += r * std::sin(a);
+            }
+            if (floating) // nothing needed below; only a hill or the roof of a cave is in its way
+            {
+                if (!Acore::IsValidMapCoord(x, y))
+                    return "Homes can't be built out here.";
+                if (map->GetGridHeight(x, y) > h.pos[2] + 4.0f)
+                    return "The land is in the way here. Go higher.";
+                continue;
             }
             // the terrain alone: world models (a tree's canopy) and gameobjects (the preview, or the home itself when
             // moving it) over a sample would read as a cliff
@@ -283,9 +385,12 @@
             if (!i)
                 centre = z;
         }
-        if (hi - lo > s_wh.spread * std::max(1.0f, scale))
-            return "The ground is too steep here.";
-        h.pos[2] = centre;
+        if (!floating)
+        {
+            if (hi - lo > s_wh.spread * std::max(1.0f, scale))
+                return "The ground is too steep here.";
+            h.pos[2] = centre;
+        }
         uint32 zone = 0, area = 0;
         map->GetZoneAndAreaId(phase, zone, area, h.pos[0], h.pos[1], h.pos[2]);
         h.zone = zone;
@@ -337,6 +442,8 @@
         };
         for (WorldObject* o : found)
         {
+            if (float const up = o->GetPositionZ() - h.pos[2]; floating && (up < -20 * scale || up > 35 * scale))
+                continue; // well below or above the island
             float const d = o->GetExactDist2d(h.pos[0], h.pos[1]);
             if (Creature* c = o->ToCreature(); c && c->GetSpawnId() && !c->IsCritter())
                 if (d <= r + (c->GetNpcFlags() ? s_wh.clearance : s_wh.mobClearance))
@@ -411,14 +518,14 @@
     }
 
     // Where the house goes: in front of the player, its door toward them.
-    WorldHome SiteInFront(Player* player, uint32 account, float scale)
+    WorldHome SiteInFront(Player* player, uint32 account, float scale, bool floating)
     {
         WorldHome h;
         if (auto it = s_worldHomes.find(account); it != s_worldHomes.end())
             h = it->second;
         h.account = account;
         h.map = uint16(player->GetMapId());
-        float const o = player->GetOrientation(), reach = s_wh.footprint * scale + 4.0f;
+        float const o = player->GetOrientation(), reach = (floating ? FloatingRadius : s_wh.footprint) * scale + 4.0f;
         h.stand[0] = player->GetPositionX();
         h.stand[1] = player->GetPositionY();
         h.pos[0] = h.stand[0] + reach * std::cos(o);
@@ -654,7 +761,7 @@
                 h.coffer = f[11].Get<uint64>(); h.owed = f[12].Get<uint64>(); h.dueAt = f[13].Get<uint32>();
                 h.owedWeeks = f[14].Get<uint32>(); h.condition = std::min<uint8>(f[15].Get<uint8>(), 100); h.warned = f[16].Get<uint8>();
                 h.building = f[17].Get<uint32>(); h.unit = f[18].Get<uint8>();
-                h.skirt = f[19].Get<uint8>() < SkirtCount ? f[19].Get<uint8>() : 0;
+                h.skirt = CleanSkirt(f[19].Get<uint8>());
                 if (h.building && !s_buildings.count(h.building)) // its building was removed: back to a packed-up home
                     h.building = h.unit = 0, h.state = WhPacked;
                 if (!s_houses.count(h.house))
@@ -714,8 +821,9 @@
 
     // "worldhome" state(0 none 1 standing 2 locked 3 packed) house zone coffer weekCost dueIn owed owedWeeks packWeeks
     //   condition placePrice cofferRoom message unit(0: a house of its own) buildingName dx dy dz turn scale (its placement)
-    //   skirt (foundation style) gm (1: may open the Apartments window)
-    // then "whskirt" index name (foundation styles), "whhouse" id label (the account's houses), "whstyle" id name (house styles), "whmat" item points count name (accepted materials)
+    //   skirt (foundation style) gm (1: may open the Apartments window) foundation (0 off, 1 on) style
+    // then "whskirt" index name (foundation styles), "whhouse" id label foundation style (the account's houses; foundation: what
+    // its look starts with, 0 or 1), "whstyle" id name foundation category (house styles), "whmat" item points count name (accepted materials)
     void SendWorldHome(Player* player, std::string const& message = "")
     {
         uint32 const account = player->GetSession()->GetAccountId();
@@ -737,20 +845,24 @@
             S(h ? h->condition : 100), S(s_wh.placePrice), S(room), message, S(h && h->state != WhPacked ? h->unit : 0),
             h && h->building && s_exteriorStyles.count(s_buildings[h->building].style) ? s_exteriorStyles[s_buildings[h->building].style]
                 : std::string(), Fmt(look.dx), Fmt(look.dy), Fmt(look.dz), Fmt(look.turn), Fmt(look.scale),
-            S(h ? h->skirt : 0), S(IsHousingGM(player) ? 1 : 0) });
+            S(h ? h->skirt & ~SkirtOff : 0), S(IsHousingGM(player) ? 1 : 0), S(h && h->skirt & SkirtOff ? 0 : 1), S(look.style) });
         for (uint8 i = 0; i < SkirtCount; ++i)
             out << '\n' << Join({ "whskirt", S(i), SkirtNames[i] });
         for (uint32 id : s_accountHouses[account])
         {
             House const& house = s_houses[id];
             std::string label = "House " + std::to_string(id) + " (" + std::to_string(house.rooms.size()) + " rooms)";
+            uint32 style = PlotLook().style;
             if (auto lots = s_houseLots.find(id); lots != s_houseLots.end() && !lots->second.empty())
+            {
+                style = LookOf(*lots->second.begin()).style;
                 if (Hood const* hood = FindHood(lots->second.begin()->first))
                     label += ", plot " + std::to_string(lots->second.begin()->second + 1) + " in " + HoodName(*hood);
-            out << "\n" << Join({ "whhouse", S(id), label });
+            }
+            out << "\n" << Join({ "whhouse", S(id), label, S(s_bareStyles.count(style) ? 0 : 1), S(style) });
         }
         for (auto const& [id, name] : s_exteriorStyles)
-            out << "\n" << Join({ "whstyle", S(id), name });
+            out << "\n" << Join({ "whstyle", S(id), name, S(s_bareStyles.count(id) ? 0 : 1), s_styleCategory[id] });
         for (auto const& [item, points] : s_wh.materials)
             if (ItemTemplate const* proto = sObjectMgr->GetItemTemplate(item))
                 out << "\n" << Join({ "whmat", S(item), S(points), S(player->GetItemCount(item)), proto->Name1 });
@@ -941,7 +1053,7 @@
         WorldHome site = h;
         site.pos[0] += n.dx;
         site.pos[1] += n.dy;
-        if (std::string const error = CheckWorldSite(player, site, scale); !error.empty())
+        if (std::string const error = CheckWorldSite(player, site, scale, Floating(look.style)); !error.empty())
             return error;
         look.dx = n.dx; look.dy = n.dy; look.dz = n.dz; look.turn = n.turn; look.scale = scale;
         SaveWorldLook(lot, look);
@@ -957,15 +1069,28 @@
             return "You have no world home standing.";
         if (skirt >= SkirtCount)
             return "That foundation is not available.";
-        it->second.skirt = uint8(skirt);
+        it->second.skirt = uint8(skirt | (it->second.skirt & SkirtOff));
         SaveWorldHome(it->second);
         SpawnWorldHome(it->second);
         return std::string("Foundation: ") + SkirtNames[skirt] + ".";
     }
 
+    // The foundation under a standing home, on or off, for free.
+    std::string FoundationWorldHome(Player* player, bool on)
+    {
+        auto it = s_worldHomes.find(player->GetSession()->GetAccountId());
+        if (it == s_worldHomes.end() || it->second.state == WhPacked || it->second.building)
+            return "You have no world home standing.";
+        it->second.skirt = uint8((it->second.skirt & ~SkirtOff) | (on ? 0 : SkirtOff));
+        SaveWorldHome(it->second);
+        SpawnWorldHome(it->second);
+        return on ? "Your home stands on a foundation." : "Your home stands without a foundation.";
+    }
+
     // style: a house style (housing_exterior_style) to build it in, or 0 for the chosen house's own look. n moves it from
-    // the spot in front of the player, as the Placement keys do.
-    std::string PlaceWorldHome(Player* player, uint32 choice, uint32 style, bool preview, Nudge const& n, uint8 skirt)
+    // the spot in front of the player, as the Placement keys do. foundation: "1" on, "0" off, else as the style starts.
+    std::string PlaceWorldHome(Player* player, uint32 choice, uint32 style, bool preview, Nudge const& n, uint8 skirt,
+        std::string const& foundation)
     {
         if (skirt >= SkirtCount)
             skirt = 0;
@@ -989,10 +1114,11 @@
                 scale = LookOf(*lots->second.begin()).scale;
         if (n.scale)
             scale = n.scale;
-        WorldHome h = SiteInFront(player, account, scale);
+        bool const floating = Floating(style); // a house's own look never is: plots don't take them
+        WorldHome h = SiteInFront(player, account, scale, floating);
         h.pos[0] += n.dx; // the spot itself moves; the door still turns toward where the player stands
         h.pos[1] += n.dy;
-        if (std::string const error = CheckWorldSite(player, h, scale); !error.empty())
+        if (std::string const error = CheckWorldSite(player, h, scale, floating); !error.empty())
             return error;
         if (!preview && !player->HasEnoughMoney(s_wh.placePrice))
             return "Building a home here costs " + Gold(s_wh.placePrice) + ".";
@@ -1007,6 +1133,8 @@
         PlotLook look = LookOf(lot);
         if (style)
             look.style = style;
+        if (foundation == "0" || (foundation != "1" && s_bareStyles.count(look.style)))
+            skirt |= SkirtOff;
         look.scale = scale;
         look.dz = n.dz;
         look.turn = 0; // FaceDoor turns the door toward the player first; the player's turn goes on top
@@ -1299,11 +1427,22 @@
             x = door.first + dx / len * 3, y = door.second + dy / len * 3;
         else
             x = cx + std::cos(h.pos[3]) * 12, y = cy + std::sin(h.pos[3]) * 12;
-        if (Map* m = sMapMgr->CreateBaseMap(map))
+        if (Floating(LookOf(WorldLot(h.account)).style) && !h.building) // before its door, which is behind the island's middle
+        {
+            Rooms::Pose out;
+            Exterior(WorldLot(h.account), WorldPlot(h), &out);
+            x = out.x + out.nx * 1.5f; y = out.y + out.ny * 1.5f; z = out.z;
+            cx = out.x - out.nx; cy = out.y - out.ny;
+            s_settling[player->GetGUID()] = 0;
+        }
+        else if (Map* m = sMapMgr->CreateBaseMap(map))
             if (float const ground = m->GetHeight(player->GetPhaseMask(), x, y, z + 10, true, 60); ground > INVALID_HEIGHT)
                 z = ground;
         if (!player->TeleportTo(map, x, y, z + 0.5f, std::atan2(cy - y, cx - x)))
+        {
+            s_settling.erase(player->GetGUID());
             return "You can't travel there right now.";
+        }
         return "";
     }
 
@@ -1342,7 +1481,7 @@
         if (cmd == "preview" || cmd == "place")
         {
             std::string const error = PlaceWorldHome(player, uint32(num(2)), uint32(num(3)), cmd == "preview",
-                { flt(4), flt(5), flt(6), flt(7), flt(8) }, uint8(std::min<uint64>(num(9), 255)));
+                { flt(4), flt(5), flt(6), flt(7), flt(8) }, uint8(std::min<uint64>(num(9), 255)), f.size() > 10 ? f[10] : std::string());
             message = !error.empty() ? error : cmd == "preview" ? "Here is your home for 30 seconds." : "Your home stands here.";
         }
         else if (cmd == "deposit")
@@ -1363,6 +1502,8 @@
         }
         else if (cmd == "skirt")
             message = SkirtWorldHome(player, num(2));
+        else if (cmd == "foundation")
+            message = FoundationWorldHome(player, num(2) != 0);
         else if (cmd == "maintain")
             message = MaintainWorldHome(player);
         else if (cmd == "pack")
@@ -1385,6 +1526,7 @@
 
     void WorldHomeUpdate(uint32 diff)
     {
+        SettleTick(diff);
         for (auto it = s_worldPreview.begin(); it != s_worldPreview.end();)
         {
             if (it->second.msLeft > diff)

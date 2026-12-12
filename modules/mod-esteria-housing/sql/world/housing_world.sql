@@ -115,6 +115,8 @@ DROP TABLE IF EXISTS `housing_exterior_style`;
 CREATE TABLE IF NOT EXISTS `housing_exterior_style` (
   `style` INT UNSIGNED NOT NULL,
   `name`  VARCHAR(64) NOT NULL,
+  `foundation` TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '0: stands without the client-drawn foundation unless its owner adds one',
+  `category` VARCHAR(32) NOT NULL DEFAULT 'Vanilla' COMMENT 'its tab in the style browser (EsteriaHousing Styles.lua)',
   PRIMARY KEY (`style`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 -- What an owner may swap on their house: retail ExteriorComponent bases, roofs, doors, windows and chimneys.
@@ -13511,23 +13513,23 @@ INSERT INTO `housing_exterior_fixture_hook` (`component`, `type`, `pos_x`, `pos_
 INSERT INTO `housing_exterior_fixture_hook` (`component`, `type`, `pos_x`, `pos_y`, `pos_z`, `rot_deg`) VALUES (7257, 11, 0.0, 0.0, 0.0, 0.0);
 INSERT INTO `housing_exterior_fixture_hook` (`component`, `type`, `pos_x`, `pos_y`, `pos_z`, `rot_deg`) VALUES (7316, 11, 0.0, 0.0, 0.0, 0.0);
 DELETE FROM `housing_exterior_style`;
-INSERT INTO `housing_exterior_style` VALUES (92, 'Human House (Small)');
-INSERT INTO `housing_exterior_style` VALUES (93, 'Human House (Medium)');
-INSERT INTO `housing_exterior_style` VALUES (94, 'Human House (Large)');
-INSERT INTO `housing_exterior_style` VALUES (552, 'Night Elf House (Small)');
-INSERT INTO `housing_exterior_style` VALUES (553, 'Night Elf House (Medium)');
-INSERT INTO `housing_exterior_style` VALUES (554, 'Night Elf House (Large)');
-INSERT INTO `housing_exterior_style` VALUES (562, 'Blood Elf House (Small)');
-INSERT INTO `housing_exterior_style` VALUES (563, 'Blood Elf House (Medium)');
-INSERT INTO `housing_exterior_style` VALUES (564, 'Blood Elf House (Large)');
-INSERT INTO `housing_exterior_style` VALUES (872, 'Orc House (Small)');
-INSERT INTO `housing_exterior_style` VALUES (873, 'Orc House (Medium)');
-INSERT INTO `housing_exterior_style` VALUES (874, 'Orc House (Large)');
-INSERT INTO `housing_exterior_style` VALUES (1662, 'Lush Garden Treehouse (Small)');
-INSERT INTO `housing_exterior_style` VALUES (1722, 'Spring Blossom Treehouse (Small)');
-INSERT INTO `housing_exterior_style` VALUES (2502, 'Autumnal Westfall Barn Facade (Small)');
-INSERT INTO `housing_exterior_style` VALUES (2512, 'Springtime Westfall Barn Facade (Small)');
-INSERT INTO `housing_exterior_style` VALUES (2542, 'Spirited Grimtide Manse (Small)');
+INSERT INTO `housing_exterior_style` (`style`, `name`) VALUES (92, 'Human House (Small)');
+INSERT INTO `housing_exterior_style` (`style`, `name`) VALUES (93, 'Human House (Medium)');
+INSERT INTO `housing_exterior_style` (`style`, `name`) VALUES (94, 'Human House (Large)');
+INSERT INTO `housing_exterior_style` (`style`, `name`) VALUES (552, 'Night Elf House (Small)');
+INSERT INTO `housing_exterior_style` (`style`, `name`) VALUES (553, 'Night Elf House (Medium)');
+INSERT INTO `housing_exterior_style` (`style`, `name`) VALUES (554, 'Night Elf House (Large)');
+INSERT INTO `housing_exterior_style` (`style`, `name`) VALUES (562, 'Blood Elf House (Small)');
+INSERT INTO `housing_exterior_style` (`style`, `name`) VALUES (563, 'Blood Elf House (Medium)');
+INSERT INTO `housing_exterior_style` (`style`, `name`) VALUES (564, 'Blood Elf House (Large)');
+INSERT INTO `housing_exterior_style` (`style`, `name`) VALUES (872, 'Orc House (Small)');
+INSERT INTO `housing_exterior_style` (`style`, `name`) VALUES (873, 'Orc House (Medium)');
+INSERT INTO `housing_exterior_style` (`style`, `name`) VALUES (874, 'Orc House (Large)');
+INSERT INTO `housing_exterior_style` (`style`, `name`) VALUES (1662, 'Lush Garden Treehouse (Small)');
+INSERT INTO `housing_exterior_style` (`style`, `name`) VALUES (1722, 'Spring Blossom Treehouse (Small)');
+INSERT INTO `housing_exterior_style` (`style`, `name`) VALUES (2502, 'Autumnal Westfall Barn Facade (Small)');
+INSERT INTO `housing_exterior_style` (`style`, `name`) VALUES (2512, 'Springtime Westfall Barn Facade (Small)');
+INSERT INTO `housing_exterior_style` (`style`, `name`) VALUES (2542, 'Spirited Grimtide Manse (Small)');
 INSERT INTO `housing_exterior_piece` (`style`, `role`, `gameobject_entry`, `pos_x`, `pos_y`, `pos_z`, `rot_deg`, `mat_x`, `mat_z`) VALUES (92, 'base', 9500155, 0, 0, 0, 0, 0, 0);
 INSERT INTO `housing_exterior_piece` (`style`, `role`, `gameobject_entry`, `pos_x`, `pos_y`, `pos_z`, `rot_deg`, `mat_x`, `mat_z`) VALUES (92, 'roof', 9500180, 0, 0, 0, 0, 0, 0);
 INSERT INTO `housing_exterior_piece` (`style`, `role`, `gameobject_entry`, `pos_x`, `pos_y`, `pos_z`, `rot_deg`, `mat_x`, `mat_z`) VALUES (92, 'window', 9500176, 5.38, 3.469, 4.164, 0.0, 0, 0);

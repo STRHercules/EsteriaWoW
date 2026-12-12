@@ -481,7 +481,7 @@ def world_sql(map_dbc):
                      f"VALUES ({r['component']}, {r['type']}, {r['x']}, {r['y']}, {r['z']}, {r['rot_deg']});")
     lines.append("DELETE FROM `housing_exterior_style`;")
     for style, name in sorted({(int(r["style"]), r["name"]) for r in EXTERIOR}):
-        lines.append(f"INSERT INTO `housing_exterior_style` VALUES ({style}, {q(name)});")
+        lines.append(f"INSERT INTO `housing_exterior_style` (`style`, `name`) VALUES ({style}, {q(name)});")
     for r in EXTERIOR:
         lines.append(f"INSERT INTO `housing_exterior_piece` (`style`, `role`, `gameobject_entry`, `pos_x`, `pos_y`, `pos_z`, "
                      f"`rot_deg`, `mat_x`, `mat_z`) VALUES ({r['style']}, {q(r['role'])}, "

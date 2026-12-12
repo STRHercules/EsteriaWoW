@@ -112,6 +112,8 @@ DROP TABLE IF EXISTS `housing_exterior_style`;
 CREATE TABLE IF NOT EXISTS `housing_exterior_style` (
   `style` INT UNSIGNED NOT NULL,
   `name`  VARCHAR(64) NOT NULL,
+  `foundation` TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '0: stands without the client-drawn foundation unless its owner adds one',
+  `category` VARCHAR(32) NOT NULL DEFAULT 'Vanilla' COMMENT 'its tab in the style browser (EsteriaHousing Styles.lua)',
   PRIMARY KEY (`style`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 -- What an owner may swap on their house: retail ExteriorComponent bases, roofs, doors, windows and chimneys.
