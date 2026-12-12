@@ -113,7 +113,7 @@ INSERT INTO `legacy_node` (`id`, `tree`, `branch`, `tier`, `max_rank`, `cost`, `
 (1302, 1, 2, 1, 3, 1, 1,    0, 1, 'pvp_mount_speed_pct',   2,   0, 'Outrider',          '+2% mounted speed per rank.', 'Ability_Mount_BlackDireWolf'),
 (1303, 1, 2, 2, 2, 1, 1,    0, 1, 'pvp_speed_pct',         0.5, 0, 'Slippery',          '+0.5% run speed per rank.', 'Ability_Rogue_QuickRecovery'),
 (1304, 1, 2, 2, 2, 1, 1,    0, 1, 'pvp_mount_speed_pct',   2,   0, 'Hard Rider',        '+2% mounted speed per rank.', 'Ability_Mount_NightmareHorse'),
-(1305, 1, 2, 3, 3, 1, 1,    1, 1, 'pvp_speed_pct',         0.5, 0, 'Evasive Footwork',  '+0.5% run speed per rank.', 'Ability_Rogue_Feint'),
+(1305, 1, 2, 3, 5, 1, 1,    1, 1, 'pvp_speed_pct',         0.5, 0, 'Evasive Footwork',  '+0.5% run speed per rank.', 'Ability_Rogue_Feint'),
 (1306, 1, 2, 4, 1, 1, 1305, 2, 1, 'pvp_speed_pct',         2,   0, 'Ghost of the Field','+2% run speed.', 'Ability_Rogue_FleetFooted'),
 (1401, 1, 3, 1, 3, 1, 1,    0, 1, 'pvp_affinity_pct',      5,   0, 'Notoriety',         '+5% PvP Affinity from honorable kills per rank.', 'Achievement_PVP_A_01'),
 (1402, 1, 3, 1, 3, 1, 1,    0, 1, 'pvp_kill_heal_pct',     3,   0, 'Blood Price',       'Honorable kills restore 3% of your health per rank.', 'Spell_Shadow_LifeDrain02'),
