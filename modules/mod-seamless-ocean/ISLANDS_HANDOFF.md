@@ -314,6 +314,11 @@ python make_islands.py check   G:/housing-build/seamless-islands   # must finish
 - **The client patch must stay last.** It carries whole copies of `Light`, `WorldMapArea`, `WorldMapTransforms`,
   `md5translate.trs` and `Azeroth.wdl`. After reinstalling anything from `make_test_map.py`, `make_sea_map_ui.py` or
   `make_ocean_maps.py`, or adding rows to those DBCs elsewhere, rebuild and reinstall it, or it hides the new rows.
+- **Since 2026-12-13 the world map art patch loads after it** (`Patch-` + 40 Z + `WorldMapArt.MPQ`,
+  `tools/make_world_art.py`). It carries whole copies of `WorldMapContinent` and `WorldMapTransforms` (the Azeroth view
+  drawn as the whole atlas from the user's parchment art). Rebuild it after the island patch or `make_sea_map_ui.py`:
+  `python tools/make_world_art.py install R:/Users/Zach/Documents/GitHub/wowdecomp/docs/great-sea-world-map/parchment-final.webp`.
+  Rollback: delete that MPQ.
 - `make_ocean_maps.py install` deletes every `1461????.map` on the server and writes plain ocean. Reinstall the island
   grids after it. First check which data volume and database `make_test_map.py` points at.
 - **`ISLANDS` must stay in row order**, with the extracted islands next to each other: collision trees are joined by
