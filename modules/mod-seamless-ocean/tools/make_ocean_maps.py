@@ -53,6 +53,16 @@ class Sea:
         return f"World\\Maps\\{d}\\{d}"
 
 
+# Layout constants (ISLANDS_HANDOFF.md "Final mock-up", approved 2026-12-12). CENTRE: columns EK's half (EK's frame
+# and the corner north of it) moved east to open the Central Sea between Kalimdor and EK. SOUTH: first row of the
+# southern band. The atlas wraps both ways (a torus): columns WEST..WEST + WRAP - 1 and rows TOP..TOP + HEIGHT - 1
+# are canonical. TOP is -35, not Northrend's frame top -36, so that every frame keeps an overlap row at the wrap
+# seam: Northrend's frame cannot reach row -37, so its row -36 is the southern band's row 90.
+CENTRE, SOUTH = 46, 63
+NORTH_SEAM = 4  # first global row south of the Northern Sea: 5-7 tiles from Kalimdor, EK and Northrend land
+WRAP, WEST = 168, 2
+HEIGHT, TOP = 126, -35
+
 # World atlas, Kalimdor's frame at the origin: EK's frame 61 columns east (the Great Sea seam), Northrend's over the
 # Great Sea 36 rows north (PLAN "World ocean", placement approved 2026-12-01). Each sea fills every tile of its frame
 # that the atlas gives it, around its continent. The two corners beside Northrend's frame are open-ocean maps in
@@ -60,33 +70,42 @@ class Sea:
 # 22,52 as the template. The atlas wraps east-west (WRAP): sailing west off Kalimdor's frame enters EK's from the
 # east, the same 61-column frame shift as the Great Sea seam.
 SEAS = [
-    Sea(1461, "SeamlessWestSea", "Western Sea", 0, "Azeroth", (61, 0), (22, 52)),
+    Sea(1461, "SeamlessWestSea", "Western Sea", 0, "Azeroth", (61 + CENTRE, 0), (22, 52)),
     Sea(1462, "SeamlessEastSea", "Eastern Sea", 1, "Kalimdor", (0, 0), (22, 52)),
     Sea(1463, "SeamlessNorthSea", "Northern Sea", 571, "Northrend", (31, -36), (22, 52)),
     Sea(1464, "SeamlessNorthWestSea", "Northwestern Sea", None, None, (0, -36), (22, 52), row_from=571),
-    Sea(1465, "SeamlessNorthEastSea", "Northeastern Sea", None, None, (61, -36), (22, 52), row_from=571),
+    Sea(1465, "SeamlessNorthEastSea", "Northeastern Sea", None, None, (61 + CENTRE, -36), (22, 52), row_from=571),
+    # Open-ocean seas added 2026-12-12 (ISLANDS_HANDOFF.md "Final mock-up"): the Great Sea's centre (Broken Isles,
+    # Kul Tiras, Zandalar), the north centre (Dragon Isles) and the south band (Pandaria, Khaz Algar).
+    Sea(1466, "SeamlessCentralSea", "Central Sea", None, None, (62, 0), (22, 52), row_from=0),
+    Sea(1467, "SeamlessDragonSea", "Dragon Sea", None, None, (92, -36), (22, 52), row_from=571),
+    Sea(1468, "SeamlessSouthSea", "Southern Sea", None, None, (40, SOUTH - 1), (22, 52), row_from=1),
+    Sea(1470, "SeamlessSouthEastSea", "Southeastern Sea", None, None, (102, SOUTH - 1), (22, 52), row_from=0),
+    Sea(1471, "SeamlessSouthWestSea", "Southwestern Sea", None, None, (155, SOUTH - 1), (22, 52), row_from=1),
 ]
-NORTH_SEAM = 4  # first global row south of the Northern Sea: 5-7 tiles from Kalimdor, EK and Northrend land
-# East-west period of the atlas: global columns gx and gx + WRAP are the same tile. Kalimdor's columns 0-2 and EK's
-# 61-63 overlap at the wrap like EK's 0-2 and Kalimdor's 61-63 do at the Great Sea seam. Canonical columns are
-# WEST..WEST + WRAP - 1.
-WRAP, WEST = 122, 2
 
 
-def owner(gx: int, gy: int) -> int | None:
-    """Sea map whose frame owns global tile (gx, gy), None past the world's edge. Every seam lies at least one tile
-    inside both frames it joins (the Northern Sea stops two columns short of its frame's sides, the corners take
-    row 0 of Kalimdor's and EK's frames, Kalimdor's frame owns up to column 62 and EK's starts at 61), so each
-    frame keeps a strip of its neighbour's tiles as overlap and there is terrain under the handoff margin. Columns
-    wrap (WRAP): Kalimdor's frame owns 2..62, EK's 63..123, the corners 2..32 and 93..123."""
+
+def owner(gx: int, gy: int) -> int:
+    """Sea map whose frame owns global tile (gx, gy). Every seam lies at least one tile inside both frames it joins,
+    so each frame keeps a strip of its neighbour's tiles as overlap and there is terrain under the handoff margin:
+    Kalimdor's frame (0..63) owns columns 2..62, the Central Sea's (62..125) 63..108, EK's (107..170) 109..169; the
+    Northern Sea's (31..94) 33..92 down to row 3; the north corners and Dragon Sea take rows TOP..0 (frames from
+    row -36), the southern band rows SOUTH..90 (frames from row 62)."""
     gx = (gx - WEST) % WRAP + WEST
-    if 33 <= gx <= 92 and -36 <= gy < NORTH_SEAM:
+    gy = (gy - TOP) % HEIGHT + TOP
+    if gy >= SOUTH:
+        return 1468 if 41 <= gx <= 102 else 1470 if 103 <= gx <= 155 else 1471
+    if 33 <= gx <= 92 and gy < NORTH_SEAM:
         return 1463
-    if -36 <= gy <= 0:
-        return 1464 if gx <= 32 else 1465 if gx >= 93 else None
-    if 0 < gy < 64:
-        return 1462 if gx <= 62 else 1461
-    return None
+    if gy <= 0:
+        return 1464 if gx <= 32 else 1467 if gx <= 138 else 1465
+    return 1462 if gx <= 62 else 1466 if gx <= 108 else 1461
+
+# Continent tiles a sea replaces with generated ocean and never hands to the continent: map 0's Outland test area
+# (removed from the world 2026-12-12). The continent keeps them server-side; the client shows the sea's ocean there.
+REMOVED = {0: {(x, y) for x in range(3, 10) for y in range(54, 61)} | {(x, 60) for x in range(10, 28)}
+           | {(26, 59), (27, 61)}}
 
 
 def frame_owner(sea: Sea, t: tuple[int, int]) -> int | None:
@@ -97,9 +116,10 @@ def target_tile(a: Sea, b: Sea, t: tuple[int, int]) -> tuple[int, int]:
     """Tile t of a's frame in b's frame: the same global tile, across the wrap if that is where b's frame has it."""
     gx, gy = t[0] + a.offset[0], t[1] + a.offset[1]
     for k in (0, WRAP, -WRAP):
-        x, y = gx + k - b.offset[0], gy - b.offset[1]
-        if 0 <= x < 64 and 0 <= y < 64:
-            return x, y
+        for j in (0, HEIGHT, -HEIGHT):
+            x, y = gx + k - b.offset[0], gy + j - b.offset[1]
+            if 0 <= x < 64 and 0 <= y < 64:
+                return x, y
     raise AssertionError((a.map_id, t, b.map_id))
 
 PURE_OCEAN_MAX_Z = -20.0  # a continent tile is open sea if no terrain rises above this and water covers it all
@@ -138,7 +158,7 @@ def boundary_rules(plans: dict[int, dict], parents: dict[int, set]) -> dict[tupl
                 # Neutral band: whoever is here stays on their map, so sailing along a jagged coast does not flip
                 # sea <-> continent at every tile edge (hysteresis of a tile instead of 2 * MARGIN).
                 continue
-            elif sea.parent_id is not None:
+            elif sea.parent_id is not None and (x, y) not in REMOVED.get(sea.parent_id, ()):
                 rules[(sea.parent_id, x, y)] = (sea.map_id, ADOPT, 0.0, 0.0)
         # Continent tiles next to the plan that the sea map still lacks (none since plan_tiles copies neighbours).
         for (x, y), kind in plan.items():
@@ -266,6 +286,8 @@ def tile_classifier(sea: Sea, cf: lib.ClientFiles):
     big_alpha = next(struct.unpack_from("<I", wdt, o + 8)[0] for t, o, _s in chunks(wdt) if t == "MPHD") & 0x4
 
     def classify(t: tuple[int, int]) -> str:
+        if t in REMOVED.get(sea.parent_id, ()):
+            return "removed"
         if t not in cache:
             adt = cf.read(f"{sea.folder(sea.parent_dir)}_{t[0]}_{t[1]}.adt")
             if big_alpha and has_unfixed_alpha(adt):
@@ -429,7 +451,7 @@ def main() -> None:
         if sea.parent_id is not None:
             tiles = parent_tiles(cf.read(sea.folder(sea.parent_dir) + ".wdt"))
             # Rules never hand anyone to the continent next to its broken tiles.
-            parents[sea.parent_id] = tiles - near_broken(tiles, classify)
+            parents[sea.parent_id] = tiles - near_broken(tiles, classify) - REMOVED.get(sea.parent_id, set())
 
         if action == "rules":  # handoff rules only: no patch
             plans[sea.map_id] = plan_tiles(sea, tiles, classify)

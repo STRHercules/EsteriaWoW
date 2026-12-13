@@ -90,13 +90,14 @@ class Island(NamedTuple):
         return FLOOR + (z - FLOOR) * (s * s * (3 - 2 * s))
 
 
-# In order of sea-map rows (merge_trees splits between them).
+# In order of sea-map rows (merge_trees splits between them). Moved off EK's east coast 2026-12-12 (ISLANDS_HANDOFF.md
+# "Final mock-up"); the first placement (west of EK, now the Central Sea's side) was x5 y8, x4 y24, x5 y38, x6 y48, x12 y50.
 ISLANDS = [
-    Island(907, "AzzarArchipelago", (33, 22), (13, 12), (5, 8), -8.6, 50_000_000, (39.5, 28.5, 4.3, 5.8)),
-    Island(1430, "RisenDepths", (28, 28), (9, 9), (4, 24), 1.0, 52_000_000, None, extract=True),
-    Island(1405, "expisland", (28, 19), (4, 3), (5, 38), 0.0, 53_000_000, None, taper=0.4, extract=True),
-    Island(1412, "TheCityofKarma", (10, 10), (1, 1), (6, 48), -0.45, 54_000_000, None, taper=0, shore=True, extract=True),
-    Island(909, "Azzarfaire", (50, 31), (9, 8), (12, 50), -8.7, 51_000_000, (54.5, 35.0, 2.6, 3.9)),
+    Island(907, "AzzarArchipelago", (33, 22), (13, 12), (49, 2), -8.6, 50_000_000, (39.5, 28.5, 4.3, 5.8)),
+    Island(909, "Azzarfaire", (50, 31), (9, 8), (53, 29), -8.7, 51_000_000, (54.5, 35.0, 2.6, 3.9)),
+    Island(1405, "expisland", (28, 19), (4, 3), (53, 38), 0.0, 53_000_000, None, taper=0.4, extract=True),
+    Island(1430, "RisenDepths", (28, 28), (9, 9), (53, 46), 1.0, 52_000_000, None, extract=True),
+    Island(1412, "TheCityofKarma", (10, 10), (1, 1), (47, 60), -0.45, 54_000_000, None, taper=0, shore=True, extract=True),
 ]
 TELES = {907: [2340], 909: [2375, 2381, 2385], 1430: [2006], 1405: [2000], 1412: [2003]}  # game_tele ids
 
@@ -836,10 +837,12 @@ def build_extract(stage: Path) -> None:
                           (data / "patch-4.MPQ", terrain), (data / "patch-6.MPQ", models)):
         path.unlink(missing_ok=True)
         storm.create_archive(path, content, compress=True)
-    # Risen Depths' densest tile (sea-map tile 7,27) overflows the pathing format's 65535 points at the usual detail.
+    # Risen Depths' densest tile (its own tile 31,31) overflows the pathing format's 65535 points at the usual detail.
     config = (HERE.parents[2] / "src/tools/mmaps_generator/mmaps-config.yaml").read_text(encoding="utf-8")
     assert config.count("    mapsOverrides:\n") == 1
-    coarse = "".join(f'          "{t}":\n            maxSimplificationError: 1.4\n' for t in ("7,27", "27,7"))  # either order
+    rx, ry = next(i for i in ISLANDS if i.map_id == 1430).to((31, 31))
+    coarse = "".join(f'          "{t}":\n            maxSimplificationError: 1.4\n'
+                     for t in (f"{rx},{ry}", f"{ry},{rx}"))  # either order
     (work / "mmaps-config.yaml").write_text(config.replace("    mapsOverrides:\n", "    mapsOverrides:\n"
         f'      "{SEA.map_id}":\n        tilesOverrides:\n{coarse}'), encoding="utf-8", newline="\n")
     script = f"""set -e
