@@ -6,6 +6,8 @@ Layout: ISLANDS_HANDOFF.md "Final mock-up" (approved 2026-12-12). gx, gy: top-le
 (its land plus a ring of shore, offshore isles included); dx, dy: Retail tile + (dx, dy) = global tile.
 
   python make_places.py <places.csv>   # also checks every footprint tile is generated ocean in its sea's plan
+  python make_places.py <places.csv> <forever.csv> <mask>   # also the Forever places (ForeverCasc.ini `places`);
+                                        # <mask>: make_float_mask.py's file, as a path relative to ForeverCasc.ini
 """
 import json
 import sys
@@ -37,10 +39,21 @@ PLACES = [
 ROUND2 = json.loads((HERE / "places_round2.json").read_text(encoding="utf-8"))
 ALL = [(*p, None) for p in PLACES] + [(r["name"], r["wdt"], r["gx"], r["gy"], r["w"], r["h"], r["dx"], r["dy"],
                                       r.get("tiles")) for r in ROUND2]
-assert len(ALL) <= 31  # the client keeps a place's index in the top five bits of its object IDs
-# A removed place keeps its index unused, so the others' object IDs don't move.
-INDEX = {p[0]: i for i, p in enumerate(ALL, 1)}
-ALL = [p for p, r in zip(ALL, [{}] * len(PLACES) + ROUND2) if not r.get("removed")]
+# Forever places (wowdecomp CascSource routes their host tiles to the Forever source, ForeverCasc.ini `places`). They
+# float: only the tiles holding land are taken, each with its cut and an ocean layer (make_float_mask.py, FloatAdt).
+# Zephras Isle: Forever map 2991, user-approved spot 2026-12-13 (ISLANDS_HANDOFF.md "Zephras Isle floating plan").
+# Sunk into the sea since 2026-12-14 (make_float_mask.py): the tiles holding ground above its 120 yd cut.
+ZEPHRAS_TILES = [(x, y) for y in range(23, 28) for x in range(27, 31 + (y > 23))] + \
+    [(x, 28) for x in range(28, 32)] + [(28, 29), (29, 29)]
+FOREVER = [("Zephras Isle", 7198644, 72, 15, 6, 7, 46, -8, ZEPHRAS_TILES)]
+# Retail places added after the Forever ones: their index follows Zephras's, so no shipped object ID moves.
+# Draenor: south of Kalimdor in the new southern rows, all in 1471 (user, 2026-12-14; land gx 12-39, gy 90-112).
+LATER = [("Draenor", 842315, 11, 89, 30, 25, -2, 76, None)]
+assert len(ALL) + len(FOREVER) + len(LATER) <= 31  # the client keeps a place's index in the top five bits of its object IDs
+# A removed place keeps its index unused, so the others' object IDs don't move. Forever places number after them all,
+# since both sources' objects share one ID space in the host map.
+INDEX = {p[0]: i for i, p in enumerate(ALL + FOREVER + LATER, 1)}
+ALL = [p for p, r in zip(ALL, [{}] * len(PLACES) + ROUND2) if not r.get("removed")] + LATER
 # Frames that show a place: every sea. Places sit only on generated ocean, never on a continent's own tiles
 # (user, 2026-12-12: leave the Eastern Kingdoms as they are).
 FRAMES = [(s.directory, s.offset) for s in mo.SEAS]
@@ -59,9 +72,11 @@ def rects(gx, gy, w, h, dx, dy, tiles):
     return out
 
 
-def rows(plans=None) -> list[str]:
+def rows(plans=None, places=None, mask: str = "") -> list[str]:
+    """Registry rows for `places` (default the Retail ones); `mask`, the float mask path as the ini sees it, is added as
+    the tenth field (floating places)."""
     out = []
-    for name, wdt, gx, gy, w, h, dx, dy, tiles in ALL:
+    for name, wdt, gx, gy, w, h, dx, dy, tiles in (ALL if places is None else places):
         index = INDEX[name]
         taken = rects(gx, gy, w, h, dx, dy, tiles)
         if plans is not None:  # every taken tile is the sea's own generated ocean
@@ -79,7 +94,8 @@ def rows(plans=None) -> list[str]:
                     for x0, y0, x1, y1 in taken:
                         if x1 + sx < 0 or x0 + sx >= 64 or y1 + sy < 0 or y0 + sy >= 64:
                             continue
-                        out.append(f"{directory};{wdt};{sx};{sy};{index};{x0};{y0};{x1};{y1}  # {name}")
+                        out.append(f"{directory};{wdt};{sx};{sy};{index};{x0};{y0};{x1};{y1}"
+                                   + (f";{mask}" if mask else "") + f"  # {name}")
     return out
 
 
@@ -94,6 +110,12 @@ def main() -> None:
     lines = rows(plans)
     Path(sys.argv[1]).write_text(text + "".join(line.split("  #")[0] + "\n" for line in lines), encoding="utf-8")
     print("\n".join(lines))
+    if len(sys.argv) == 4:
+        forever = rows(plans, FOREVER, sys.argv[3])
+        Path(sys.argv[2]).write_text("# Forever places in the seamless seas (make_places.py): floating, with a float mask\n"
+                                     "# host;Forever WDT FileDataID;dx;dy;place;x0;y0;x1;y1;mask\n"
+                                     + "".join(line.split("  #")[0] + "\n" for line in forever), encoding="utf-8")
+        print("\n".join(forever))
 
 
 if __name__ == "__main__":

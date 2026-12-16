@@ -1,0 +1,196 @@
+{
+  "status": "Candidate donor mappings; source-map identity and spawn counts must be audited before import.",
+  "regions": [
+    {
+      "name": "Pandaria",
+      "retail_map": 870,
+      "donors": [
+        "whe:F-133",
+        "tdb_1210"
+      ]
+    },
+    {
+      "name": "Broken Isles",
+      "retail_map": 1220,
+      "donors": [
+        "whe:F-146",
+        "legion"
+      ]
+    },
+    {
+      "name": "Isle of Thunder",
+      "retail_map": 1064,
+      "donors": [
+        "whe:F-158",
+        "dynasty"
+      ],
+      "note": "WHE exports on map 870; isolate F-158 only and verify original coordinates."
+    },
+    {
+      "name": "The Wandering Isle",
+      "retail_map": 2794,
+      "donors": [
+        "whe:F-134",
+        "tdb_1210"
+      ],
+      "note": "WHE map 860; compare terrain variant before using spawns."
+    },
+    {
+      "name": "Exile's Reach",
+      "retail_map": 2175,
+      "donors": [
+        "whe:F-137",
+        "tdb_1210"
+      ],
+      "note": "Exclude tutorial phases, ships and instance spawns."
+    },
+    {
+      "name": "Draenor",
+      "retail_map": 1116,
+      "donors": [
+        "dynasty",
+        "tdb_1210"
+      ],
+      "note": "Do not merge separate Tanaan map 1464 into source 1116 automatically."
+    },
+    {
+      "name": "Kul Tiras",
+      "retail_map": 1643,
+      "donors": [
+        "ashamane",
+        "tdb_1210"
+      ]
+    },
+    {
+      "name": "Zandalar",
+      "retail_map": 1642,
+      "donors": [
+        "ashamane",
+        "tdb_1210"
+      ]
+    },
+    {
+      "name": "Dragon Isles",
+      "retail_map": 2444,
+      "donors": [
+        "tdb_1127",
+        "tdb_1210"
+      ]
+    },
+    {
+      "name": "Khaz Algar",
+      "retail_map": 2552,
+      "donors": [
+        "tdb_1127",
+        "tdb_1210"
+      ]
+    },
+    {
+      "name": "Zephras Isle",
+      "retail_map": 2991,
+      "donors": [
+        "forever",
+        "forever_updates"
+      ],
+      "note": "Replay relevant updates in order in isolated scratch DB; floating terrain and Z offsets must be validated."
+    },
+    {
+      "name": "Siren Isle",
+      "retail_map": 2127,
+      "donors": [
+        "tdb_1127",
+        "tdb_1210"
+      ]
+    },
+    {
+      "name": "Jorundall",
+      "retail_map": 1879,
+      "donors": [
+        "ashamane",
+        "tdb_1210"
+      ]
+    },
+    {
+      "name": "Rotting Mire",
+      "retail_map": 1892,
+      "donors": [
+        "ashamane",
+        "tdb_1210"
+      ]
+    },
+    {
+      "name": "Whispering Reef",
+      "retail_map": 1883,
+      "donors": [
+        "ashamane",
+        "tdb_1210"
+      ]
+    },
+    {
+      "name": "Verdant Wilds",
+      "retail_map": 1882,
+      "donors": [
+        "ashamane",
+        "tdb_1210"
+      ]
+    },
+    {
+      "name": "Un'gol Ruins",
+      "retail_map": 1813,
+      "donors": [
+        "ashamane",
+        "tdb_1210"
+      ]
+    },
+    {
+      "name": "Dread Chain",
+      "retail_map": 1893,
+      "donors": [
+        "ashamane",
+        "tdb_1210"
+      ]
+    },
+    {
+      "name": "Molten Cay",
+      "retail_map": 1897,
+      "donors": [
+        "ashamane",
+        "tdb_1210"
+      ]
+    },
+    {
+      "name": "Skittering Hollow",
+      "retail_map": 1898,
+      "donors": [
+        "ashamane",
+        "tdb_1210"
+      ]
+    },
+    {
+      "name": "Harandar",
+      "retail_map": 2694,
+      "donors": [
+        "tdb_1210"
+      ],
+      "note": "Removed from current sea registry; defer until standalone terrain is approved."
+    },
+    {
+      "name": "Argus",
+      "retail_map": null,
+      "donors": [
+        "legion",
+        "tdb_1210"
+      ],
+      "note": "Not currently in sea registry; resolve map IDs if added."
+    },
+    {
+      "name": "Nazjatar",
+      "retail_map": null,
+      "donors": [
+        "ashamane",
+        "tdb_1210"
+      ],
+      "note": "Not currently in sea registry; resolve map IDs if added."
+    }
+  ]
+}

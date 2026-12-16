@@ -57,11 +57,13 @@ class Sea:
 # and the corner north of it) moved east to open the Central Sea between Kalimdor and EK. SOUTH: first row of the
 # southern band. The atlas wraps both ways (a torus): columns WEST..WEST + WRAP - 1 and rows TOP..TOP + HEIGHT - 1
 # are canonical. TOP is -35, not Northrend's frame top -36, so that every frame keeps an overlap row at the wrap
-# seam: Northrend's frame cannot reach row -37, so its row -36 is the southern band's row 90.
+# seam: Northrend's frame cannot reach row -37, so its row -36 is the southern band's row 115.
 CENTRE, SOUTH = 46, 63
 NORTH_SEAM = 4  # first global row south of the Northern Sea: 5-7 tiles from Kalimdor, EK and Northrend land
 WRAP, WEST = 168, 2
-HEIGHT, TOP = 126, -35
+# HEIGHT: 126 + 25 rows of new ocean at the south edge for Draenor (user, 2026-12-14); the southern frames (rows
+# 62..125) hold them, so no new sea map.
+HEIGHT, TOP = 151, -35
 
 # World atlas, Kalimdor's frame at the origin: EK's frame 61 columns east (the Great Sea seam), Northrend's over the
 # Great Sea 36 rows north (PLAN "World ocean", placement approved 2026-12-01). Each sea fills every tile of its frame
@@ -91,7 +93,7 @@ def owner(gx: int, gy: int) -> int:
     so each frame keeps a strip of its neighbour's tiles as overlap and there is terrain under the handoff margin:
     Kalimdor's frame (0..63) owns columns 2..62, the Central Sea's (62..125) 63..108, EK's (107..170) 109..169; the
     Northern Sea's (31..94) 33..92 down to row 3; the north corners and Dragon Sea take rows TOP..0 (frames from
-    row -36), the southern band rows SOUTH..90 (frames from row 62)."""
+    row -36), the southern band rows SOUTH..115 (frames from row 62)."""
     gx = (gx - WEST) % WRAP + WEST
     gy = (gy - TOP) % HEIGHT + TOP
     if gy >= SOUTH:
@@ -431,11 +433,13 @@ def write_rules(plans: dict[int, dict], parents: dict[int, set], write: bool) ->
 
 def main() -> None:
     action = sys.argv[1] if len(sys.argv) > 1 else "plan"  # plan | install | rules | uninstall
+    # install [map ids]: only those seas' patches and grids (the others keep theirs, and their place grids with them)
+    only = {int(a) for a in sys.argv[2:]} or {s.map_id for s in SEAS}
     plans: dict[int, dict] = {}
     parents: dict[int, set] = {}
     if action == "install":  # all of them before any ClientFiles opens them (Windows keeps open archives)
         for sea in SEAS:
-            if sea.patch.exists():
+            if sea.map_id in only and sea.patch.exists():
                 sea.patch.unlink()
     for sea in SEAS:
         if action == "uninstall":
@@ -466,7 +470,7 @@ def main() -> None:
         for y in range(64):
             print(f"  y{y:02d} " + "".join({"ocean": "o", "sea": "s", "coast": "C", "overlap": "+"}
                                            .get(plan.get((x, y)), ".") for x in range(64)))
-        if action != "install":
+        if action != "install" or sea.map_id not in only:
             continue
 
         storm = lib.storm()

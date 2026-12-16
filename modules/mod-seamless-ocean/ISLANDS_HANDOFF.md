@@ -53,7 +53,7 @@ The user's list, in their grouping:
 - [ ] Whispering Reef
 
 **Floating over the Great Sea**
-- [ ] Zephras Isle (from WoW: Forever; in the air, with open, sailable sea underneath)
+- [ ] Zephras Isle (from WoW: Forever; in the air, with open, sailable sea underneath) - source surveyed, see below
 
 ### What exists already
 
@@ -248,7 +248,7 @@ sides (same pattern as the corners). Needs: a free 3.3.5 map ID (Retail's 1466 i
 `make_test_map.py`, server grids. North of the corners stays the world's edge.
 
 Not checked: land under the sea surface beyond one tile (Whispering Reef's reefs may be cut), duplicate shapes against the
-unnamed BfA isles, gaps between places are only one water tile. Zephras Isle is still unmeasured.
+unnamed BfA isles, gaps between places are only one water tile. Zephras Isle measured separately (see "Zephras Isle source").
 
 ### Suggested order
 
@@ -256,8 +256,198 @@ unnamed BfA isles, gaps between places are only one water tile. Zephras Isle is 
 2. Draw every one to scale on `docs/azeroth-map.png`. **Get the user's approval of the positions before converting.**
 3. Pilot one expedition island from Retail to finished sea tiles in a separate stage folder and client copy. The plan
    suggests Verdant Wilds.
-4. Then the other expedition islands, then the continents. Zephras Isle can go separately once its source is found; the
-   plan says its map data is partly encrypted.
+4. Then the other expedition islands, then the continents. Zephras Isle can go separately (source found, see below).
+
+### Zephras Isle source (surveyed 13 Dec 2026)
+
+- **Identity:** Forever map **2991** `Zephras Isle`, own WDT FileDataID 7198644, AreaTable 16593, UiMap 2521/2665.
+  Rows read from `C:/ForeverServer/data/dbc/enUS/*.db2` (decrypted by that repack's extractor, build 1.60.1.70124).
+- **Encryption is not a blocker.** wotlkconv opened `T:/World of Warcraft` product `wowf` 1.60.1.71346 with
+  `~/.cache/wotlkconv/WoW.txt` and extracted the WDT, all 72 obj0 files, one full tile set (root/obj0/obj1/tex0/lod/
+  minimap) and every placed M2 and WMO root (294 + 41) with no zero-filled or failed files. Options go after
+  `casc extract`, not before it. WMO groups, skins, anims and textures were not tried yet.
+- **Footprint:** WDT tiles x 25-33, y 22-29 (72 tiles incl. sea rim); land is about 6x5 tiles. Plateau 600-970 yd,
+  peak about 1460; terrain falls to about sea level at the cliff foot. 3893 M2 and 166 WMO placements, all at z 589+.
+  WDT has a `MAI2` chunk after `MAID` that the converter may not know.
+- **Look:** floating isle chained to anchor pylons, city on the east side, docks and small platforms to the south.
+  Previews: `G:/housing-build/seamless-islands/zephras-survey/` (minimap stitch, height map, MAID and model ID lists).
+- **User decision (13 Dec):** it floats, above the centre of the Great Sea. Ask before anything that conflicts with an
+  existing island or needs approval under this handoff.
+- **Orientation:** ForeverServer grids `2991_<y>_<x>.map` hold rows = y, columns = x (checked against the minimap).
+
+### Zephras Isle floating plan (13 Dec 2026, spot approved)
+
+- **Approved by the user 13 Dec:** this spot, and an underside made of existing 3.3.5 floating-rock models.
+- **Spot:** Central Sea 1466, Forever tile + (46, -8): kept land x 26-31, y 23-29 -> global gx 72-77, gy 15-21.
+  All 1466 generated ocean, no place overlaps it, nearest is Broken Isles 10 tiles east. Drawing:
+  `G:/housing-build/seamless-islands/zephras-survey/zephras_spot.png` (on wowdecomp `build/great-sea-preview-legend.png`).
+- **How it floats:** load it natively like the Retail places (no conversion), from the client's existing Forever source
+  (`Data/Retail/ForeverCasc.ini`, wow_classic_beta 1.60.1.70124, the build the ForeverServer data came from). Only the
+  29 tiles holding kept land are taken; the rest of the box stays the sea's own ocean. No Z shift: the plateau is
+  already 600-970 yd above sea level.
+- **Cut:** cells below 400 yd that connect to the box edge are cut (`floatmask.py 400`, same folder): 5.12 km2 kept,
+  nothing inside the plateau falls below the cut. 400 leaves a ~200 yd cliff skirt hanging under the rim. In 3.3.5
+  holes: 4429 whole chunks kept, 360 partly kept, 2469 low-res hole quads cut inside those.
+- **Client work (wowdecomp):** (1) `SourceForPath` sends every `world/maps/` name to Retail only; route a host tile to
+  Forever when Forever's `places` registry claims it. Models then come back as `forever/<id>` on their own
+  (`CascSource::Read` scopes the source). (2) A per-place float mask (precomputed hole bits per chunk, from the tool)
+  applied after `ShiftAdt`, plus ocean MH2O at the sea's level in every chunk of those tiles (the Forever tiles carry no
+  ocean). (3) Its place index (top five object-ID bits) must not collide with the Retail places: 1-19 are used.
+- **Underside:** terrain is see-through from below (back faces culled; terrain render never turns culling off), so
+  from a ship the plateau vanishes. User choice: place large existing floating-rock models (Nagrand/Netherstorm style,
+  already in our client) under the plateau.
+- **Server:** the same prepared tiles through `place_server.py`, so the grids carry the holes and the ocean. Check that
+  a player at sea under the island is not snapped to the plateau (grid height above the unit should be ignored; verify in
+  `Map::GetHeight`) and that corpses/graveyards don't land on it.
+- **Built 2026-12-13 (uncommitted, nothing installed):**
+  - wowdecomp: `FloatAdt` (fine holes + ocean layer) and `AddDoodads` (rocks into _obj0 with chunk refs over their full
+    reach) in `RetailTerrain.cpp`; `places` rows take a 10th field, the float mask file; `SourceForPath` sends a host
+    tile to Forever when Forever's registry claims it (`HostsPlaceTile`); `RetailAssetProbe --prepared-batch ... forever`.
+    `RetailTerrainTests` covers all three on a real Zephras tile and passes. Shares the working tree with the other
+    session's uncommitted place area-ID change (`kPlaceAreaBase`); commit both together or separately with care.
+  - EsteriaWoW tools: `make_float_mask.py` (mask + 28 Nagrand floating rocks, scaled so every bottom stays 200 yd above
+    the sea; output `G:/RetroportWork/great-sea/zephras/zephras.mask`), `make_places.py` FOREVER list (place index 20,
+    `python make_places.py <places.csv> <forever.csv> <mask>`), `place_server.py` exports Forever tiles through the probe.
+  - Preview of the rocks: `G:/housing-build/seamless-islands/zephras-survey/zephras_underside.png`.
+- **Forever re-pinned (user, 2026-12-13):** the old beta pin (1.60.1.70124) no longer serves 13 of Zephras's 29 root
+  ADTs from the CDN, so Forever moves to the live build in `T:/World of Warcraft`: product `wowf`, build
+  `c92e92629e8cc3b3e5c28db0b6429cc4`, cdn `7fb9853baf594337cef6b5ef7b101d91`, 1.60.1.71346 (wowdecomp CascSource now
+  accepts `wowf`; `config/ForeverCasc.example.ini` updated). All 29 tiles prepare from it, local and CDN identical.
+- **No CASC at runtime for map data (user, 2026-12-13):** pull from the local install and ship our own MPQ, as
+  SeamlessPlaces-01..09 do for the Retail places (they hold originals named `EsteriaRetail\<product>-<build>\2\<id>.bin`,
+  which CascSource reads before any CDN). `place_server.py pack-forever` builds `Patch-` + 31 Z + `SeamlessZephras.MPQ`
+  the same way, from what the export read (tiles, models, WMOs, textures, skins). Players' `ForeverCasc.ini` must then
+  name product `wowf` and that build, or the packed names won't match.
+- **Staged 2026-12-13 (not installed):** `G:/RetroportWork/great-sea/zephras/work2/client/` +
+  `Patch-` + 31 Z + `SeamlessZephras.MPQ`, 1900 originals (29 tiles, 461 models, 111 WMO files, 778 textures), 435 MB.
+  The T: install streams, so 468 textures it never downloaded came once from the CDN at the same build, at build time.
+  Server-side, the 3.3.5 underside rocks have no collision yet (extract only sees prepared Forever files).
+  Still to do before a test client: rebuild the exe, a test client copy with the MPQ + a `wowf` ForeverCasc.ini +
+  registry (places row + mask), place_server extract into a stage, AreaTable 116593. Moving the client's Forever pin
+  also re-keys the Forever race assets (their cache is under `wow_classic_beta-dd3d…`): pack or re-cache them first.
+- **Shipped to Dev 2026-12-13 ~17:45 (user-approved):** new Wow.exe, re-keyed `patch-Forever-001.MPQ` (same 1117
+  Forever originals under `wowf-c92e…`; 16 newer versions, no table layout change, the 6 dropped rows unused by us),
+  the 16 Forever tables in `Data/Retail/Cache/ForeverDecoded/wowf-c92e…/2/tables`, the SeamlessZephras MPQ, registry
+  `Data/Retail/Registries/great-sea-zephras-9bcf9788b61d`, and the `wowf` ForeverCasc.ini. Backup (5 Dev files + Live
+  1466 tar): `E:/EsteriaBackups/zephras-isle-20261213-174040`.
+- **Paused by the user (2026-12-14):** Draenor goes into the ocean first, then one server terrain build for every sea.
+  The Central Sea extract in `G:/RetroportWork/great-sea/server4` was stopped mid-pathing (`files/` = server3's Retail
+  inputs hard-linked + Zephras's; `out/` is incomplete). Live is untouched (1466.vmtree hash unchanged), no restart.
+  Not yet run: `make_place_maps.py install` + `make_world_art.py install` (Zephras area names and minimaps; the first
+  try failed on the extract's MPQ lock and changed nothing). `place_server.py extract` now also adds stock 3.3.5 models
+  named by prepared tiles (the rocks' collision).
+- Fixed in wowdecomp: `RetailPath` hard-coded `retail\`, so a Forever tile named its models and textures as Retail
+  files; it now uses the source being read.
+- Some edge rocks reach past the outline (west, south): their tops may show from above. Check in game.
+- **Also:** Forever AreaTable 16593 is not in our DBC; map its area IDs to a new Zephras Isle row (ID 116593: `kPlaceAreaBase` + 16593, the other session's scheme). Creatures and quests
+  are out of scope until asked. Test only in a separate client copy and stage; nothing goes to Live without approval.
+
+### Pathing for every sea (2026-12-14, installed on Live)
+
+- Built in docker volume `esteria-pathing` (`/p/w`) from Live's own grids and collision: maps = symlinks to each
+  sea's place + West Sea island tiles (the tile set the extracts use), vmaps = Live's. `mmaps_generator <map>
+  --threads 16`; a whole-map run skips tiles that already have a valid mmtile with the same settings, so seeded seas
+  only built their gaps. 12 min for everything, plus the retry below.
+- **Navmesh origin:** a sea's .mmap origin comes from its largest tile coordinates, and every mmtile stores its x,y
+  relative to it. 1464 and 1466's tile sets had grown by a tile since their Live pathing, so those two were rebuilt
+  whole; 1462/1467/1468/1470 keep Live's origin and old tiles. Check before mixing: a `--tile` run on an existing tile
+  writes only the .mmap.
+- **Too many vertices (65535, Detour's 16-bit polygon vertex index; not a setting):** 145 tiles failed. Fixed with
+  per-tile `maxSimplificationError: 2` in `src/tools/mmaps_generator/mmaps-config.yaml` (all 145 built). Override
+  keys are **"tileY,tileX"** of the generator's log `[tileX,tileY]` (Config::GetConfigForTile looks up
+  MakeTileKey(tileY, tileX)).
+- Result on Live: 1462 117, 1464 24, 1466 1017, 1467 594, 1468 468, 1470 48, 1471 479 mmtiles. Tiles still without
+  pathing are flat seabed grids (no height data), which the generator skips. Mmtile names use the grid's order
+  (`<map><y><x>`). Backup of Live's old pathing: volume `esteria-pathing`, `/p/backup-live-mmaps-20261214`.
+- CDN (`G:/CDN`, serves `G:/CDN/client/live` -> `G:/3.3.5a - Dev`, rebuilds its manifest when Dev holds still):
+  manifest live-20261214105935 matched Dev file for file (19306; sizes; sha256 of everything changed in 2 days),
+  Wow.exe and zephras.mask downloaded through it hash-equal.
+
+### Zephras Isle sunk into the sea (2026-12-14, replaces the floating plan above)
+
+- **Why (user, after seeing it in game):** it was not meant to float. The Forever map's cliffs run unbroken from the
+  plateau to a flat floor at about 1 yd (our sea level); the map has no water and holes out that floor, which is what
+  made it look like a sky island. Renders: session scratch `zephras_sections.png`, `zephras_cut_compare.png`.
+- **How:** `make_float_mask.py` now writes a sink mask: ground below 120 yd joined to the box edge (the floor, flat
+  filler plates at 20-110 yd with straight edges, the cliffs' gentle foot), slivers under 6 cells, and anything not
+  joined to the island go down to the open sea's floor, -500 (1466's generated ocean grids). Bits are per MCVT vertex,
+  decided over the whole place, so tile and chunk seams agree (self-checked). No underside rocks. 30 tiles (was 29:
+  +(28,29) (29,29), -(26,29)), `make_places.py` ZEPHRAS_TILES updated. Picked 120 from renders at 20/60/120: lower
+  keeps straight-edged plates and a straight west slope standing in the sea.
+- **wowdecomp:** `SinkAdt` (RetailTerrain.cpp; test `CheckSink` in terrain_tests, passes on a real Zephras tile);
+  mask rows of 9728 hex = sink bits, `floor;<z>` row; CascSource runs SinkAdt before FloatAdt's ocean layer.
+- **place_server.py:** `FOREVER_MASK` -> `G:/RetroportWork/great-sea/zephras/sink/zephras.mask`; fixed `probe`'s Forever
+  filter, which dropped the map tiles themselves (only Forever models were re-prepared).
+- **Installed (user-approved):** backup `E:/EsteriaBackups/zephras-sink-20261214-013910` (Wow.exe, ForeverCasc.ini,
+  SeamlessZephras, WorldMapAreas, WorldMapArt, Live 1466 maps+vmaps tar). Dev: new Wow.exe
+  (`bin/Win/WowClientRetailInventoryPlex.exe`), SeamlessZephras MPQ (1935 originals) from
+  `G:/RetroportWork/great-sea/zephras-sink/client`, registry `great-sea-zephras-b9269e8e8472` (places.csv + mask) named
+  in ForeverCasc.ini, then `make_place_maps.py install` + `make_world_art.py install`. Live: 1466 from
+  `G:/RetroportWork/great-sea/zephras-sink` (`files/` = server4's hard-linked, Zephras's 30 tiles re-exported), extract
+  without pathing.
+- Live install 2026-12-14 ~02:40: `place_server.py install G:/RetroportWork/great-sea/zephras-sink` (1158 grids, 756
+  vmtiles; Live's old 1466 pathing kept, none for Zephras). The old Zephras-only grid 1466 y21 x10 (`14662110.map`) was
+  reset to the ocean template; a mistyped delete of `14661021.map` (an ocean grid) was restored from the backup tar.
+  `housing-stage` restarted twice, `stage-chat-forward` restarted.
+- **Lowered 600 yd (user: "this placement is *perfect*", 2026-12-14):** `LiftAdt` (wowdecomp; test `CheckLift`) moves a
+  place's chunks, doodads, WMOs, liquids and MFBO by the mask's `lift;<yards>` row; `make_float_mask.py` LIFT = -600.
+  On Dev: Wow.exe with LiftAdt + the mask with `lift;-600`. Live matches since 2026-12-14 ~03:58: new step
+  `place_server.py refresh G:/RetroportWork/great-sea/zephras-sink` (re-prepares Zephras's 30 tiles, patch-5.MPQ over
+  the last extract, keeps its Buildings, runs both extractors side by side; 25 min instead of 52), then `install`.
+  Checked: grids exactly 600 lower, kill plane -600, 756 vmtiles, all 7258 spawned models have a vmo.
+- **Kill zones around it (user):** the Forever map's MFBO minimum plane is 350-614 yd (fall-into-the-void height); the
+  server kills below it. Live's 30 Zephras grids were patched in place to -1000 (originals in session scratch
+  `draenor/zg/`). SinkAdt now puts MFBO's minimum plane 100 yd under the floor; the refresh build carries it (Dev's Wow.exe
+  predates it; it only matters to the server).
+- **Zone map (2026-12-14, user: the map showed Kalimdor):** Zephras had minimaps and areas but no WorldMapArea row.
+  `place_server.py forever-maps` now also saves Forever's UiMap 2521 "Zephras Isle" (area 16593, art 2031, 12 tiles)
+  into zephras.json + the art BLPs; `make_place_maps.py` builds it as a Retail zone (WorldMapArea 3102, map 1466,
+  area 116593, dir ZephrasIsle, continent 1) and gives Zephras transform rows like the Retail places. Installed on Dev
+  with make_world_art.py after it.
+- The Forever terrain keeps its own holes in the sunk floor (2204 whole chunks, now 500 yd under water) and in 17 land
+  chunks, as in the original.
+
+### Draenor (2026-12-14, installed on Dev and Live with Zephras Isle's server side; not yet tested in game)
+
+- **User decisions:** all of Draenor (Retail map 1116, WDT 842315; its own older Tanaan, not 6.2's map 1464), south of
+  Kalimdor in 25 new rows of ocean at the south edge (chosen over spots under Pandaria and under EK). Previews:
+  scratchpad copies only; the chosen one is drawn by `preview_kal.py` (session 5c3b3275).
+- **World grows to 168 x 151** (`make_ocean_maps.py` HEIGHT 126 -> 151). The new rows 91..115 belong to the southern seas
+  1468/1470/1471, whose frames already reach row 125: no new sea map. Northrend's row -36 is now row 115's overlap.
+  Self-check: 25368 tiles, each owned once with its ring inside its frame. Only 1468/1470/1471's plans change; the
+  other seven seas' plans are identical. Handoff rules 10010 -> 10161.
+- **Place:** `make_places.py` `LATER` list: footprint 30x25 at gx 11, gy 89, dx -2, dy 76 (land gx 12-39, gy 90-112),
+  all in 1471. Index 21, after Zephras's 20, so no shipped object ID moves. `make_place_maps.py` maps WDT 842315 to
+  1116: 420 more area names, 8 zone maps (Frostfire Ridge, Gorgrond, Talador, Shadowmoon Valley, Spires of Arak,
+  Nagrand, Tanaan Jungle, Ashran; garrison/city sub-maps skipped). Draenor's chunk areas were added to wowdecomp
+  `build/great-sea-measure/retail_areas.json` (backup: `G:/RetroportWork/great-sea/draenor/retail_areas.backup.json`).
+- **Staged in `G:/RetroportWork/great-sea/draenor/`:** `places.csv` (registry, all places + Draenor); `work/1471/files`
+  (750 prepared tiles + models, the server extract's input); `mpq/` SeamlessPlaces-10 and -11 (9689 Retail originals
+  not already in -01..09, 1.41 GiB, closure in `closure.json`); `client/` the three southern sea patches at 151 rows and
+  `seamless_ocean_boundaries.sql`. `originals/` (2.2 GB) can go once the MPQs are accepted.
+- **Still to do:** the world map art: `make_world_art.py` asserts the painting is 168:126 (4:3); at 151 rows the
+  parchment needs 25 more rows (Draenor included) before it can be rebuilt. Then `make_place_maps.py install` and
+  `make_world_art.py install`; the all-seas server build (1468/1470/1471 grids for the new rows + Draenor via
+  `place_server.py`, whose `PLACES_CSV` must point at the new registry); Map/rules SQL on Live; a test client.
+  `make_ocean_maps.py install` writes straight to Dev and Live: stage instead (see the session's `stage_seas.py`).
+- **Installed 2026-12-14 ~00:10-01:00 (user-approved; the "still to do" above is done except pathing):**
+  - Backup first: `E:/EsteriaBackups/draenor-zephras-20261214-000705` (the Dev files replaced below, a tar of Live's
+    1466/1468/1470 maps/vmaps/mmaps and 1471 maps, the list of Live's .vmo files, a dump of `seamless_ocean_boundary`).
+  - `make_ocean_maps.py install 1468 1470 1471`: install now takes map ids and leaves the other seas (and their place
+    grids) alone. Output identical to the staged patches and SQL. Rules SQL applied to `housing_dev_world`: 10161.
+  - Dev: SeamlessPlaces-10/-11 moved in from `draenor/mpq` (sha256 as in its receipt), registry
+    `Registries/great-sea-places-2c3b6cb59b8d` (= `draenor/places.csv`) named in `RetailCasc.ini`,
+    `make_place_maps.py install` (WorldMapAreas, 237 MB, also Zephras's minimaps and areas),
+    `make_world_art.py install wowdecomp/docs/great-sea-world-map/great-sea-151-wow.png` (the user's 168:151 painting).
+  - Live terrain via `place_server.py install G:/RetroportWork/great-sea/install-20261214` (junctions): 1466 from
+    `server4` (Zephras; grids + collision, its partial pathing moved to `server4/1466/mmaps-partial-84pct`, Live's 930
+    old 1466 mmtiles kept), 1468/1470 from `server3` (unchanged places; reinstalled because the ocean install resets
+    grids; md5-identical to what Live had), 1471 built new (`draenor/work`, `extract ... no-pathing`, 16 min: 750
+    grids, 468 vmtiles, 2138 new models). `place_server.py`: `PLACES_CSV` -> `draenor/places.csv`, `extract` takes
+    `no-pathing`, `install` keeps Live's pathing for a sea built without it. `housing-stage` and `stage-chat-forward`
+    restarted, "loaded 10161 boundary tiles".
+  - **Not built: pathing (mmaps) for Draenor and Zephras Isle.** Only creatures need it; neither has any yet. Build later
+    per sea (`extract` without `no-pathing`) or per tile (`mmaps_generator <map> --tile x,y`).
 
 Use the `wow-retroport` skill for conversion. Differences from the five islands so far:
 
@@ -319,6 +509,28 @@ python make_islands.py check   G:/housing-build/seamless-islands   # must finish
   drawn as the whole atlas from the user's parchment art). Rebuild it after the island patch or `make_sea_map_ui.py`:
   `python tools/make_world_art.py install R:/Users/Zach/Documents/GitHub/wowdecomp/docs/great-sea-world-map/parchment-final.webp`.
   Rollback: delete that MPQ.
+- **Place minimaps, zone names and zone maps** (2026-12-13, `tools/make_place_maps.py` -> `Patch-` + 40 Z +
+  `WorldMapAreas.MPQ`, sorts between the island patch and WorldMapArt). Each Retail place's own minimap tiles (from T:,
+  never downloaded), AreaTable rows for its Retail area IDs (copies of The Great Sea's row 214, so the chunks keep the
+  IDs and show zone text), one zone map per Retail zone area (art from UiMapArtTile), City of Karma's rendered minimap
+  and zone map. It carries whole copies of `AreaTable`, `WorldMapArea`, `WorldMapTransforms` and `md5translate.trs`:
+  rebuild it after the island patch, `make_sea_map_ui.py` or any patch that changes AreaTable, then rebuild
+  WorldMapArt. Rollback: delete it and rebuild WorldMapArt (old WorldMapArt in
+  E:/EsteriaBackups/place-maps-20261213-160251). **Place area IDs live at Retail ID + 100000** (wowdecomp
+  `RetailTerrain.h` `kPlaceAreaBase`, applied by CascSource to place tiles only; the tool's `AREA_BASE` must match),
+  because 44 Retail IDs (Pandaria's 6001-6039 etc.) are our own IDs for other areas. That exe + data went to Dev
+  2026-12-13 16:30; previous Wow.exe and both patches in E:/EsteriaBackups/place-areas-20261213-162851. A floating
+  place (Zephras Isle, Forever) needs its own range or a check that its IDs don't collide with Retail's in 100000+.
+  Isle of Thunder straddles 1462/1466, and its zone map shows the arrow only on 1466.
+- **2026-12-14: maps fully explored, city maps, Draenor minimap** (`make_place_maps.py`). Each zone's art has its
+  unconditional Retail exploration overlays (WorldMapOverlay/WorldMapOverlayTile, read from T: CASC; Zephras's from
+  Forever via `place_server.py forever-maps`) drawn in, since 3.3.5 reveals only its own WorldMapOverlay rows. Dungeon,
+  micro and orphan UiMaps with an area of their own now get maps (Dalaran 627, Suramar, Boralus, Dazar'alor, Dornogal,
+  Valdrakken, Stormshield, Warspear, Lunarfall, Frostwall, Thunder Totem, ...); building-only micro maps (caves, no
+  area) can't be picked by 3.3.5 and are left out. City areas are made top-level **in the client AreaTable only** so
+  the client picks their map (zone text then names the city). `point_trs` now adds missing md5translate lines: the
+  South-West Sea's stopped at row 29, so Draenor (rows 27-51) had no minimap. Backup before:
+  E:/EsteriaBackups/place-maps-cities-*.
 - `make_ocean_maps.py install` deletes every `1461????.map` on the server and writes plain ocean. Reinstall the island
   grids after it. First check which data volume and database `make_test_map.py` points at.
 - **`ISLANDS` must stay in row order**, with the extracted islands next to each other: collision trees are joined by
@@ -381,8 +593,7 @@ Risen Depths healers at graveyards 1854 and 1856 stand underwater, at their orig
 ## Open items on the five islands (none requested; ask the user first)
 
 - Risen Depths, Experience Island and Karma have no creatures besides healers. No spawn data for them exists here.
-- Karma's generated beach has no minimap image, so it probably shows as water. Its sand may not blend perfectly with
-  the original ground.
+- Karma's sand may not blend perfectly with the original ground. (Its minimap is rendered since 2026-12-13.)
 - Small water-shade jumps at tile edges: Experience Island 19 points (faint), Fading Island 90 points (some large).
 - About two thirds of Fading Island's land is named "Helyas revenge (general area)" (area 10111).
 - On Fading Island, Hardluck town has no pathing (map 907 had none either) and 30 placeholder quest NPCs have no quests.

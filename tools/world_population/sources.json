@@ -1,0 +1,870 @@
+{
+  "version": 1,
+  "as_of": "2026-12-14",
+  "policy": "Raw donors only. Never execute against Esteria. Cache ignored. Verify provenance/license before redistributing.",
+  "git_sources": [
+    {
+      "id": "whe",
+      "repository": "Medviten/WHE-256-bit",
+      "commit": "702dd9049689e7c95ca519af29251d19b04f55b3",
+      "packages": [
+        {
+          "name": "F-133_mop-pandaria",
+          "files": [
+            {
+              "path": "modpaks/F-133_mop-pandaria/dbc/[F-133]_nodes_itemdisplayinfo.sql",
+              "bytes": 8193,
+              "git_blob": "a787d3897c95fe28f58a140963dbeb7a5074618d"
+            },
+            {
+              "path": "modpaks/F-133_mop-pandaria/dbc/[F-133]_pa_creaturedisplayinfo.sql",
+              "bytes": 1536822,
+              "git_blob": "19f00c663aa2c1512c3bcd5bbe80cc0dded4b327"
+            },
+            {
+              "path": "modpaks/F-133_mop-pandaria/dbc/[F-133]_pa_creaturedisplayinfoextra.sql",
+              "bytes": 742927,
+              "git_blob": "2b3668989f1c8481eb9815dadd3d3fe5fabf8a32"
+            },
+            {
+              "path": "modpaks/F-133_mop-pandaria/dbc/[F-133]_pa_creaturemodeldata.sql",
+              "bytes": 216721,
+              "git_blob": "e444421c68f05d00d034d461aa4387c8880d3a62"
+            },
+            {
+              "path": "modpaks/F-133_mop-pandaria/dbc/[F-133]_pa_factiontemplate.sql",
+              "bytes": 28409,
+              "git_blob": "5c6ca2a0c66c40a962890b5e2929c80c907e1b43"
+            },
+            {
+              "path": "modpaks/F-133_mop-pandaria/dbc/[F-133]_pa_itemdisplayinfo.sql",
+              "bytes": 2952407,
+              "git_blob": "a08a97004c730f8e2d90d18d7b2f4ad83603aa6f"
+            },
+            {
+              "path": "modpaks/F-133_mop-pandaria/dbc/[F-133]_pa_npc_npcsounds.sql",
+              "bytes": 38781,
+              "git_blob": "815a4e788a1edbd9faa613f76c27940f66e0b353"
+            },
+            {
+              "path": "modpaks/F-133_mop-pandaria/dbc/[F-133]_pa_npc_soundentries.sql",
+              "bytes": 185161,
+              "git_blob": "1275a5c5bbc6feb6bf5346c2704fdc6f4b5edd78"
+            },
+            {
+              "path": "modpaks/F-133_mop-pandaria/dbc/[F-133]_pa_vehicle.sql",
+              "bytes": 77231,
+              "git_blob": "ba8e7b23a15a4e4f2c2643b75fd3ea13ecdd741d"
+            },
+            {
+              "path": "modpaks/F-133_mop-pandaria/dbc/[F-133]_pa_vehicleseat.sql",
+              "bytes": 221336,
+              "git_blob": "9d24e2ec4cb759935ba386bc73ab4574a711f603"
+            },
+            {
+              "path": "modpaks/F-133_mop-pandaria/readme.md",
+              "bytes": 4947,
+              "git_blob": "6fe07268a5f8561d3710c44ea0063b39bf238476"
+            },
+            {
+              "path": "modpaks/F-133_mop-pandaria/sql/db-world/base/zz_[AUTO,F-133]_pa_10_creature_template.sql",
+              "bytes": 775412,
+              "git_blob": "c999e719b38ef44442e227e3696fa5f9111cb0a9"
+            },
+            {
+              "path": "modpaks/F-133_mop-pandaria/sql/db-world/base/zz_[AUTO,F-133]_pa_11_creature_template_model.sql",
+              "bytes": 167653,
+              "git_blob": "f16caecf5ae11fe9d4f7a617f6f5e7657afe0558"
+            },
+            {
+              "path": "modpaks/F-133_mop-pandaria/sql/db-world/base/zz_[AUTO,F-133]_pa_12_creature_template_movement.sql",
+              "bytes": 88807,
+              "git_blob": "b8c9ebd2c5223f5dec24b7cc96dd18dc277f305e"
+            },
+            {
+              "path": "modpaks/F-133_mop-pandaria/sql/db-world/base/zz_[AUTO,F-133]_pa_13_creature_model_info.sql",
+              "bytes": 110831,
+              "git_blob": "327521d2ff32c662dea05909f043f69cb4073dd8"
+            },
+            {
+              "path": "modpaks/F-133_mop-pandaria/sql/db-world/base/zz_[AUTO,F-133]_pa_14_creature_equip_template.sql",
+              "bytes": 48091,
+              "git_blob": "cb9702426637156386bb7d658da79d82a1922b14"
+            },
+            {
+              "path": "modpaks/F-133_mop-pandaria/sql/db-world/base/zz_[AUTO,F-133]_pa_15_creature_template_addon.sql",
+              "bytes": 89673,
+              "git_blob": "98ae04575798c8714f3cd8ca92c0fa413b3b3452"
+            },
+            {
+              "path": "modpaks/F-133_mop-pandaria/sql/db-world/base/zz_[AUTO,F-133]_pa_16_creature_text.sql",
+              "bytes": 24142,
+              "git_blob": "3c32f2efd6477e1bb8d99bcb729b2555d5ba463c"
+            },
+            {
+              "path": "modpaks/F-133_mop-pandaria/sql/db-world/base/zz_[AUTO,F-133]_pa_17_npc_vendor.sql",
+              "bytes": 160422,
+              "git_blob": "e5b0c68fa978b1fff722ace8df55b035ba4bfa33"
+            },
+            {
+              "path": "modpaks/F-133_mop-pandaria/sql/db-world/base/zz_[AUTO,F-133]_pa_26_gossip_menu.sql",
+              "bytes": 289,
+              "git_blob": "025266d64449652185b34cb6533fa9e6343d0599"
+            },
+            {
+              "path": "modpaks/F-133_mop-pandaria/sql/db-world/base/zz_[AUTO,F-133]_pa_27_gossip_menu_option.sql",
+              "bytes": 632,
+              "git_blob": "9b4e401c3d92529070ca5c37bd2fd21524d079b2"
+            },
+            {
+              "path": "modpaks/F-133_mop-pandaria/sql/db-world/base/zz_[AUTO,F-133]_pa_28_npc_text.sql",
+              "bytes": 2096,
+              "git_blob": "21ee986b62b8197fbc7e62d17401cf0069364adb"
+            },
+            {
+              "path": "modpaks/F-133_mop-pandaria/sql/db-world/base/zz_[AUTO,F-133]_pa_40_creature.sql",
+              "bytes": 4141341,
+              "git_blob": "33671cdddcb584defced34cf7349befefd597d82"
+            },
+            {
+              "path": "modpaks/F-133_mop-pandaria/sql/db-world/base/zz_[AUTO,F-133]_pa_41_creature_addon.sql",
+              "bytes": 551,
+              "git_blob": "0621e7a502d118fabeea85d497f0bc9415051d16"
+            },
+            {
+              "path": "modpaks/F-133_mop-pandaria/sql/db-world/base/zz_[AUTO,F-133]_pa_45_creature_queststarter.sql",
+              "bytes": 22566,
+              "git_blob": "7852ce14d6a978b86824688bf2354c0d0a0c6a57"
+            },
+            {
+              "path": "modpaks/F-133_mop-pandaria/sql/db-world/base/zz_[AUTO,F-133]_pa_46_creature_questender.sql",
+              "bytes": 22256,
+              "git_blob": "69af816998f0f7537df9ae1d81cd9070aa800cce"
+            },
+            {
+              "path": "modpaks/F-133_mop-pandaria/sql/db-world/base/zz_[AUTO,F-133]_pa_50_creature_loot_template.sql",
+              "bytes": 1230834,
+              "git_blob": "6993ab86a471d079c375523a7a7311bf629c0475"
+            },
+            {
+              "path": "modpaks/F-133_mop-pandaria/wi_assets.txt",
+              "bytes": 89682,
+              "git_blob": "3611c8aae030b1450badf655d0f5a2ce5aa94d8d"
+            }
+          ]
+        },
+        {
+          "name": "F-134_mop-wandering-isle",
+          "files": [
+            {
+              "path": "modpaks/F-134_mop-wandering-isle/dbc/[F-134]_wi_creaturedisplayinfo.sql",
+              "bytes": 146844,
+              "git_blob": "3ebf0056f4642c13aa8ec05301cadb8117a6474e"
+            },
+            {
+              "path": "modpaks/F-134_mop-wandering-isle/dbc/[F-134]_wi_creaturedisplayinfoextra.sql",
+              "bytes": 96062,
+              "git_blob": "1da30addd40423d0085f0ac8b4f8cb21d568d8a8"
+            },
+            {
+              "path": "modpaks/F-134_mop-wandering-isle/dbc/[F-134]_wi_creaturemodeldata.sql",
+              "bytes": 44843,
+              "git_blob": "d4d7a175017cc7156bfbfb84b16ef70c815addc3"
+            },
+            {
+              "path": "modpaks/F-134_mop-wandering-isle/dbc/[F-134]_wi_factiontemplate.sql",
+              "bytes": 2052,
+              "git_blob": "ee8503462ba013e5d7751bbb48399c89ca5cc5d9"
+            },
+            {
+              "path": "modpaks/F-134_mop-wandering-isle/dbc/[F-134]_wi_itemdisplayinfo.sql",
+              "bytes": 319752,
+              "git_blob": "e7ed8f001a865e5237308f03b0111d10d1de4b6d"
+            },
+            {
+              "path": "modpaks/F-134_mop-wandering-isle/dbc/[F-134]_wi_npc_npcsounds.sql",
+              "bytes": 8036,
+              "git_blob": "7cf1c27af9c4c88172e437ed13de972712e29a36"
+            },
+            {
+              "path": "modpaks/F-134_mop-wandering-isle/dbc/[F-134]_wi_npc_soundentries.sql",
+              "bytes": 37054,
+              "git_blob": "8caefbdda2ecfeb3216ea02ddd80627f5cf7b8c6"
+            },
+            {
+              "path": "modpaks/F-134_mop-wandering-isle/dbc/[F-134]_wi_vehicle.sql",
+              "bytes": 17988,
+              "git_blob": "388a826c9d15b1cba8aa441994db590b387de0f5"
+            },
+            {
+              "path": "modpaks/F-134_mop-wandering-isle/dbc/[F-134]_wi_vehicleseat.sql",
+              "bytes": 41012,
+              "git_blob": "255df6a9650ff54e21b392bd52c4ade3717deabf"
+            },
+            {
+              "path": "modpaks/F-134_mop-wandering-isle/readme.md",
+              "bytes": 10517,
+              "git_blob": "32ff940624906d51cd1c6b76e7f91c120d6d9d40"
+            },
+            {
+              "path": "modpaks/F-134_mop-wandering-isle/sql/db-world/base/zz_[AUTO,F-134]_wi_10_creature_template.sql",
+              "bytes": 87113,
+              "git_blob": "a7f02eab7a689678e449dc263006402d2f717d7a"
+            },
+            {
+              "path": "modpaks/F-134_mop-wandering-isle/sql/db-world/base/zz_[AUTO,F-134]_wi_11_creature_template_model.sql",
+              "bytes": 20743,
+              "git_blob": "bdc7be1961c612ae50fed44f5f5d6ee374bd009f"
+            },
+            {
+              "path": "modpaks/F-134_mop-wandering-isle/sql/db-world/base/zz_[AUTO,F-134]_wi_12_creature_template_movement.sql",
+              "bytes": 10276,
+              "git_blob": "d0881fae83f9cd04c698b8a6a5c93ffee26ec159"
+            },
+            {
+              "path": "modpaks/F-134_mop-wandering-isle/sql/db-world/base/zz_[AUTO,F-134]_wi_13_creature_model_info.sql",
+              "bytes": 11137,
+              "git_blob": "4148ec7cefa05b95e57856dbb8d9c70102b1e4cc"
+            },
+            {
+              "path": "modpaks/F-134_mop-wandering-isle/sql/db-world/base/zz_[AUTO,F-134]_wi_14_creature_equip_template.sql",
+              "bytes": 3910,
+              "git_blob": "00f5fe10be27080b2fce3cdafad016a51129adcf"
+            },
+            {
+              "path": "modpaks/F-134_mop-wandering-isle/sql/db-world/base/zz_[AUTO,F-134]_wi_15_creature_template_addon.sql",
+              "bytes": 6088,
+              "git_blob": "9826e8056c9b0a03250822aeeb925533691f75ac"
+            },
+            {
+              "path": "modpaks/F-134_mop-wandering-isle/sql/db-world/base/zz_[AUTO,F-134]_wi_16_creature_text.sql",
+              "bytes": 23619,
+              "git_blob": "25728784024983c8ae02b7d7cc50459c8976d2fa"
+            },
+            {
+              "path": "modpaks/F-134_mop-wandering-isle/sql/db-world/base/zz_[AUTO,F-134]_wi_26_gossip_menu.sql",
+              "bytes": 719,
+              "git_blob": "8fb98eae203ce3d81afa6291106335f1cba06767"
+            },
+            {
+              "path": "modpaks/F-134_mop-wandering-isle/sql/db-world/base/zz_[AUTO,F-134]_wi_27_gossip_menu_option.sql",
+              "bytes": 5168,
+              "git_blob": "7629a60a2084f17f580a29a6bfbc2a25d1fd1374"
+            },
+            {
+              "path": "modpaks/F-134_mop-wandering-isle/sql/db-world/base/zz_[AUTO,F-134]_wi_40_creature.sql",
+              "bytes": 331167,
+              "git_blob": "28e100fb9fbabc2a6190c3c30443d9f6aa6309bc"
+            },
+            {
+              "path": "modpaks/F-134_mop-wandering-isle/sql/db-world/base/zz_[AUTO,F-134]_wi_41_creature_addon.sql",
+              "bytes": 14503,
+              "git_blob": "049cab38f3a9957688398a7da0460c256bb989ac"
+            },
+            {
+              "path": "modpaks/F-134_mop-wandering-isle/sql/db-world/base/zz_[AUTO,F-134]_wi_44_waypoint_data.sql",
+              "bytes": 147736,
+              "git_blob": "545e18255e604efa86cae7129bf179c61057f8a5"
+            },
+            {
+              "path": "modpaks/F-134_mop-wandering-isle/sql/db-world/base/zz_[AUTO,F-134]_wi_45_creature_queststarter.sql",
+              "bytes": 2236,
+              "git_blob": "09cf009dc2c2e3916efaefe1b9d758b479c1e214"
+            },
+            {
+              "path": "modpaks/F-134_mop-wandering-isle/sql/db-world/base/zz_[AUTO,F-134]_wi_46_creature_questender.sql",
+              "bytes": 2628,
+              "git_blob": "455d6881a4f6f75c53627a1dbd474f4f7efe0f36"
+            },
+            {
+              "path": "modpaks/F-134_mop-wandering-isle/sql/db-world/base/zz_[AUTO,F-134]_wi_50_creature_loot_template.sql",
+              "bytes": 111764,
+              "git_blob": "dde2434a84d1e37e0b0d7467c0ec73559c1c144e"
+            },
+            {
+              "path": "modpaks/F-134_mop-wandering-isle/sql/db-world/base/zz_[AUTO,F-134]_wi_55_npc_vendor.sql",
+              "bytes": 1070,
+              "git_blob": "40e6d5fed4788ca4cf829d9bbc2ac2714f91a7cc"
+            },
+            {
+              "path": "modpaks/F-134_mop-wandering-isle/sql/db-world/base/zz_[AUTO,F-134]_wi_56_npc_spellclick_spells.sql",
+              "bytes": 732,
+              "git_blob": "f77a5fb80163557a9f834b2d9c7e8c13547c7ac9"
+            },
+            {
+              "path": "modpaks/F-134_mop-wandering-isle/sql/db-world/base/zz_[AUTO,F-134]_wi_65_smart_scripts.sql",
+              "bytes": 62084,
+              "git_blob": "ad53cf8a6108b97d2a8d58e196676edd01742ba7"
+            },
+            {
+              "path": "modpaks/F-134_mop-wandering-isle/sql/db-world/base/zz_[AUTO,F-134]_wi_70_conditions.sql",
+              "bytes": 16192,
+              "git_blob": "4cdec0f9f6ef2b8a9558d7eb7de58a970a719d5f"
+            },
+            {
+              "path": "modpaks/F-134_mop-wandering-isle/wi_assets.txt",
+              "bytes": 18104,
+              "git_blob": "5dcbad86ac926f8b8d1cc8a74c1af30a283bcaee"
+            }
+          ]
+        },
+        {
+          "name": "F-137_exiles-reach",
+          "files": [
+            {
+              "path": "modpaks/F-137_exiles-reach/dbc/[F-137]_world_creaturedisplayinfo.sql",
+              "bytes": 46598,
+              "git_blob": "f5ecec77e7dc8ae7859e98e953386c46fcc3ffc1"
+            },
+            {
+              "path": "modpaks/F-137_exiles-reach/dbc/[F-137]_world_creaturemodeldata.sql",
+              "bytes": 36906,
+              "git_blob": "c0d774f294f2efafa38ab7f76bf5efb7342b930e"
+            },
+            {
+              "path": "modpaks/F-137_exiles-reach/dbc/[F-137]_world_itemdisplayinfo.sql",
+              "bytes": 15364,
+              "git_blob": "55a723269e78cb9b2a6a5fe44cd46fef5a0b82be"
+            },
+            {
+              "path": "modpaks/F-137_exiles-reach/readme.md",
+              "bytes": 12702,
+              "git_blob": "cdae3f19038cfdd04a1d06c84a71b52ef7311a8e"
+            },
+            {
+              "path": "modpaks/F-137_exiles-reach/sql/db-world/base/zz_[AUTO,F-137]_world_10_creature_template.sql",
+              "bytes": 49909,
+              "git_blob": "f2cf26c390264e4fae44b100c2ea8e84b9c9b136"
+            },
+            {
+              "path": "modpaks/F-137_exiles-reach/sql/db-world/base/zz_[AUTO,F-137]_world_11_creature_template_model.sql",
+              "bytes": 10828,
+              "git_blob": "c449a9b59a8c9cee6260b4af6d7fdbc5dc47f058"
+            },
+            {
+              "path": "modpaks/F-137_exiles-reach/sql/db-world/base/zz_[AUTO,F-137]_world_12_creature_template_movement.sql",
+              "bytes": 6505,
+              "git_blob": "476cdcf3ea3b122032a64c91ce900597984c51c8"
+            },
+            {
+              "path": "modpaks/F-137_exiles-reach/sql/db-world/base/zz_[AUTO,F-137]_world_13_creature_model_info.sql",
+              "bytes": 3648,
+              "git_blob": "898aff5d45658d3f1c7c3484e2531d229d5c45e6"
+            },
+            {
+              "path": "modpaks/F-137_exiles-reach/sql/db-world/base/zz_[AUTO,F-137]_world_15_creature_template_addon.sql",
+              "bytes": 3558,
+              "git_blob": "0ed214a45f4674d49efea5c6267510a99450eca5"
+            },
+            {
+              "path": "modpaks/F-137_exiles-reach/sql/db-world/base/zz_[AUTO,F-137]_world_40_creature.sql",
+              "bytes": 143780,
+              "git_blob": "3cab18f95f7f20f11ac1e6ac87ee915d2353301d"
+            },
+            {
+              "path": "modpaks/F-137_exiles-reach/sql/db-world/base/zz_[AUTO,F-137]_world_41_creature_addon.sql",
+              "bytes": 7681,
+              "git_blob": "798d11b3627224289bac277cd097f3d4e749b67e"
+            },
+            {
+              "path": "modpaks/F-137_exiles-reach/sql/db-world/base/zz_[AUTO,F-137]_world_44_waypoint_data.sql",
+              "bytes": 40436,
+              "git_blob": "3543c5fc4e95a216726c86119c8d121269c3bc61"
+            },
+            {
+              "path": "modpaks/F-137_exiles-reach/sql/db-world/base/zz_[AUTO,F-137]_world_45_creature_queststarter.sql",
+              "bytes": 2683,
+              "git_blob": "2b9c344fa9aa9a0c15ac5d6870cc1b422d70c3e9"
+            },
+            {
+              "path": "modpaks/F-137_exiles-reach/sql/db-world/base/zz_[AUTO,F-137]_world_46_creature_questender.sql",
+              "bytes": 2717,
+              "git_blob": "e4d16af05445839c7b7cab5cfba711347a925147"
+            },
+            {
+              "path": "modpaks/F-137_exiles-reach/sql/db-world/base/zz_[AUTO,F-137]_world_50_creature_loot_template.sql",
+              "bytes": 2671,
+              "git_blob": "2e1ec152f40094a344de43bb47baefde59746a8e"
+            },
+            {
+              "path": "modpaks/F-137_exiles-reach/sql/db-world/base/zz_[AUTO,F-137]_world_60_conditions.sql",
+              "bytes": 503958,
+              "git_blob": "530225fb996c6a1abaad6a30f4ccd77b8e53ec24"
+            },
+            {
+              "path": "modpaks/F-137_exiles-reach/sql/db-world/base/zz_[AUTO,F-137]_world_65_smart_scripts.sql",
+              "bytes": 11925,
+              "git_blob": "e13905976427918e5d5e0a04909f688223a00ff9"
+            },
+            {
+              "path": "modpaks/F-137_exiles-reach/sql/db-world/base/zz_[AUTO,F-137]_world_66_creature_text.sql",
+              "bytes": 8132,
+              "git_blob": "df3eb70ff08e6bc32e9ee4cc5cd567ac91b1d982"
+            },
+            {
+              "path": "modpaks/F-137_exiles-reach/wi_assets.txt",
+              "bytes": 3094,
+              "git_blob": "0f1fa06dc2274ce7e531381ee36dda49374c64a5"
+            }
+          ]
+        },
+        {
+          "name": "F-146_broken-isles",
+          "files": [
+            {
+              "path": "modpaks/F-146_broken-isles/dbc/[F-146]_world_creaturedisplayinfo.sql",
+              "bytes": 813201,
+              "git_blob": "ae129475f594066082ff3a595c343c5b6bff454e"
+            },
+            {
+              "path": "modpaks/F-146_broken-isles/dbc/[F-146]_world_creaturemodeldata.sql",
+              "bytes": 389583,
+              "git_blob": "38892437fd69af598a2cb6e197e0caa43c899b6c"
+            },
+            {
+              "path": "modpaks/F-146_broken-isles/dbc/[F-146]_world_itemdisplayinfo.sql",
+              "bytes": 5930,
+              "git_blob": "d81adb0637cc2c4e2e47887b144618f65e6802a1"
+            },
+            {
+              "path": "modpaks/F-146_broken-isles/readme.md",
+              "bytes": 4500,
+              "git_blob": "9f31930b556c6ee12dcfb16b5ba0dd2fa0fb12b3"
+            },
+            {
+              "path": "modpaks/F-146_broken-isles/sql/db-world/base/zz_[AUTO,F-146]_world_10_creature_template.sql",
+              "bytes": 809517,
+              "git_blob": "fb456df0803b6a32f13dd3a9ad9df401e8ec0a5e"
+            },
+            {
+              "path": "modpaks/F-146_broken-isles/sql/db-world/base/zz_[AUTO,F-146]_world_11_creature_template_model.sql",
+              "bytes": 170052,
+              "git_blob": "1827d9998101fdf084690bae02bf9fa468856ce5"
+            },
+            {
+              "path": "modpaks/F-146_broken-isles/sql/db-world/base/zz_[AUTO,F-146]_world_12_creature_template_movement.sql",
+              "bytes": 98465,
+              "git_blob": "d4b01a38e5a8614a98b5960b7235767160583228"
+            },
+            {
+              "path": "modpaks/F-146_broken-isles/sql/db-world/base/zz_[AUTO,F-146]_world_13_creature_model_info.sql",
+              "bytes": 57778,
+              "git_blob": "80e15b2b5eeb64f118a297e20b704fa13f9c23c7"
+            },
+            {
+              "path": "modpaks/F-146_broken-isles/sql/db-world/base/zz_[AUTO,F-146]_world_15_creature_template_addon.sql",
+              "bytes": 140390,
+              "git_blob": "f79720361c0dc04038adb91c0589397ee2f39a6c"
+            },
+            {
+              "path": "modpaks/F-146_broken-isles/sql/db-world/base/zz_[AUTO,F-146]_world_40_creature.sql",
+              "bytes": 4405315,
+              "git_blob": "243e7594452fa37089c55a73fb67a52195dda0c7"
+            },
+            {
+              "path": "modpaks/F-146_broken-isles/sql/db-world/base/zz_[AUTO,F-146]_world_41_creature_addon.sql",
+              "bytes": 115548,
+              "git_blob": "01f8615348be4f8a7972a867f63a7dd4c3330623"
+            },
+            {
+              "path": "modpaks/F-146_broken-isles/sql/db-world/base/zz_[AUTO,F-146]_world_44_waypoint_data.sql",
+              "bytes": 654984,
+              "git_blob": "b9c6f2a08b5b02b42bb1ae3f60327d808724e61b"
+            },
+            {
+              "path": "modpaks/F-146_broken-isles/wi_assets.txt",
+              "bytes": 42992,
+              "git_blob": "791f25abd948bcd7a5c54f40aff360ed87a96a37"
+            }
+          ]
+        },
+        {
+          "name": "F-158_isle-of-thunder",
+          "files": [
+            {
+              "path": "modpaks/F-158_isle-of-thunder/dbc/[F-158]_iot_creaturedisplayinfo.sql",
+              "bytes": 158934,
+              "git_blob": "28f2518ed0d3203da96720a4bda14b0afb03d895"
+            },
+            {
+              "path": "modpaks/F-158_isle-of-thunder/dbc/[F-158]_iot_creaturedisplayinfoextra.sql",
+              "bytes": 42398,
+              "git_blob": "d37d38c358cca947e8aa7b4c9c409d6848a0d25e"
+            },
+            {
+              "path": "modpaks/F-158_isle-of-thunder/dbc/[F-158]_iot_creaturemodeldata.sql",
+              "bytes": 48770,
+              "git_blob": "78897df848d7ba9b7baac3a03a17a3fcfef07a8b"
+            },
+            {
+              "path": "modpaks/F-158_isle-of-thunder/dbc/[F-158]_iot_factiontemplate.sql",
+              "bytes": 4906,
+              "git_blob": "2c06318bf2714b056c4992ef221e48d118ea340d"
+            },
+            {
+              "path": "modpaks/F-158_isle-of-thunder/dbc/[F-158]_iot_itemdisplayinfo.sql",
+              "bytes": 425743,
+              "git_blob": "bef35eadde436e8202dc308aa0a484030f159624"
+            },
+            {
+              "path": "modpaks/F-158_isle-of-thunder/dbc/[F-158]_iot_npc_npcsounds.sql",
+              "bytes": 5527,
+              "git_blob": "5d50704c55008447e4b48c82830141e0704b7923"
+            },
+            {
+              "path": "modpaks/F-158_isle-of-thunder/dbc/[F-158]_iot_npc_soundentries.sql",
+              "bytes": 27978,
+              "git_blob": "e31a9f6c483b49c98343abc67cde9d945db7dfef"
+            },
+            {
+              "path": "modpaks/F-158_isle-of-thunder/dbc/[F-158]_iot_vehicle.sql",
+              "bytes": 26233,
+              "git_blob": "8a21238b9ca6e894d54f3f2a4929b6060d61bb08"
+            },
+            {
+              "path": "modpaks/F-158_isle-of-thunder/dbc/[F-158]_iot_vehicleseat.sql",
+              "bytes": 46161,
+              "git_blob": "d41b21989a3ac56be89e5ce202dfac393a09cf95"
+            },
+            {
+              "path": "modpaks/F-158_isle-of-thunder/readme.md",
+              "bytes": 6167,
+              "git_blob": "eb0b262135f70a0fa38edb911b13396e67c4952c"
+            },
+            {
+              "path": "modpaks/F-158_isle-of-thunder/sql/db-world/base/zz_[AUTO,F-158]_iot_10_creature_template.sql",
+              "bytes": 79669,
+              "git_blob": "b343b3272e5fa6471391a39f474d238028bc5fa7"
+            },
+            {
+              "path": "modpaks/F-158_isle-of-thunder/sql/db-world/base/zz_[AUTO,F-158]_iot_11_creature_template_model.sql",
+              "bytes": 17326,
+              "git_blob": "38eb805d948aa7a223be1ba1071a72cd3c1469dc"
+            },
+            {
+              "path": "modpaks/F-158_isle-of-thunder/sql/db-world/base/zz_[AUTO,F-158]_iot_12_creature_template_movement.sql",
+              "bytes": 9236,
+              "git_blob": "da768812cfb0c27cc17180d5ed84af32791ffee6"
+            },
+            {
+              "path": "modpaks/F-158_isle-of-thunder/sql/db-world/base/zz_[AUTO,F-158]_iot_13_creature_model_info.sql",
+              "bytes": 11129,
+              "git_blob": "aece473500aad19c66e2f248936996b800cb98e0"
+            },
+            {
+              "path": "modpaks/F-158_isle-of-thunder/sql/db-world/base/zz_[AUTO,F-158]_iot_14_creature_equip_template.sql",
+              "bytes": 7688,
+              "git_blob": "0d135f11e60bad29f6feff24098abb53d8e10a80"
+            },
+            {
+              "path": "modpaks/F-158_isle-of-thunder/sql/db-world/base/zz_[AUTO,F-158]_iot_15_creature_template_addon.sql",
+              "bytes": 2870,
+              "git_blob": "32b7a490933ac69c01259db92bffd195ce53242f"
+            },
+            {
+              "path": "modpaks/F-158_isle-of-thunder/sql/db-world/base/zz_[AUTO,F-158]_iot_16_creature_text.sql",
+              "bytes": 35561,
+              "git_blob": "367c7d601761508b7063256167bd9f3274336fee"
+            },
+            {
+              "path": "modpaks/F-158_isle-of-thunder/sql/db-world/base/zz_[AUTO,F-158]_iot_17_npc_vendor.sql",
+              "bytes": 20928,
+              "git_blob": "af8dab0b14dc6538251ab7e8193bc99db913eac2"
+            },
+            {
+              "path": "modpaks/F-158_isle-of-thunder/sql/db-world/base/zz_[AUTO,F-158]_iot_40_creature.sql",
+              "bytes": 499339,
+              "git_blob": "229b0d496d83c1cd2440fffc702cde9c1a0d731e"
+            },
+            {
+              "path": "modpaks/F-158_isle-of-thunder/sql/db-world/base/zz_[AUTO,F-158]_iot_41_creature_addon.sql",
+              "bytes": 394,
+              "git_blob": "c2d58a28b6175afc3b22d84c0dbbc6069a72c50c"
+            },
+            {
+              "path": "modpaks/F-158_isle-of-thunder/sql/db-world/base/zz_[AUTO,F-158]_iot_45_creature_queststarter.sql",
+              "bytes": 3495,
+              "git_blob": "63e2fc84703afacf185141a0032f6de714e7a3bd"
+            },
+            {
+              "path": "modpaks/F-158_isle-of-thunder/sql/db-world/base/zz_[AUTO,F-158]_iot_46_creature_questender.sql",
+              "bytes": 2951,
+              "git_blob": "b7e26ca38fa48fd72113747d3f2b437064304e7e"
+            },
+            {
+              "path": "modpaks/F-158_isle-of-thunder/sql/db-world/base/zz_[AUTO,F-158]_iot_50_creature_loot_template.sql",
+              "bytes": 456335,
+              "git_blob": "e32ec41f29f953ded55284c2f96fe3f454f97649"
+            },
+            {
+              "path": "modpaks/F-158_isle-of-thunder/wi_assets.txt",
+              "bytes": 6869,
+              "git_blob": "f848996ad940f6fe5b7c0b4d1865d38070738863"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "forever_updates",
+      "repository": "Karrz1/ForeverCore",
+      "commit": "fb61a0b14a61394779fae0d84e14f3c49473ea79",
+      "packages": [
+        {
+          "name": "zephras_updates",
+          "files": [
+            {
+              "path": "sql/custom/world/2026_09_28_00_world_zephras.sql",
+              "bytes": 347,
+              "git_blob": "ddd67ae4d58c54b55d1d1faf449540af82d81ed1"
+            },
+            {
+              "path": "sql/custom/world/2026_10_01_07_world_zephras_graveyards.sql",
+              "bytes": 1877,
+              "git_blob": "22ce4c07f75a7fc630b59dc28b99e022f37e97c7"
+            },
+            {
+              "path": "sql/custom/world/2026_10_03_07_world_forever_zephras_fishing.sql",
+              "bytes": 915,
+              "git_blob": "3d9a73cde6c169b81bbc1d0fd566b922ebc8f1ec"
+            },
+            {
+              "path": "sql/custom/world/2026_10_05_03_world_forever_zephras_story.sql",
+              "bytes": 19118,
+              "git_blob": "06873bb81ac44f1bd06e04046d90af7f4e2d5300"
+            },
+            {
+              "path": "sql/custom/world/2026_10_23_00_world_zephras_class_quests_class_mask.sql",
+              "bytes": 598,
+              "git_blob": "bb97359dd7a3cdbe8cb6df5a561a055534cf0265"
+            },
+            {
+              "path": "sql/custom/world/2026_10_26_24_world_zephras_quest_givers.sql",
+              "bytes": 466,
+              "git_blob": "347e431c4dd2f765ab65da1fdbefb062abf96853"
+            },
+            {
+              "path": "sql/custom/world/2026_10_26_36_world_forever_zephras_trainers.sql",
+              "bytes": 752,
+              "git_blob": "9241002cd453c29495fe5de0885a7c1f1d87db2f"
+            },
+            {
+              "path": "sql/custom/world/2026_10_27_02_world_zephras_earth_spirit_sapta.sql",
+              "bytes": 995,
+              "git_blob": "e3e4320c43c85ad13dad863217f814eefd70503a"
+            },
+            {
+              "path": "sql/custom/world/2026_10_27_09_world_zephras_camping_101_alliance_twins.sql",
+              "bytes": 2328,
+              "git_blob": "52a4fdad117e9bb0712be9ac5ecba8c9b971bb19"
+            },
+            {
+              "path": "sql/custom/world/2026_10_27_11_world_zephras_halaans_gift_viewpoint.sql",
+              "bytes": 946,
+              "git_blob": "9bbb628e60fcb5b0805966f5a05c3a50ecc5cae4"
+            },
+            {
+              "path": "sql/custom/world/2026_10_27_12_world_zephras_desperate_times_recruit_order.sql",
+              "bytes": 1120,
+              "git_blob": "415498080fbc4864730b9948cc5e9bcfffb1eddb"
+            },
+            {
+              "path": "sql/custom/world/2026_10_27_13_world_zephras_windsong_stones_sprites.sql",
+              "bytes": 1789,
+              "git_blob": "d5d433acda69df64e2715a204f8a948b722e19e6"
+            },
+            {
+              "path": "sql/custom/world/2026_10_27_15_world_zephras_turncoat_secluded_house.sql",
+              "bytes": 1771,
+              "git_blob": "4566c8d7f82a2d816838dd9086be5515a35686ed"
+            },
+            {
+              "path": "sql/custom/world/2026_10_27_30_world_zephras_quest_item_tooltips.sql",
+              "bytes": 1716,
+              "git_blob": "7af55c7d987a24a9d2a4c4e31c2da697597a6832"
+            },
+            {
+              "path": "sql/custom/world/2026_10_31_50_world_forever_zephras_pickpocket.sql",
+              "bytes": 21521,
+              "git_blob": "15ce3bfd7177796983843e8a44c814e10177db2c"
+            },
+            {
+              "path": "sql/custom/world/2026_11_01_43_world_zephras_vayn_moongaze.sql",
+              "bytes": 938,
+              "git_blob": "2c7f8b4af6c0f23b9e3f163429c204fa5898c60b"
+            },
+            {
+              "path": "sql/custom/world/2026_11_01_44_world_zephras_resaans_heirloom.sql",
+              "bytes": 2224,
+              "git_blob": "e5d0d42791175b9bef1082ee2a75765a3cdd8b68"
+            },
+            {
+              "path": "sql/custom/world/2026_11_01_45_world_zephras_fillion_mark_of_akir.sql",
+              "bytes": 5224,
+              "git_blob": "f57df627180aa2b62f6a6c0af5c27c83a8c807f2"
+            },
+            {
+              "path": "sql/custom/world/2026_11_02_30_world_zephras_alaketh_shrine_stand_fix.sql",
+              "bytes": 2845,
+              "git_blob": "e38fd718c81bef4ed48792da19f4eaa205411d78"
+            },
+            {
+              "path": "sql/custom/world/2026_11_06_70_world_forever_zephras_fishing_skill.sql",
+              "bytes": 739,
+              "git_blob": "ce2bfb8c4fd18aa8f85e0f601ce201d3c47e4c91"
+            },
+            {
+              "path": "sql/custom/world/2026_11_11_10_world_forever_live_sniff_zephras_1110c.sql",
+              "bytes": 31396,
+              "git_blob": "c0e2ba23675676e98ce2fcf9e0eaf3073cbfb572"
+            },
+            {
+              "path": "sql/custom/world/2026_11_11_62_world_forever_live_sniffs_zephras_1111.sql",
+              "bytes": 15055,
+              "git_blob": "7b459dc3566e7076904a16bc09374764438e3200"
+            },
+            {
+              "path": "sql/custom/world/2026_11_12_19_world_forever_zephras_alaketh_ears.sql",
+              "bytes": 1216,
+              "git_blob": "3a25468b8e483ff5c5d9bc1d9ce2689b94a6fa57"
+            },
+            {
+              "path": "sql/custom/world/2026_11_12_60_world_forever_live_sniff_zephras_1112.sql",
+              "bytes": 5963,
+              "git_blob": "0149fdd23228ff7141f5bdb2abda2a490d928ac8"
+            },
+            {
+              "path": "sql/custom/world/2026_11_13_60_world_forever_live_sniff_zephras_1113.sql",
+              "bytes": 10265,
+              "git_blob": "6a6225be1368bfeeb1ce4ccbf0fe33afc77cfe4a"
+            },
+            {
+              "path": "sql/custom/world/2026_11_14_10_world_forever_zephras_scene_npcs.sql",
+              "bytes": 7620,
+              "git_blob": "0fed2afc0493792e976a3d2feb1f92905a6d7fd9"
+            },
+            {
+              "path": "sql/custom/world/2026_11_15_54_world_forever_live_sniff_westfall_zephras_1115.sql",
+              "bytes": 12912,
+              "git_blob": "781c0a5b7f494c765aa71e3fb1f7c9b2fb3f8d42"
+            },
+            {
+              "path": "sql/custom/world/2026_11_15_55_world_forever_live_sniff_zephras_1115b.sql",
+              "bytes": 1634,
+              "git_blob": "27109adc4c76dd8772ad5689d5578cc0fd906d83"
+            },
+            {
+              "path": "sql/custom/world/2026_11_16_78_world_forever_live_sniff_zephras_1116.sql",
+              "bytes": 2339,
+              "git_blob": "4b134b2e31fbf4031a816df33fbd84a533389a15"
+            },
+            {
+              "path": "sql/custom/world/2026_11_17_10_world_forever_zephras_camp_players_features_removed.sql",
+              "bytes": 1132,
+              "git_blob": "77c584b5b18edb299b93416177c3172401177cb5"
+            },
+            {
+              "path": "sql/custom/world/2026_11_21_83_world_forever_zephras_portals_faction.sql",
+              "bytes": 1089,
+              "git_blob": "823a69aff98b0f4fad328f1951f2b8eab2e1e0a3"
+            },
+            {
+              "path": "sql/custom/world/2026_11_22_42_world_forever_zephras_cyclone_construct_one.sql",
+              "bytes": 635,
+              "git_blob": "a2bd35524f9b24ebd75d741b6c27bafc25e4d7d6"
+            },
+            {
+              "path": "sql/custom/world/2026_11_25_53_world_forever_zephras_greetings_for_mages.sql",
+              "bytes": 1587,
+              "git_blob": "155320ddbd131f7b20c1103b51868ac3c208873f"
+            },
+            {
+              "path": "sql/custom/world/2026_12_03_45_world_forever_zephras_ancient_hilt_eluviana.sql",
+              "bytes": 7490,
+              "git_blob": "0fce17573779b123950b3be7da3d24f63f1fed13"
+            },
+            {
+              "path": "sql/custom/world/2026_12_11_46_world_forever_zephras_rathiril_stands.sql",
+              "bytes": 593,
+              "git_blob": "edb655d04ee8860441d368aacbd53f4d991eab7a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "legion",
+      "repository": "Titans-Project/LegionCore-Reforged",
+      "commit": "fab338ee9bb5327be58dc80980c6a1b5793a4575",
+      "packages": [
+        {
+          "name": "world",
+          "files": [
+            {
+              "path": "sql/base/world/world_database_01.sql",
+              "bytes": 50678625,
+              "git_blob": "921075e9519d3e87c0f5335aa50b54e370a90515"
+            },
+            {
+              "path": "sql/base/world/world_database_02.sql",
+              "bytes": 50951371,
+              "git_blob": "3b72d6cc02c085dc8e8f62da742ed1337f2f0f13"
+            },
+            {
+              "path": "sql/base/world/world_database_03.sql",
+              "bytes": 50859090,
+              "git_blob": "838d8e7198e5379a50baf6ff915f255b129c4b25"
+            },
+            {
+              "path": "sql/base/world/world_database_04.sql",
+              "bytes": 51186773,
+              "git_blob": "1db578b2d536bc7718a9766f974c7dae0f3b9e68"
+            },
+            {
+              "path": "sql/base/world/world_database_05.sql",
+              "bytes": 48984430,
+              "git_blob": "8dc44ebd792488051b34cee5f817cb197edf3117"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "release_sources": [
+    {
+      "id": "dynasty",
+      "repository": "TheGhostGroup/DynastyCore",
+      "tag": "1.0",
+      "filename": "DynastyDBv1.sql",
+      "bytes": 368530001
+    },
+    {
+      "id": "ashamane",
+      "repository": "AshamaneProject/AshamaneCore",
+      "tag": "ADB_820.00",
+      "filename": "ADB_820.00.rar",
+      "bytes": 95408050
+    },
+    {
+      "id": "tdb_1127",
+      "repository": "TrinityCore/TrinityCore",
+      "tag": "TDB1127.26011",
+      "filename": "TDB_full_1127.26011_2026_01_14.7z",
+      "bytes": 147293996
+    },
+    {
+      "id": "tdb_1210",
+      "repository": "TrinityCore/TrinityCore",
+      "tag": "TDB1210.26091",
+      "filename": "TDB_full_1210.26091_2026_09_09.7z",
+      "bytes": 156449334
+    },
+    {
+      "id": "forever",
+      "repository": "Karrz1/ForeverCore",
+      "tag": "forever-tdb-2026-10-14",
+      "filename": "TDB_full_forever_2026_10_14.7z",
+      "bytes": 146573540
+    }
+  ]
+}

@@ -138,6 +138,308 @@ mmapsConfig:
         tilesOverrides:
           "32,30": # Dark portal
             walkableSlopeAngle: 45 # https://github.com/chromiecraft/chromiecraft/issues/8404#issuecomment-3476012660
+      "1462": # seamless sea: tiles too dense for one navmesh tile (65535 vertices)
+        tilesOverrides:
+          "55,6":
+            maxSimplificationError: 2
+          "60,15":
+            maxSimplificationError: 2
+      "1464": # seamless sea: tiles too dense for one navmesh tile (65535 vertices)
+        tilesOverrides:
+          "32,11":
+            maxSimplificationError: 2
+          "32,12":
+            maxSimplificationError: 2
+      "1466": # seamless sea: tiles too dense for one navmesh tile (65535 vertices)
+        tilesOverrides:
+          "41,9":
+            maxSimplificationError: 2
+          "39,11":
+            maxSimplificationError: 2
+          "39,12":
+            maxSimplificationError: 2
+          "46,13":
+            maxSimplificationError: 2
+          "44,14":
+            maxSimplificationError: 2
+          "45,14":
+            maxSimplificationError: 2
+          "46,14":
+            maxSimplificationError: 2
+          "44,15":
+            maxSimplificationError: 2
+          "45,15":
+            maxSimplificationError: 2
+          "46,15":
+            maxSimplificationError: 2
+          "47,15":
+            maxSimplificationError: 2
+          "48,15":
+            maxSimplificationError: 2
+          "41,16":
+            maxSimplificationError: 2
+          "42,16":
+            maxSimplificationError: 2
+          "45,16":
+            maxSimplificationError: 2
+          "46,16":
+            maxSimplificationError: 2
+          "47,16":
+            maxSimplificationError: 2
+          "48,16":
+            maxSimplificationError: 2
+          "44,17":
+            maxSimplificationError: 2
+          "45,17":
+            maxSimplificationError: 2
+          "46,17":
+            maxSimplificationError: 2
+          "47,17":
+            maxSimplificationError: 2
+          "47,18":
+            maxSimplificationError: 2
+          "23,28":
+            maxSimplificationError: 2
+          "15,29":
+            maxSimplificationError: 2
+          "18,29":
+            maxSimplificationError: 2
+          "19,29":
+            maxSimplificationError: 2
+          "40,29":
+            maxSimplificationError: 2
+          "15,30":
+            maxSimplificationError: 2
+          "16,30":
+            maxSimplificationError: 2
+          "17,30":
+            maxSimplificationError: 2
+          "18,30":
+            maxSimplificationError: 2
+          "19,30":
+            maxSimplificationError: 2
+          "15,31":
+            maxSimplificationError: 2
+          "16,31":
+            maxSimplificationError: 2
+          "17,31":
+            maxSimplificationError: 2
+          "18,31":
+            maxSimplificationError: 2
+          "19,31":
+            maxSimplificationError: 2
+          "23,31":
+            maxSimplificationError: 2
+          "16,32":
+            maxSimplificationError: 2
+          "17,32":
+            maxSimplificationError: 2
+          "19,32":
+            maxSimplificationError: 2
+          "17,34":
+            maxSimplificationError: 2
+          "21,34":
+            maxSimplificationError: 2
+          "24,34":
+            maxSimplificationError: 2
+          "20,35":
+            maxSimplificationError: 2
+          "21,35":
+            maxSimplificationError: 2
+          "19,36":
+            maxSimplificationError: 2
+          "20,36":
+            maxSimplificationError: 2
+          "20,37":
+            maxSimplificationError: 2
+          "22,37":
+            maxSimplificationError: 2
+          "41,37":
+            maxSimplificationError: 2
+          "24,38":
+            maxSimplificationError: 2
+          "44,39":
+            maxSimplificationError: 2
+          "38,41":
+            maxSimplificationError: 2
+      "1467": # seamless sea: tiles too dense for one navmesh tile (65535 vertices)
+        tilesOverrides:
+          "22,17":
+            maxSimplificationError: 2
+          "20,18":
+            maxSimplificationError: 2
+          "21,18":
+            maxSimplificationError: 2
+          "22,18":
+            maxSimplificationError: 2
+          "23,18":
+            maxSimplificationError: 2
+          "20,19":
+            maxSimplificationError: 2
+          "21,19":
+            maxSimplificationError: 2
+          "22,19":
+            maxSimplificationError: 2
+          "23,19":
+            maxSimplificationError: 2
+          "20,20":
+            maxSimplificationError: 2
+          "21,20":
+            maxSimplificationError: 2
+          "22,20":
+            maxSimplificationError: 2
+          "23,20":
+            maxSimplificationError: 2
+          "22,21":
+            maxSimplificationError: 2
+          "21,25":
+            maxSimplificationError: 2
+          "25,25":
+            maxSimplificationError: 2
+          "17,27":
+            maxSimplificationError: 2
+          "18,27":
+            maxSimplificationError: 2
+          "14,28":
+            maxSimplificationError: 2
+          "15,28":
+            maxSimplificationError: 2
+          "17,28":
+            maxSimplificationError: 2
+          "17,29":
+            maxSimplificationError: 2
+          "13,30":
+            maxSimplificationError: 2
+          "14,30":
+            maxSimplificationError: 2
+          "15,30":
+            maxSimplificationError: 2
+          "16,30":
+            maxSimplificationError: 2
+          "17,30":
+            maxSimplificationError: 2
+          "18,30":
+            maxSimplificationError: 2
+          "12,31":
+            maxSimplificationError: 2
+          "13,31":
+            maxSimplificationError: 2
+          "14,31":
+            maxSimplificationError: 2
+          "15,31":
+            maxSimplificationError: 2
+          "16,31":
+            maxSimplificationError: 2
+          "17,31":
+            maxSimplificationError: 2
+          "11,32":
+            maxSimplificationError: 2
+          "12,32":
+            maxSimplificationError: 2
+          "13,32":
+            maxSimplificationError: 2
+          "14,32":
+            maxSimplificationError: 2
+          "15,32":
+            maxSimplificationError: 2
+          "16,32":
+            maxSimplificationError: 2
+          "17,32":
+            maxSimplificationError: 2
+          "19,32":
+            maxSimplificationError: 2
+          "23,32":
+            maxSimplificationError: 2
+          "24,32":
+            maxSimplificationError: 2
+          "12,33":
+            maxSimplificationError: 2
+          "13,33":
+            maxSimplificationError: 2
+          "14,33":
+            maxSimplificationError: 2
+          "15,33":
+            maxSimplificationError: 2
+          "16,33":
+            maxSimplificationError: 2
+          "13,34":
+            maxSimplificationError: 2
+          "14,34":
+            maxSimplificationError: 2
+          "15,34":
+            maxSimplificationError: 2
+          "18,34":
+            maxSimplificationError: 2
+          "19,34":
+            maxSimplificationError: 2
+          "12,35":
+            maxSimplificationError: 2
+          "13,35":
+            maxSimplificationError: 2
+          "18,35":
+            maxSimplificationError: 2
+          "12,36":
+            maxSimplificationError: 2
+          "13,36":
+            maxSimplificationError: 2
+          "18,37":
+            maxSimplificationError: 2
+          "19,37":
+            maxSimplificationError: 2
+          "25,37":
+            maxSimplificationError: 2
+          "15,38":
+            maxSimplificationError: 2
+          "18,38":
+            maxSimplificationError: 2
+          "24,38":
+            maxSimplificationError: 2
+          "25,38":
+            maxSimplificationError: 2
+          "6,39":
+            maxSimplificationError: 2
+      "1468": # seamless sea: tiles too dense for one navmesh tile (65535 vertices)
+        tilesOverrides:
+          "6,10":
+            maxSimplificationError: 2
+          "7,10":
+            maxSimplificationError: 2
+          "6,11":
+            maxSimplificationError: 2
+          "6,21":
+            maxSimplificationError: 2
+          "4,30":
+            maxSimplificationError: 2
+          "15,46":
+            maxSimplificationError: 2
+      "1471": # seamless sea: tiles too dense for one navmesh tile (65535 vertices)
+        tilesOverrides:
+          "38,28":
+            maxSimplificationError: 2
+          "39,28":
+            maxSimplificationError: 2
+          "38,29":
+            maxSimplificationError: 2
+          "33,32":
+            maxSimplificationError: 2
+          "32,33":
+            maxSimplificationError: 2
+          "42,33":
+            maxSimplificationError: 2
+          "32,34":
+            maxSimplificationError: 2
+          "40,36":
+            maxSimplificationError: 2
+          "35,39":
+            maxSimplificationError: 2
+          "30,41":
+            maxSimplificationError: 2
+          "34,42":
+            maxSimplificationError: 2
+          "38,43":
+            maxSimplificationError: 2
+          "37,50":
+            maxSimplificationError: 2
 
   # debugOutput generates debug files in the `meshes` directory for use with RecastDemo.
   # This is useful for inspecting and debugging mmap generation visually.
