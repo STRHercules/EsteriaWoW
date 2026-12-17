@@ -1,5 +1,6 @@
 #include "DBCStores.h"
 #include "GridDefines.h"
+#include "OceanFloor.h"
 #include "GridTerrainData.h"
 #include "Log.h"
 #include "MapDefines.h"
@@ -50,6 +51,47 @@ TerrainMapDataReadResult GridTerrainData::Load(std::string const& mapFileName)
     // Load hole data
     if (header.holesSize && !LoadHolesData(fileStream, header.holesOffset))
         return TerrainMapDataReadResult::InvalidHoleData;
+
+    // Match client terrain before any height, fishing, swimming or draft query.
+    // Server grid names end in <map><row><column>.map.
+    std::string stem = std::filesystem::path(mapFileName).stem().string();
+    if (_loadedHeightData && _loadedHeightData->gridHeight < -22.f && stem.size() >= 7 &&
+        stem.size() <= 9 && stem.find_first_not_of("0123456789") == std::string::npos)
+    {
+        int key = std::stoi(stem);
+        if (auto const* frame = OceanFloor::Find(key / 10000))
+        {
+            auto& h = *_loadedHeightData;
+            auto raised = std::make_unique<LoadedHeightData::FloatHeightData>();
+            bool changed = false;
+            auto build = [&](auto& output, int width, int offset, auto member)
+            {
+                for (int i = 0; i < width * width; ++i)
+                {
+                    float original = h.gridHeight;
+                    if (h.floatHeightData)
+                        original = member(*h.floatHeightData)[i];
+                    else if (h.uint8HeightData)
+                        original += member(*h.uint8HeightData)[i] * h.uint8HeightData->gridIntHeightMultiplier;
+                    else if (h.uint16HeightData)
+                        original += member(*h.uint16HeightData)[i] * h.uint16HeightData->gridIntHeightMultiplier;
+
+                    output[i] = OceanFloor::Raised(*frame, key % 100 * 256 + 2 * (i % width) + offset,
+                        key / 100 % 100 * 256 + 2 * (i / width) + offset, original);
+                    changed |= output[i] != original;
+                }
+            };
+            build(raised->v9, 129, 0, [](auto const& data) -> auto const& { return data.v9; });
+            build(raised->v8, 128, 1, [](auto const& data) -> auto const& { return data.v8; });
+            if (changed)
+            {
+                h.uint8HeightData.reset();
+                h.uint16HeightData.reset();
+                h.floatHeightData = std::move(raised);
+                _gridGetHeight = &GridTerrainData::getHeightFromFloat;
+            }
+        }
+    }
 
     return TerrainMapDataReadResult::Success;
 }
@@ -476,8 +518,20 @@ bool GridTerrainData::isHole(int row, int col) const
 
 float GridTerrainData::getMinHeight(float x, float y) const
 {
+    // Flight bounds can sit above an authored underwater valley. Keep a
+    // void boundary beneath the local solid floor, including on grids with
+    // their own flight planes. Dry terrain keeps the original bounds.
+    float deepLimit = MIN_HEIGHT;
+    if (_loadedHeightData && _loadedHeightData->gridHeight < MIN_HEIGHT && _loadedLiquidData)
+    {
+        float ground = getHeight(x, y);
+        if (ground < MIN_HEIGHT && ground > INVALID_HEIGHT &&
+            GetLiquidData(x, y, ground, 0.0f, {}).Status == LIQUID_MAP_UNDER_WATER)
+            deepLimit = ground - 40.0f;
+    }
+
     if (!_loadedHeightData || !_loadedHeightData->minHeightPlanes)
-        return MIN_HEIGHT;
+        return deepLimit;
 
     GridCoord gridCoord = Acore::ComputeGridCoordSimple(x, y);
 
@@ -501,7 +555,8 @@ float GridTerrainData::getMinHeight(float x, float y) const
         quarterIndex = gx > gy;
 
     G3D::Ray ray = G3D::Ray::fromOriginAndDirection(G3D::Vector3(gx, gy, 0.0f), G3D::Vector3::unitZ());
-    return ray.intersection(_loadedHeightData->minHeightPlanes->at(quarterIndex)).z;
+    float limit = ray.intersection(_loadedHeightData->minHeightPlanes->at(quarterIndex)).z;
+    return deepLimit < MIN_HEIGHT ? std::min(limit, deepLimit) : limit;
 }
 
 float GridTerrainData::getLiquidLevel(float x, float y) const

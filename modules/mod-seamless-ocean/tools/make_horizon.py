@@ -23,7 +23,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import make_ocean_maps as mo  # noqa: E402
-from make_places import ALL, rects  # noqa: E402
+from make_places import ALL, FOREVER, rects  # noqa: E402
 import place_server  # noqa: E402
 
 WORK = Path(r"G:\RetroportWork\great-sea\horizon")  # the probe's prepared tiles
@@ -80,10 +80,10 @@ def check(cf) -> None:
     assert done == 5 and worst <= 2, "the sampler does not match Blizzard's WDL"
 
 
-def place_tiles() -> dict[int, set[tuple[int, int]]]:
+def place_tiles(places=ALL) -> dict[int, set[tuple[int, int]]]:
     """Each sea's tiles that hold a place (the same mapping as make_places.rows)."""
     out: dict[int, set] = {}
-    for _name, _wdt, gx, gy, w, h, dx, dy, tiles in ALL:
+    for _name, _wdt, gx, gy, w, h, dx, dy, tiles in places:
         for x0, y0, x1, y1 in rects(gx, gy, w, h, dx, dy, tiles):
             for sea in mo.SEAS:
                 for k in (0, mo.WRAP, -mo.WRAP):
@@ -122,16 +122,37 @@ def sea_heights(sea, todo) -> dict[tuple[int, int], np.ndarray]:
     return out
 
 
+def forever_heights(sea, todo):
+    """Forever terrain has a separate source and sea-level mask. Never use the Retail height cache for it."""
+    if not todo:
+        return {}
+    WORK.mkdir(parents=True, exist_ok=True)
+    into = WORK / f"forever-{sea.map_id}"
+    names = [rf"World\Maps\{sea.directory}\{sea.directory}_{x}_{y}.adt" for x, y in todo]
+    place_server.probe(WORK, names, into, forever=True)
+    out = {}
+    for tile, name in zip(todo, names):
+        z = sample((into / name.lower()).read_bytes())
+        if z is None:
+            raise ValueError(f"Incomplete Forever horizon tile: {name}")
+        out[tile] = z
+    return out
+
+
 def build(cf) -> dict[str, bytes]:
     files = {}
+    retail = place_tiles()
+    forever = place_tiles(FOREVER)
     for sea in mo.SEAS:
-        tiles = place_tiles().get(sea.map_id, set())
+        extra = forever.get(sea.map_id, set())
+        tiles = retail.get(sea.map_id, set()) | extra
         name = sea.folder(sea.directory) + ".wdl"
         wdl = bytearray(cf.read(name))
         maof, offs = wdl_tiles(bytes(wdl))
         added = 0
         todo = sorted(t for t in tiles if not offs[t[1] * 64 + t[0]])  # not the continent's own
-        heights = sea_heights(sea, todo)
+        heights = sea_heights(sea, [t for t in todo if t not in extra])
+        heights.update(forever_heights(sea, [t for t in todo if t in extra]))
         for x, y in todo:
             z = heights.get((x, y))
             if z is None or z.max() <= 0.5:

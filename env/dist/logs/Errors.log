@@ -19661,15 +19661,5 @@ Table `command` contains data for non-existant command 'anticheat parole'. Skipp
 Table `command` contains data for non-existant command 'anticheat player'. Skipped.
 Table `command` contains data for non-existant command 'anticheat purge'. Skipped.
 Table `command` contains data for non-existant command 'anticheat warn'. Skipped.
-Creature (Entry: 600000) has no model defined in table `creature_template_model`, can't load. 
-Creature (Entry: 600001) has no model defined in table `creature_template_model`, can't load. 
-Creature (Entry: 600000) has no model defined in table `creature_template_model`, can't load. 
-Creature (Entry: 600001) has no model defined in table `creature_template_model`, can't load. 
-Creature (Entry: 600000) has no model defined in table `creature_template_model`, can't load. 
-Creature (Entry: 600001) has no model defined in table `creature_template_model`, can't load. 
-Creature (Entry: 600000) has no model defined in table `creature_template_model`, can't load. 
-Creature (Entry: 600001) has no model defined in table `creature_template_model`, can't load. 
-Creature (Entry: 600000) has no model defined in table `creature_template_model`, can't load. 
-Creature (Entry: 600001) has no model defined in table `creature_template_model`, can't load. 
-Creature (Entry: 600000) has no model defined in table `creature_template_model`, can't load. 
-Creature (Entry: 600001) has no model defined in table `creature_template_model`, can't load. 
+[1146] Table 'acore_characters.character_garrison' doesn't exist
+Your database structure is not up to date. Please make sure you've executed all queries in the sql/updates folders.

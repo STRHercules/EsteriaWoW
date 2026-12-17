@@ -22,6 +22,7 @@
 #include "CellImpl.h"
 #include "Chat.h"
 #include "Corpse.h"
+#include "Creature.h"
 #include "GameTime.h"
 #include "InstanceSaveMgr.h"
 #include "Log.h"
@@ -36,6 +37,7 @@
 #include "Transport.h"
 #include "UpdateData.h"
 #include "Vehicle.h"
+#include "VehicleRules.h"
 #include "WaypointMovementGenerator.h"
 #include "WorldPacket.h"
 #include "WorldSession.h"
@@ -398,14 +400,23 @@ void WorldSession::HandleMovementOpcodes(WorldPacket& recvData)
     movementInfo.guid = guid;
     ReadMovementInfo(recvData, &movementInfo);
 
+    bool const wasWalking = plrMover && !mover->GetVehicle() && mover->GetTransGUID().IsCreatureOrVehicle();
     if (!ProcessMovementInfo(movementInfo, mover, plrMover, recvData))
     {
         recvData.rfinish();                     // prevent warnings spam
         return;
     }
 
-    if (opcode == CMSG_MOVE_FALL_RESET || opcode == CMSG_MOVE_CHNG_TRANSPORT)
+    if (opcode == CMSG_MOVE_FALL_RESET)
         return;
+
+    if (opcode == CMSG_MOVE_CHNG_TRANSPORT)
+    {
+        // This client-only opcode may be the last packet from a stationary deck walker.
+        if (wasWalking || (plrMover && !mover->GetVehicle() && mover->GetTransGUID().IsCreatureOrVehicle()))
+            mover->SendMovementFlagUpdate();
+        return;
+    }
 
     /* process position-change */
     WorldPacket data(opcode, recvData.size());
@@ -430,6 +441,28 @@ void WorldSession::SynchronizeMovement(MovementInfo& movementInfo)
 void WorldSession::HandleMoverRelocation(MovementInfo& movementInfo, Unit* mover)
 {
     SynchronizeMovement(movementInfo);
+
+    Vehicle* deck = nullptr;
+    if (Player* walker = mover->ToPlayer(); walker && !walker->GetVehicle() && !walker->GetTransport())
+    {
+        if (movementInfo.HasMovementFlag(MOVEMENTFLAG_ONTRANSPORT) && movementInfo.transport.guid.IsCreatureOrVehicle())
+        {
+            Creature* hull = walker->GetMap()->GetCreature(movementInfo.transport.guid);
+            deck = hull ? hull->GetVehicleKit() : nullptr;
+            // ProcessMovementInfo already checked the surface and projected the position.
+            if (!deck || !deck->HasDeck())
+                return;
+        }
+
+        ObjectGuid previous = walker->GetTransGUID();
+        if (previous.IsCreatureOrVehicle() && (!deck || previous != movementInfo.transport.guid))
+            if (Creature* old = walker->GetMap()->GetCreature(previous))
+                if (Vehicle* kit = old->GetVehicleKit())
+                    kit->RemoveWalker(walker);
+
+        if (deck)
+            deck->AddWalker(walker);
+    }
 
     mover->UpdatePosition(movementInfo.pos);
     mover->m_movementInfo = movementInfo;
@@ -464,11 +497,15 @@ void WorldSession::HandleMoverRelocation(MovementInfo& movementInfo, Unit* mover
             }
         }
 
-        if (!mover->GetTransport() && !mover->GetVehicle())
+        if (!deck && !mover->GetTransport() && !mover->GetVehicle())
         {
             GameObject* go = mover->GetMap()->GetGameObject(movementInfo.transport.guid);
             if (!go || go->GetGoType() != GAMEOBJECT_TYPE_TRANSPORT)
+            {
                 movementInfo.RemoveMovementFlag(MOVEMENTFLAG_ONTRANSPORT);
+                movementInfo.transport.Reset();
+                mover->m_movementInfo = movementInfo;
+            }
         }
     }
     else
@@ -542,6 +579,10 @@ bool WorldSession::VerifyMovementInfo(MovementInfo const& movementInfo, Player* 
 
     if (!mover->movespline->Finalized())
     {
+        // The unroot acknowledgement can still describe the old seat. Let the deck exit finish.
+        if (plrMover && !mover->GetVehicle() && mover->GetTransGUID().IsCreatureOrVehicle())
+            return false;
+
         if (!mover->movespline->isBoarding() || (opcode != CMSG_FORCE_MOVE_UNROOT_ACK && opcode != CMSG_FORCE_MOVE_ROOT_ACK))
             return false;
     }
@@ -619,8 +660,45 @@ bool WorldSession::VerifyMovementInfo(MovementInfo const& movementInfo, Player* 
 bool WorldSession::ProcessMovementInfo(MovementInfo& movementInfo, Unit* mover, Player* plrMover, WorldPacket& recvData)
 {
     Opcodes opcode = (Opcodes)recvData.GetOpcode();
+    if (mover->IsPlayer() && !mover->GetVehicle() && movementInfo.HasMovementFlag(MOVEMENTFLAG_ONTRANSPORT) &&
+        movementInfo.transport.guid.IsCreatureOrVehicle())
+    {
+        Creature* hull = mover->GetMap()->GetCreature(movementInfo.transport.guid);
+        Vehicle* kit = hull ? hull->GetVehicleKit() : nullptr;
+        Position world;
+        if (!plrMover || mover->GetTransport() || !kit || !movementInfo.pos.IsPositionValid() ||
+            !kit->CheckDeckMovement(plrMover, movementInfo, world))
+            return false;
+
+        movementInfo.pos = world;
+    }
+
     if (!VerifyMovementInfo(movementInfo, plrMover, mover, opcode))
         return false;
+
+    if (mover->IsCreature() && mover->GetVehicleKit())
+        if (auto* rules = mover->CustomData.Get<VehicleRules>("VehicleRules"); rules && rules->canMove)
+        {
+            if (!rules->canMove(mover, movementInfo.pos))
+            {
+                // The course rule returns the last navigable pose. Coalesce in-flight packets
+                // from before the correction, but accept a valid turn or reverse immediately.
+                struct ContactState final : DataMap::Base
+                {
+                    Milliseconds next{0};
+                };
+                auto* state = mover->CustomData.GetDefault<ContactState>("VehicleContact");
+                Milliseconds now = GameTime::GetGameTimeMS();
+                if (now >= state->next)
+                {
+                    state->next = now + Milliseconds(450);
+                    mover->RemoveUnitMovementFlag(MOVEMENTFLAG_MASK_MOVING_OR_TURN);
+                    mover->UpdatePosition(movementInfo.pos);
+                    mover->SendTeleportPacket(movementInfo.pos);
+                }
+                return false;
+            }
+        }
 
     if (mover->HasUnitFlag(UNIT_FLAG_DISABLE_MOVE) || (mover->IsCreature() && mover->IsImmobilizedState()))
     {

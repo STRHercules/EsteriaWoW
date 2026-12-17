@@ -23,6 +23,7 @@ AzerothCore rev. unknown 1970-01-01 00:00:00 +0000 (Archived branch) (Unix, RelW
 Can't set process priority class, error: Permission denied
  
 Loading Modules Configuration...
+> Config::LoadFile: Failed open file '/azerothcore/env/dist/etc/modules/esteria_garrison.conf'
 > Config::LoadFile: Failed open file '/azerothcore/env/dist/etc/modules/mod_esteria_toolchest.conf'
 > Config::LoadFile: Failed open file '/azerothcore/env/dist/etc/modules/mod_loot_beam.conf'
  
@@ -110,7 +111,7 @@ Updating Playerbots database...
 Loading World Information...
 > RealmID:              1
 > Version DB world:     ACDB 335.17-dev
-AutoBalance::OnBeforeConfigLoad: Config loaded. Global config time set to (1794897230247744).
+AutoBalance::OnBeforeConfigLoad: Config loaded. Global config time set to (1796667380580727).
 > Config: Missing property ClasslessWildcard.CoA.Enable in config file /azerothcore/env/dist/etc/worldserver.conf or module config, add "ClasslessWildcard.CoA.Enable = 1" to this file or define 'AC_CLASSLESS_WILDCARD_CO_A_ENABLE' as an environment variable.
 > Config: Missing property ClasslessWildcard.CoA.AutomaticEntries in config file /azerothcore/env/dist/etc/worldserver.conf or module config, add "ClasslessWildcard.CoA.AutomaticEntries = 1" to this file or define 'AC_CLASSLESS_WILDCARD_CO_A_AUTOMATIC_ENTRIES' as an environment variable.
 > Config: Missing property ClasslessWildcard.CoA.Resources in config file /azerothcore/env/dist/etc/worldserver.conf or module config, add "ClasslessWildcard.CoA.Resources = 1" to this file or define 'AC_CLASSLESS_WILDCARD_CO_A_RESOURCES' as an environment variable.
@@ -118,6 +119,7 @@ AutoBalance::OnBeforeConfigLoad: Config loaded. Global config time set to (17948
 mod-classless-wildcard: Classless economy: 3 AE at creation, +1 AE per level from 4, +1 TE per level from 10
  
 Loading Modules Configuration...
+> Config::LoadFile: Failed open file '/azerothcore/env/dist/etc/modules/esteria_garrison.conf'
 > Config::LoadFile: Failed open file '/azerothcore/env/dist/etc/modules/mod_esteria_toolchest.conf'
 > Config::LoadFile: Failed open file '/azerothcore/env/dist/etc/modules/mod_loot_beam.conf'
  
@@ -555,6 +557,7 @@ WORLD: VMap support included. LineOfSight:true, getHeight:true, indoorCheck:true
 > Config: Missing property DungeonMaster.Roguelike.Buff.1 in config file /azerothcore/env/dist/etc/worldserver.conf or module config, add "DungeonMaster.Roguelike.Buff.1 = " to this file or define 'AC_DUNGEON_MASTER_ROGUELIKE_BUFF_1' as an environment variable.
 DungeonMaster: No roguelike buffs configured — using defaults.
 DungeonMaster: Config loaded — 6 difficulties, 9 themes, 45 dungeons, 10 roguelike buffs.
+> Config: Missing property EsteriaGarrison.Enable in config file /azerothcore/env/dist/etc/worldserver.conf or module config, add "EsteriaGarrison.Enable = 0" to this file or define 'AC_ESTERIA_GARRISON_ENABLE' as an environment variable.
 > Config: Missing property EsteriaHousing.MaxAnimatedDisplays in config file /azerothcore/env/dist/etc/worldserver.conf or module config, add "EsteriaHousing.MaxAnimatedDisplays = 12" to this file or define 'AC_ESTERIA_HOUSING_MAX_ANIMATED_DISPLAYS' as an environment variable.
 > Config: Missing property LauncherApi.Tls.Cert in config file /azerothcore/env/dist/etc/worldserver.conf or module config, add "LauncherApi.Tls.Cert = " to this file or define 'AC_LAUNCHER_API_TLS_CERT' as an environment variable.
 > Config: Missing property LauncherApi.Tls.Key in config file /azerothcore/env/dist/etc/worldserver.conf or module config, add "LauncherApi.Tls.Key = " to this file or define 'AC_LAUNCHER_API_TLS_KEY' as an environment variable.
@@ -592,16 +595,16 @@ lua_scripts/FactionFreeTeleports_Gnome.lua:323: Couldn't find a creature with (I
 lua_scripts/FactionFreeTeleports_Goblin.lua:323: Couldn't find a creature with (ID: 600000)!
  
 Loading Acore Strings...
->> Loaded 1338 Acore Strings in 14 ms
+>> Loaded 1338 Acore Strings in 69 ms
  
 Loading Module Strings...
->> Loaded 118 Module Strings in 4 ms
+>> Loaded 118 Module Strings in 11 ms
  
 Loading Module Strings Locale...
->> Loaded 716 Module Strings Locales in 5 ms
+>> Loaded 716 Module Strings Locales in 13 ms
  
 Initialize Data Stores...
->> Initialized 112 Data Stores in 3193 ms
+>> Initialized 112 Data Stores in 15770 ms
  
 Applying 97 continuation file(s) from /azerothcore/env/dist/data/dbc-continuations...
   CreatureModelData.dbc1-ascension-hd -> 20 row(s) into CreatureModelData.dbc
@@ -705,216 +708,216 @@ Done. 97 file(s), 18878 row(s) injected. Base data/dbc/ files were not modified.
 Using enUS DBC Locale As Default. All Available DBC locales: esES zhCN deDE frFR enUS 
  
 >> Loading Cinematic Camera files
->> Loaded 14 Cinematic Waypoint Sets in 0 ms
+>> Loaded 14 Cinematic Waypoint Sets in 5 ms
  
 Loading Player race data...
 Loading IP Location Database...
  
 Loading Game Graveyard...
->> Loaded 732 Graveyard in 6 ms
+>> Loaded 732 Graveyard in 8 ms
  
 Initializing PlayerDump Tables...
->> Initialized Tables For PlayerDump in 27 ms.
+>> Initialized Tables For PlayerDump in 35 ms.
  
 Loading SpellInfo Store...
->> Loaded Spell Custom Attributes in 313 ms
+>> Loaded Spell Custom Attributes in 3870 ms
  
 Loading Spell Cooldown Overrides...
->> Loaded 1064 Spell Cooldown Overrides entries in 3 ms
+>> Loaded 1064 Spell Cooldown Overrides entries in 5 ms
  
 Loading SpellInfo Data Corrections...
->> Loading spell dbc data corrections  in 20 ms
+>> Loading spell dbc data corrections  in 21 ms
  
 Loading Spell Rank Data...
->> Loaded 6114 spell rank records in 185 ms
+>> Loaded 6114 spell rank records in 184 ms
  
 Loading Spell Specific And Aura State...
->> Loaded Spell Specific And Aura State in 15 ms
+>> Loaded Spell Specific And Aura State in 14 ms
  
 Loading SkillLineAbilityMultiMap Data...
 >> Loaded 18823 SkillLineAbility MultiMap Data in 3 ms
  
 Loading SpellInfo Custom Attributes...
->> Loaded 539 spell custom attributes from DB in 3 ms
->> Loaded SpellInfo Custom Attributes in 114 ms
+>> Loaded 539 spell custom attributes from DB in 6 ms
+>> Loaded SpellInfo Custom Attributes in 102 ms
  
 Loading Spell Jump Distances...
->> Loaded 2 spell jump distances in 4 ms
+>> Loaded 2 spell jump distances in 5 ms
  
 Loading SpellInfo Immunity infos...
 >> Loaded SpellInfo immunity infos in 15 ms
 Loading Player Totem models...
->> Loaded 104 player totem model records in 3 ms
+>> Loaded 104 player totem model records in 4 ms
  
 Loading Player Shapeshift models...
->> Loaded 114 player totem model records in 1 ms
+>> Loaded 114 player totem model records in 3 ms
  
 Loading GameObject Models...
->> Loaded 2321 GameObject Models in 0 ms
+>> Loaded 2340 GameObject Models in 10 ms
  
 Loading Script Names...
->> Loaded 4074 ScriptNames in 850 ms
+>> Loaded 4074 ScriptNames in 1062 ms
  
 Loading Instance Template...
 >> Loaded 128 Instance Templates in 0 ms
  
 Loading Character Cache...
->> Loaded Character Infos For 551 Characters in 9 ms
+>> Loaded Character Infos For 551 Characters in 3 ms
  
 Loading Instances...
->> Loaded Instances And Binds in 10 ms
+>> Loaded Instances And Binds in 685 ms
  
 Loading Broadcast Texts...
->> Loaded 73042 Broadcast Texts in 177 ms
->> Loaded 583570 Broadcast Text Locales in 934 ms
+>> Loaded 73042 Broadcast Texts in 766 ms
+>> Loaded 583570 Broadcast Text Locales in 4038 ms
  
 Loading Localization Strings...
->> Loaded 27515 Creature Locale Strings in 193 ms
->> Loaded 20585 Gameobject Locale Strings in 150 ms
->> Loaded 44815 Item Locale Strings in 403 ms
->> Loaded 2481 Item Set Name Locale Strings in 27 ms
->> Loaded 9463 Quest Locale Strings in 371 ms
->> Loaded 13569 Quest Offer Reward Locale Strings in 117 ms
->> Loaded 7503 Quest Request Items Locale Strings in 66 ms
->> Loaded 8369 Npc Text Locale Strings in 93 ms
->> Loaded 1974 Page Text Locale Strings in 59 ms
->> Loaded 5047 Gossip Menu Option Locale Strings in 56 ms
->> Loaded 453 Points Of Interest Locale Strings in 9 ms
->> Loaded 106 Pet Name Locales Parts in 2 ms
+>> Loaded 27515 Creature Locale Strings in 164 ms
+>> Loaded 20585 Gameobject Locale Strings in 257 ms
+>> Loaded 44815 Item Locale Strings in 615 ms
+>> Loaded 2481 Item Set Name Locale Strings in 26 ms
+>> Loaded 9463 Quest Locale Strings in 1579 ms
+>> Loaded 13569 Quest Offer Reward Locale Strings in 341 ms
+>> Loaded 7503 Quest Request Items Locale Strings in 65 ms
+>> Loaded 8369 Npc Text Locale Strings in 186 ms
+>> Loaded 1974 Page Text Locale Strings in 99 ms
+>> Loaded 5047 Gossip Menu Option Locale Strings in 74 ms
+>> Loaded 453 Points Of Interest Locale Strings in 11 ms
+>> Loaded 106 Pet Name Locales Parts in 6 ms
  
->> Localization Strings loaded in 1551 ms
+>> Localization Strings loaded in 3428 ms
  
 Loading Account Roles and Permissions...
->> Loaded 655 RBAC permissions and 654 linked permissions in 7 ms
+>> Loaded 655 RBAC permissions and 654 linked permissions in 37 ms
  
->> Loaded 4 RBAC default permissions in 8 ms
+>> Loaded 4 RBAC default permissions in 39 ms
  
 Loading Page Texts...
->> Loaded 1951 Page Texts in 16 ms
+>> Loaded 1951 Page Texts in 26 ms
  
 Loading Game Object Templates...
->> Loaded 25462 Game Object Templates in 97 ms
+>> Loaded 25462 Game Object Templates in 93 ms
  
 Loading Game Object Template Addons...
->> Loaded 21492 Game Object Template Addons in 28 ms
+>> Loaded 21492 Game Object Template Addons in 26 ms
  
 Loading Transport Templates...
 >> Loaded 30 Transport Templates in 6 ms
  
 Loading Spell Required Data...
->> Loaded 50 Spell Required Records in 2 ms
+>> Loaded 50 Spell Required Records in 5 ms
  
 Loading Spell Group Types...
->> Loaded 768 spell group Definitions in 2 ms
+>> Loaded 768 spell group Definitions in 5 ms
  
 Loading Spell Learn Skills...
->> Loaded 104 Spell Learn Skills From DBC in 13 ms
+>> Loaded 104 Spell Learn Skills From DBC in 15 ms
  
 Loading Spell Proc Conditions and Data...
->> Loaded 1851 spell proc conditions and data in 95 ms
+>> Loaded 1851 spell proc conditions and data in 93 ms
  
 Generating spell proc data from SpellMap...
->> Generated spell proc data for 1840 spells in 17 ms
+>> Generated spell proc data for 1840 spells in 15 ms
  
 Loading Spell Bonus Data...
->> Loaded 3030 Extra Spell Bonus Data in 7 ms
+>> Loaded 3030 Extra Spell Bonus Data in 10 ms
  
 Loading Aggro Spells Definitions...
->> Loaded 106 SpellThreatEntries in 2 ms
+>> Loaded 106 SpellThreatEntries in 5 ms
  
 Loading Mixology Bonuses...
->> Loaded 21 Mixology Bonuses in 1 ms
+>> Loaded 21 Mixology Bonuses in 2 ms
  
 Loading Spell Group Stack Rules...
->> Loaded 70 spell group stack rules in 1 ms
+>> Loaded 70 spell group stack rules in 3 ms
  
 >> Loaded 20 SPELL_GROUP_STACK_RULE_EXCLUSIVE_SAME_EFFECT stack rules in 0 ms
  
 Loading NPC Texts...
->> Loaded 8386 Npc Texts in 73 ms
+>> Loaded 8386 Npc Texts in 324 ms
  
 Loading Enchant Spells Proc Datas...
->> Loaded 42 Enchant Proc Data Definitions in 3 ms
+>> Loaded 42 Enchant Proc Data Definitions in 4 ms
  
 Loading Item Random Enchantments Table...
->> Loaded 28725 Item Enchantment Definitions in 24 ms
+>> Loaded 28725 Item Enchantment Definitions in 37 ms
  
 Loading Disables
->> Loaded 763 Disables in 2 ms
+>> Loaded 763 Disables in 4 ms
  
 Loading Items...
->> Loaded 61271 Item Templates in 5875 ms
+>> Loaded 61271 Item Templates in 10193 ms
  
 Loading Item Set Names...
->> Loaded 3357 Item Set Names in 194 ms
+>> Loaded 3357 Item Set Names in 176 ms
  
 Loading Creature Model Based Info Data...
->> Loaded 31635 Creature Model Based Info in 78 ms
+>> Loaded 31635 Creature Model Based Info in 69 ms
  
 Loading Creature Custom IDs Config...
 Loading Creature Templates...
 Creature (Entry: 800802) has deprecated flags_extra bit IMMUNITY_KNOCKBACK (0x40000000) set. This will be migrated to the `creature_immunities` table in a future update.
->> Loaded 53353 creature template models in 75 ms
+>> Loaded 53353 creature template models in 91 ms
 >> Loaded 4527 Creature Template Resistances in 13 ms
  
 >> Loaded 9628 Creature Template Spells in 14 ms
  
->> Loaded 43018 Creature Definitions in 866 ms
+>> Loaded 43018 Creature Definitions in 1705 ms
  
 Loading Equipment Templates...
->> Loaded 10967 Equipment Templates in 16 ms
+>> Loaded 10967 Equipment Templates in 15 ms
  
 Loading Creature Template Addons...
 >> Loaded 12115 Creature Template Addons in 18 ms
  
 Loading Reputation Reward Rates...
->> Loaded 16 Reputation Reward Rate in 2 ms
+>> Loaded 16 Reputation Reward Rate in 3 ms
  
 Loading Creature Reputation OnKill Data...
->> Loaded 2077 Creature Award Reputation Definitions in 5 ms
+>> Loaded 2077 Creature Award Reputation Definitions in 4 ms
  
 Loading Reputation Spillover Data...
 >> Loaded 26 Reputation Spillover Template in 2 ms
  
 Loading Points Of Interest Data...
->> Loaded 463 Points of Interest Definitions in 3 ms
+>> Loaded 463 Points of Interest Definitions in 6 ms
  
 Loading Creature Base Stats...
->> Loaded 400 Creature Base Stats in 5 ms
+>> Loaded 400 Creature Base Stats in 6 ms
  
 Loading Spawn Group Templates...
->> Loaded 7 spawn group templates in 2 ms
+>> Loaded 7 spawn group templates in 3 ms
  
 Loading Creature Data...
 >> Loaded 1025 creature spawn variants
->> Loaded 156562 Creatures in 807 ms
+>> Loaded 156562 Creatures in 967 ms
  
 Loading Creature sparring...
 >> Loaded 0 sparring data. DB table `creature_sparring` is empty.
  
 Loading Temporary Summon Data...
->> Loaded 1359 Temporary Summons in 6 ms
+>> Loaded 1359 Temporary Summons in 5 ms
  
 Loading Gameobject Summon Data...
->> Loaded 105 Gameobject Summons in 3 ms
+>> Loaded 105 Gameobject Summons in 5 ms
  
 Loading Pet Levelup Spells...
 >> Loaded 993 Pet Levelup And Default Spells For 39 Families in 0 ms
  
 Loading Pet default Spells additional to Levelup Spells...
->> Loaded Addition Spells For 113 Pet Spell Data Entries in 2 ms
+>> Loaded Addition Spells For 113 Pet Spell Data Entries in 3 ms
  
 Loading Summonable Creature Templates...
->> Loaded 479 Summonable Creature emplates in 16 ms
+>> Loaded 479 Summonable Creature emplates in 15 ms
  
 Loading Creature Addon Data...
->> Loaded 35790 Creature Addons in 51 ms
+>> Loaded 35790 Creature Addons in 49 ms
  
 Loading Creature Movement Overrides...
 >> Loaded 10 Movement Overrides in 3 ms
  
 Loading Gameobject Data...
->> Loaded 97912 Gameobjects in 557 ms
+>> Loaded 97912 Gameobjects in 497 ms
  
 Loading Spawn Group Data...
 >> Loaded 53 spawn group members in 8 ms
@@ -923,7 +926,7 @@ Loading GameObject Addon Data...
 >> Loaded 109 Gameobject Addons in 2 ms
  
 Loading GameObject Quest Items...
->> Loaded 863 Gameobject Quest Items in 5 ms
+>> Loaded 863 Gameobject Quest Items in 3 ms
  
 Loading Creature Quest Items...
 >> Loaded 4452 Creature Quest Items in 6 ms
@@ -932,20 +935,20 @@ Loading Creature Linked Respawn...
 >> Loaded 4273 Linked Respawns In 6 ms
  
 Loading Weather Data...
->> Loaded 35 Weather Definitions in 2 ms
+>> Loaded 35 Weather Definitions in 1 ms
  
 Loading Quests...
->> Loaded 9521 Quests Definitions in 265 ms
+>> Loaded 9521 Quests Definitions in 314 ms
  
 Checking Quest Disables
 >> Checked 543 Quest Disables in 0 ms
  
 Loading Quest POI
->> Loaded 18777 Quest POI definitions in 75 ms
+>> Loaded 18777 Quest POI definitions in 89 ms
  
 Loading Quests Starters and Enders...
 Loading GO Start Quest Data...
->> Loaded 460 Quest Relations From gameobject_queststarter in 3 ms
+>> Loaded 460 Quest Relations From gameobject_queststarter in 5 ms
  
 Loading GO End Quest Data...
 >> Loaded 459 Quest Relations From gameobject_questender in 2 ms
@@ -954,10 +957,10 @@ Loading Creature Start Quest Data...
 >> Loaded 7733 Quest Relations From creature_queststarter in 12 ms
  
 Loading Creature End Quest Data...
->> Loaded 8183 Quest Relations From creature_questender in 12 ms
+>> Loaded 8183 Quest Relations From creature_questender in 15 ms
  
 Loading Quest Greetings...
->> Loaded 206 quest_greeting in 2 ms
+>> Loaded 206 quest_greeting in 3 ms
  
 Loading Quest Greeting Locales...
 >> Loaded 75 quest greeting Locale Strings in 2 ms
@@ -969,22 +972,22 @@ Loading Objects Pooling Data...
 >> Loaded 9239 Objects Pools In 15 ms
  
 Loading Creatures Pooling Data...
->> Loaded 1792 Creatures In Pools in 1 ms
+>> Loaded 1792 Creatures In Pools in 3 ms
  
 Loading Gameobjects Pooling Data...
->> Loaded 33522 Gameobjects In Pools in 21 ms
+>> Loaded 33522 Gameobjects In Pools in 17 ms
  
 Loading Mother Pooling Data...
->> Loaded 6475 Pools In Mother Pools in 16 ms
+>> Loaded 6475 Pools In Mother Pools in 14 ms
  
 Loading Quest Pooling Data...
 >> Loaded 177 Quests In Pools in 0 ms
  
 Starting Objects Pooling System...
->> Pool handling system initialized, 2755 pools will be spawned by default in 23 ms
+>> Pool handling system initialized, 2755 pools will be spawned by default in 30 ms
  
 Loading Game Event Data...
->> Loaded 100 Holiday Dates (100 dynamic, 0 game_event overrides) in 2 ms
+>> Loaded 100 Holiday Dates (100 dynamic, 0 game_event overrides) in 4 ms
 Loading Game Events...
 >> Loaded 182 Game Events in 1 ms
  
@@ -998,16 +1001,16 @@ Loading Game Event Creature Data...
 >> Loaded 11460 Creatures In Game Events in 6 ms
  
 Loading Game Event GO Data...
->> Loaded 32363 Gameobjects In Game Events in 7 ms
+>> Loaded 32363 Gameobjects In Game Events in 8 ms
  
 Loading Game Event Model/Equipment Change Data...
 >> Loaded 0 Model/Equipment Changes In Game Events. DB Table `game_event_model_equip` Is Empty.
  
 Loading Game Event Quest Data...
->> Loaded 223 Quests Additions In Game Events in 1 ms
+>> Loaded 223 Quests Additions In Game Events in 2 ms
  
 Loading Game Event GO Quest Data...
->> Loaded 78 Quests Additions In Game Events in 2 ms
+>> Loaded 78 Quests Additions In Game Events in 1 ms
  
 Loading Game Event Quest Condition Data...
 >> Loaded 0 quest event Conditions In Game Events. DB Table `game_event_quest_condition` Is Empty.
@@ -1019,13 +1022,13 @@ Loading Game Event Condition Save Data...
 >> Loaded 0 Condition Saves In Game Events. DB Table `game_event_condition_save` Is Empty.
  
 Loading Game Event NPCflag Data...
->> Loaded 5 Npcflags In Game Events In 1 ms
+>> Loaded 5 Npcflags In Game Events In 5 ms
  
 Loading Game Event Seasonal Quest Relations...
->> Loaded 694 Quests Additions In Game Events in 1 ms
+>> Loaded 694 Quests Additions In Game Events in 3 ms
  
 Loading Game Event Vendor Additions Data...
->> Loaded 14 Vendor Additions In Game Events in 1 ms
+>> Loaded 14 Vendor Additions In Game Events in 2 ms
  
 Loading Game Event Battleground Data...
 >> Loaded 6 Battleground Holidays In Game Events in 1 ms
@@ -1034,35 +1037,35 @@ Loading Game Event Pool Data...
 >> Loaded 8 Pools For Game Events in 0 ms
  
 Loading UNIT_NPC_FLAG_SPELLCLICK Data...
->> Loaded 340 Spellclick Definitions in 3 ms
+>> Loaded 340 Spellclick Definitions in 5 ms
  
 Loading Vehicle Template Accessories...
->> Loaded 213 Vehicle Template Accessories in 1 ms
+>> Loaded 213 Vehicle Template Accessories in 5 ms
  
 Loading Vehicle Accessories...
->> Loaded 1 Vehicle Accessories in 1 ms
+>> Loaded 1 Vehicle Accessories in 2 ms
  
 Loading Vehicle Seat Addon Data...
->> Loaded 32 Vehicle Seat Addon entries in 1 ms
+>> Loaded 32 Vehicle Seat Addon entries in 2 ms
 Loading SpellArea Data...
 >> Using ICC Buff Horde: 73822
 >> Using ICC Buff Alliance: 73828
->> Loaded 726 Spell Area Requirements in 3 ms
+>> Loaded 726 Spell Area Requirements in 6 ms
  
 Loading Area Trigger Definitions
->> Loaded 1217 Area Trigger Definitions in 5 ms
+>> Loaded 1217 Area Trigger Definitions in 8 ms
  
 Loading Area Trigger Teleport Definitions...
->> Loaded 282 Area Trigger Teleport Definitions in 4 ms
+>> Loaded 282 Area Trigger Teleport Definitions in 7 ms
  
 Loading Access Requirements...
->> Loaded 123 Rows From dungeon_access_template And 35 Rows From dungeon_access_requirements in 24 ms
+>> Loaded 123 Rows From dungeon_access_template And 35 Rows From dungeon_access_requirements in 26 ms
  
 Loading Quest Area Triggers...
->> Loaded 57 Quest Trigger Points in 2 ms
+>> Loaded 57 Quest Trigger Points in 3 ms
  
 Loading Tavern Area Triggers...
->> Loaded 113 Tavern Triggers in 1 ms
+>> Loaded 113 Tavern Triggers in 2 ms
  
 Loading AreaTrigger Script Names...
 >> Loaded 186 Areatrigger Scripts in 1 ms
@@ -1071,58 +1074,58 @@ Loading LFG Entrance Positions...
 >> Loaded 24 LFG Entrance Positions in 2 ms
  
 Loading Dungeon Boss Data...
->> Loaded 628 Instance Encounters in 2 ms
+>> Loaded 628 Instance Encounters in 3 ms
  
 Loading LFG Rewards...
->> Loaded 15 LFG Dungeon Rewards in 1 ms
+>> Loaded 15 LFG Dungeon Rewards in 2 ms
  
 Loading Graveyard-Zone Links...
 >> Loaded 789 Graveyard-Zone Links in 6 ms
  
 Loading Spell Pet Auras...
->> Loaded 49 Spell Pet Auras in 1 ms
+>> Loaded 49 Spell Pet Auras in 2 ms
  
 Loading Spell Target Coordinates...
->> Loaded 685 Spell Teleport Coordinates in 2 ms
+>> Loaded 685 Spell Teleport Coordinates in 4 ms
  
 Loading Spell Cone definitions...
->> Loaded 583 Spell Cone definitions in 1 ms
+>> Loaded 583 Spell Cone definitions in 2 ms
  
 Loading Enchant Custom Attributes...
->> Loaded 51 Custom Enchant Attributes in 15 ms
+>> Loaded 51 Custom Enchant Attributes in 10 ms
  
 Loading linked Spells...
->> Loaded 615 Linked Spells in 9 ms
+>> Loaded 615 Linked Spells in 10 ms
  
 Loading Player Create Data...
->> Loaded 658 Player Create Definitions in 3 ms
+>> Loaded 658 Player Create Definitions in 4 ms
  
 Loading Player Create Items Data...
->> Loaded 1 Custom Player Create Items in 1 ms
+>> Loaded 1 Custom Player Create Items in 2 ms
  
 Loading Player Create Skill Data...
->> Loaded 16798 Player Create Skills in 10 ms
+>> Loaded 16798 Player Create Skills in 12 ms
  
 Loading Exact-Race Player Create Skill Data...
->> Loaded 348 Exact-Race Player Create Skills in 2 ms
+>> Loaded 348 Exact-Race Player Create Skills in 7 ms
  
 Loading Player Create Spell Data...
->> Loaded 213892 Custom Player Create Spells in 972 ms
+>> Loaded 213892 Custom Player Create Spells in 948 ms
  
 Loading Exact-Race Player Create Spell Data...
->> Loaded 703 Exact-Race Player Create Spells in 2 ms
+>> Loaded 703 Exact-Race Player Create Spells in 3 ms
  
 Loading Player Create Cast Spell Data...
->> Loaded 324 Player Create Cast Spells in 2 ms
+>> Loaded 324 Player Create Cast Spells in 27 ms
  
 Loading Player Create Action Data...
->> Loaded 3035 Player Create Actions in 7 ms
+>> Loaded 3035 Player Create Actions in 5 ms
  
 Loading Player Create Level Stats Data...
->> Loaded 746 Level Stats Definitions in 8 ms
+>> Loaded 746 Level Stats Definitions in 7 ms
  
 Loading Player Create XP Data...
->> Loaded 79 XP For Level Definitions in 2 ms
+>> Loaded 79 XP For Level Definitions in 1 ms
  
 Loading Exploration BaseXP Data...
 >> Loaded 80 BaseXP Definitions in 2 ms
@@ -1134,64 +1137,64 @@ Loading The Max Pet Number...
 >> Loaded The Max Pet Number: 114 in 1 ms
  
 Loading Pet Level Stats...
->> Loaded 2800 Level Pet Stats Definitions in 7 ms
+>> Loaded 2800 Level Pet Stats Definitions in 6 ms
  
 Loading Player Level Dependent Mail Rewards...
 >> Loaded 2 Level Dependent Mail Rewards in 2 ms
  
 Load Mail Server definitions...
->> Loaded 9 Mail Server definitions in 5 ms
+>> Loaded 9 Mail Server definitions in 16 ms
  
 Loading Creature Loot Templates...
->> Loaded 96800 Creature Loot Templates in 159 ms
+>> Loaded 96800 Creature Loot Templates in 134 ms
  
 Loading Fishing Loot Templates...
 >> Loaded 251 Fishing Loot Templates in 2 ms
  
 Loading Gameobject Loot Templates...
->> Loaded 18025 Gameobject Loot Templates in 33 ms
+>> Loaded 18025 Gameobject Loot Templates in 30 ms
  
 Loading Item Loot Templates...
->> Loaded 8603 item loot templates in 35 ms
+>> Loaded 8603 item loot templates in 33 ms
  
 Loading Mail Loot Templates...
->> Loaded 112 mail loot templates in 2 ms
+>> Loaded 112 mail loot templates in 3 ms
  
 Loading Milling Loot Templates...
->> Loaded 45 milling loot templates in 19 ms
+>> Loaded 45 milling loot templates in 21 ms
  
 Loading Pickpocketing Loot Templates...
->> Loaded 13525 pickpocketing loot templates in 28 ms
+>> Loaded 13525 pickpocketing loot templates in 34 ms
  
 Loading Skinning Loot Templates...
->> Loaded 1982 skinning loot templates in 9 ms
+>> Loaded 1982 skinning loot templates in 10 ms
  
 Loading Disenchanting Loot Templates...
->> Loaded 123 disenchanting loot templates in 18 ms
+>> Loaded 123 disenchanting loot templates in 22 ms
  
 Loading Prospecting Loot Templates...
->> Loaded 47 prospecting loot templates in 19 ms
+>> Loaded 47 prospecting loot templates in 18 ms
  
 Loading Spell Loot Templates...
->> Loaded 163 spell loot templates in 44 ms
+>> Loaded 163 spell loot templates in 37 ms
  
 Loading Reference Loot Templates...
->> Loaded reference loot templates in 57 ms
+>> Loaded reference loot templates in 62 ms
  
 Loading Player Loot Templates...
->> Loaded 28 player loot templates in 2 ms
+>> Loaded 28 player loot templates in 3 ms
  
 Loading Skill Discovery Table...
->> Loaded 347 skill discovery definitions in 37 ms
+>> Loaded 347 skill discovery definitions in 38 ms
  
 Loading Skill Extra Item Table...
->> Loaded 227 spell specialization definitions in 2 ms
+>> Loaded 227 spell specialization definitions in 3 ms
  
 Loading Skill Perfection Data Table...
->> Loaded 72 spell perfection definitions in 1 ms
+>> Loaded 72 spell perfection definitions in 2 ms
  
 Loading Skill Fishing Base Level Requirements...
->> Loaded 94 areas for fishing base skill level in 1 ms
+>> Loaded 94 areas for fishing base skill level in 2 ms
  
 Loading Achievements...
 >> Loaded 43 achievement references in 0 ms
@@ -1200,62 +1203,62 @@ Loading Achievement Criteria Lists...
 >> Loaded 7494 achievement criteria in 2 ms
  
 Loading Achievement Criteria Data...
->> Loaded 2818 additional achievement criteria data in 9 ms
+>> Loaded 2818 additional achievement criteria data in 8 ms
  
 Loading Achievement Rewards...
->> Loaded 116 achievement rewards in 2 ms
+>> Loaded 116 achievement rewards in 6 ms
  
 Loading Achievement Reward Locales...
->> Loaded 102 Achievement Reward Locale Strings in 3 ms
+>> Loaded 102 Achievement Reward Locale Strings in 9 ms
  
 Loading Completed Achievements...
->> Loaded 44 completed achievements in 13 ms
+>> Loaded 44 completed achievements in 9 ms
  
 Loading Item Auctions...
->> Loaded 100 auction items in 6 ms
+>> Loaded 100 auction items in 3 ms
  
 Loading Auctions...
 >> Loaded 100 auctions in 2 ms
  
 Loading Guilds Definitions...
->> Loaded 9 guild definitions in 4 ms
+>> Loaded 9 guild definitions in 5 ms
  
 Loading Guild Ranks...
->> Loaded 45 guild ranks in 1 ms
+>> Loaded 45 guild ranks in 2 ms
  
 Loading Guild Members...
->> Loaded 254 guild members int 8 ms
+>> Loaded 210 guild members int 12 ms
  
 Loading Bank Tab Rights...
->> Loaded 10 bank tab rights in 3 ms
+>> Loaded 10 bank tab rights in 5 ms
  
 Loading Guild Event Logs...
->> Loaded 190 guild event logs in 3 ms
+>> Loaded 190 guild event logs in 6 ms
  
 Loading Guild Bank Event Logs...
->> Loaded 3 guild bank event logs in 2 ms
+>> Loaded 3 guild bank event logs in 6 ms
  
 Loading Guild Bank Tabs...
 >> Loaded 2 guild bank tabs in 1 ms
  
 Filling bank tabs with items...
->> Loaded 2 guild bank tab items in 1 ms
+>> Loaded 2 guild bank tab items in 2 ms
  
 Validating data of loaded guilds...
 >> Validated data of loaded guilds in 0 ms
  
 Loading ArenaTeams...
->> Loaded 6 arena teams in 2 ms
+>> Loaded 6 arena teams in 3 ms
  
 Loading Groups...
->> Loaded 1 group definitions in 6 ms
+>> Loaded 1 group definitions in 21 ms
  
 Loading Group Members...
->> Loaded 2 group members in 1 ms
+>> Loaded 2 group members in 3 ms
  
 Loading Reserved Names...
 >> Loaded 0 reserved names. DB table `reserved_name` is empty!
->> Loaded 16330 reserved names from DBC in 5 ms
+>> Loaded 16330 reserved names from DBC in 7 ms
  
 Loading Profanity Names...
 >> Loaded 0 profanity names. DB table `profanity_name` is empty!
@@ -1268,115 +1271,115 @@ Loading GameObjects for Quests...
 >> Loaded 1916 GameObjects for quests in 2 ms
  
 Loading BattleMasters...
->> Loaded 146 battlemaster entries in 5 ms
+>> Loaded 146 battlemaster entries in 7 ms
  
 Loading GameTeleports...
->> Loaded 2357 GameTeleports in 12 ms
+>> Loaded 2357 GameTeleports in 11 ms
  
 Loading Trainers...
->> Loaded 152 Trainers in 21 ms
+>> Loaded 152 Trainers in 28 ms
 Loading Creature default trainers...
->> Loaded 855 default trainers in 2 ms
+>> Loaded 855 default trainers in 4 ms
 Loading Gossip Menu...
->> Loaded 6134 gossip_menu entries in 8 ms
+>> Loaded 6134 gossip_menu entries in 16 ms
  
 Loading Gossip Menu Options...
->> Loaded 4790 gossip_menu_option entries in 21 ms
+>> Loaded 4790 gossip_menu_option entries in 30 ms
  
 Loading Vendors...
->> Loaded 43983 Vendors in 72 ms
+>> Loaded 43983 Vendors in 68 ms
  
 Loading Waypoints...
->> Loaded 156799 waypoints in 303 ms
+>> Loaded 156799 waypoints in 577 ms
  
 Loading Waypoint Addons...
 >> Loaded 0 waypoint addon data. DB table `waypoint_data_addon` is empty!
  
 Loading SmartAI Waypoints...
->> Loaded 850 SmartAI waypoint paths (total 13836 waypoints) in 22 ms
+>> Loaded 850 SmartAI waypoint paths (total 13836 waypoints) in 23 ms
  
 Loading Creature Formations...
->> Loaded 7480 Creatures In Formations in 18 ms
+>> Loaded 7480 Creatures In Formations in 22 ms
  
 Loading Esteria Incarnations...
 >> Loaded 13 incarnation categories and 244 looks
 Loading WorldStates...
->> Loaded 244 World States in 2 ms
+>> Loaded 244 World States in 3 ms
  
 Loading Conditions...
->> Loaded 18318 conditions in 75 ms
+>> Loaded 18318 conditions in 122 ms
  
 Loading Faction Change Achievement Pairs...
->> Loaded 124 faction change achievement pairs in 1 ms
+>> Loaded 124 faction change achievement pairs in 2 ms
  
 Loading Faction Change Spell Pairs...
->> Loaded 113 faction change spell pairs in 2 ms
+>> Loaded 113 faction change spell pairs in 3 ms
  
 Loading Faction Change Item Pairs...
->> Loaded 1395 faction change item pairs in 4 ms
+>> Loaded 1395 faction change item pairs in 5 ms
  
 Loading Faction Change Reputation Pairs...
->> Loaded 15 faction change reputation pairs in 2 ms
+>> Loaded 15 faction change reputation pairs in 3 ms
  
 Loading Faction Change Title Pairs...
->> Loaded 22 faction change title pairs in 2 ms
+>> Loaded 22 faction change title pairs in 3 ms
  
 Loading Faction Change Quest Pairs...
->> Loaded 293 faction change quest pairs in 1 ms
+>> Loaded 293 faction change quest pairs in 3 ms
  
 Loading GM Tickets...
 >> Loaded 0 GM tickets. DB table `gm_ticket` is empty!
 Loading GM Surveys...
->> Loaded GM Survey count from database in 2 ms
+>> Loaded GM Survey count from database in 4 ms
  
 Loading Client Addons...
->> Loaded 23 known addons in 3 ms
+>> Loaded 23 known addons in 7 ms
  
 Deleting Invalid Mail Items...
  
 Returning Old Mails...
  
->> Processed 8 expired mails: 8 deleted and 0 returned in 4 ms
+>> Processed 557 expired mails: 557 deleted and 0 returned in 12 ms
  
 Loading Autobroadcasts...
 Loading Motd...
 Loading Motd locale...
 >> Loaded 0 motd locale definitions. DB table `motd_localized` is empty for this realm!
  
->> Loaded 0 motd locale definitions in 2 ms
->> Loaded motd definitions in 2 ms
+>> Loaded 0 motd locale definitions in 7 ms
+>> Loaded motd definitions in 11 ms
  
 Loading spell_scripts...
->> Loaded 130 script definitions in 2 ms
+>> Loaded 130 script definitions in 5 ms
  
 Loading event_scripts...
->> Loaded 472 script definitions in 2 ms
+>> Loaded 472 script definitions in 14 ms
  
 Loading waypoint_scripts...
->> Loaded 568 script definitions in 7 ms
+>> Loaded 568 script definitions in 11 ms
  
 Loading Spell Script Names...
->> Loaded 6224 spell script names in 41 ms
+>> Loaded 6224 spell script names in 67 ms
  
 Loading Creature Texts...
->> Loaded 19195 Creature Texts For 4289 Creatures in 84 ms
+>> Loaded 19195 Creature Texts For 4289 Creatures in 622 ms
  
 Loading Creature Text Options...
->> Loaded 49 Creature Text Options in 3 ms
+>> Loaded 49 Creature Text Options in 14 ms
  
 Loading Creature Text Locales...
->> Loaded 14027 Creature Text Locale in 31 ms
+>> Loaded 14027 Creature Text Locale in 100 ms
  
 Loading Scripts...
 Loading Script Waypoints For 57 Creature(s)...
->> Loaded 1990 Script Waypoint nodes in 6 ms
->> Loaded 4697 C++ scripts in 465 ms
+>> Loaded 1990 Script Waypoint nodes in 26 ms
+>> Loaded 4704 C++ scripts in 8305 ms
  
 Validating Spell Scripts...
->> Validated 6531 scripts in 9 ms
+>> Validated 6531 scripts in 7 ms
  
 Loading SmartAI Scripts...
->> Loaded 14814 SmartAI scripts in 378 ms
+>> Loaded 14814 SmartAI scripts in 1082 ms
  
 Loading Calendar Data...
 >> Loaded 0 calendar events
@@ -1394,24 +1397,25 @@ Starting Game Event system...
 Loading WorldState...
 Player::DeleteOldChars: Deleting all characters which have been deleted 30 days before...
  
+Player::DeleteOldChars: Found 1 character(s) to delete
 Initializing Opcodes...
 Loading Arena Season Rewards...
->> Loaded 39 arena season rewards in 4 ms
+>> Loaded 39 arena season rewards in 13 ms
  
 Loading Active Arena Season...
 Arena Season 8 loaded...
  
 Starting Battleground System
->> Loaded 13 battlegrounds in 0 ms
+>> Loaded 13 battlegrounds in 5 ms
  
 Starting Outdoor PvP System
->> Loaded 7 outdoor PvP definitions in 100 ms
+>> Loaded 7 outdoor PvP definitions in 3 ms
  
 Starting Battlefield System
 Battlefield: Wintergrasp successfully initiated.
  
 Loading Transports...
->> Spawned 21 continent motion transports in 291 ms
+>> Spawned 21 continent motion transports in 4396 ms
 Loading Warden Checks...
 >> Loaded 793 warden checks.
  
@@ -1433,7 +1437,7 @@ Load Petition Signs...
 >> Loaded 0 Petition signs!
  
 Load Stored Loot Items...
->> Loaded 4 stored items in 2 ms
+>> Loaded 4 stored items in 1 ms
  
 Load Channel Rights...
 >> Loaded 0 Channel Rights!
@@ -1441,7 +1445,7 @@ Load Channel Rights...
 Load Channels...
 >> Loaded 0 channels. DB table `channels` is empty.
 Loading AntiDos opcode policies
->> Loaded 102 AntiDos Opcode Policies in 5 ms
+>> Loaded 102 AntiDos Opcode Policies in 3 ms
  
  
 Loading item upgrade mod custom tables...
@@ -1467,702 +1471,23 @@ Initializing mod-playerbots, based on AI Playerbots by ike3 and the original Pla
 Loading TalentSpecs...
 >> 10 random bot accounts with 100 characters available
 Building equipment cache (new) for 80 levels...
->> Cached total 162484 equipment entries in 44 ms
+>> Cached total 162484 equipment entries in 49 ms
  
 Building ammo cache for 80 levels...
->> Cached total 1465 ammo entries in 15 ms
+>> Cached total 1465 ammo entries in 19 ms
  
 Building food cache for 80 levels...
->> Cached total 524 food entries in 15 ms
+>> Cached total 524 food entries in 19 ms
  
 Building potion cache for 80 levels...
->> Cached total 575 potion entries in 16 ms
+>> Cached total 575 potion entries in 17 ms
  
 Building trade cache for 80 levels...
->> Cached total 3003 trade entries in 16 ms
+>> Cached total 3003 trade entries in 17 ms
  
 Loading random item cache...
->> Loaded 12563 random item records in 14 ms
+>> Loaded 12563 random item records in 12 ms
  
 Loaded 6647 BiS entries across 18 item levels
 Loading playerbots dungeon suggestions...
-88 playerbots dungeon suggestions loaded in 2 ms
----------------------------------------
-       mod-playerbots initialized      
----------------------------------------
->> Loaded playerbots config in 32823 ms
- 
-Playerbots World Thread Processor initialized
- 
-WORLD: World Initialized In 0 Minutes 56 Seconds
- 
-AzerothCore rev. unknown 1970-01-01 00:00:00 +0000 (Archived branch) (Unix, RelWithDebInfo, Static) (worldserver-daemon) ready...
-AuctionHouseBot: (Re)populating item candidate lists ...
-> Config: Missing property AuctionHouseBot.AdvancedListingRules.UseDropRates.Enabled in config file /azerothcore/env/dist/etc/worldserver.conf or module config, add "AuctionHouseBot.AdvancedListingRules.UseDropRates.Enabled = 0" to this file or define 'AC_AUCTION_HOUSE_BOT_ADVANCED_LISTING_RULES_USE_DROP_RATES_ENABLED' as an environment variable.
-AzerothPlex media listener on 0.0.0.0:8086 (range 80 yards, 800 kbps, 24 fps)
-Battlemon: catalog 1029 species, 2345 forms (186 legendary, 129 starter, 2030 normal), 740 moves
-mod-classless-wildcard: 2501 spells classes actually learn collected (2 learned with the class, 18 from class quests)
-mod-classless-wildcard: disabled 5 duplicate-name ability lines, dropped 0 taught-only duplicates
-mod-classless-wildcard: re-gated 4 talent-granted ability lines to their talent tier
-mod-classless-wildcard: 189 elemental variants registered (0 skipped), generation 3506960c9d02
-mod-classless-wildcard: 33 forged spell line(s) registered (0 skipped), generation d5b3d0943a73
-mod-classless-wildcard: 2135 CoA ability line(s) and 2153 talent(s) registered (0 skipped, 0 switched-off talent rows dropped)
-mod-classless-wildcard: 44 ability talents taken off the Talents list; their ability lines stand in for them (44 resolved)
-mod-classless-wildcard: talent 1756 (Sanctified Retribution) requires talent 1409, which does not exist; prerequisite dropped
-mod-classless-wildcard: talent 1993 (Merciless Combat) requires talent 1994, which does not exist; prerequisite dropped
-mod-classless-wildcard: 2 talent prerequisite(s) dropped as unresolvable
-mod-classless-wildcard: 18 shapeshift forms mapped to abilities, 5 more to talents
-mod-classless-wildcard: 34 form starter kits (62 spells)
-mod-classless-wildcard: loaded 13 archetypes.
-mod-classless-wildcard: tool requirement cleared from 33 spells
-mod-classless-wildcard: library built — 2859 ability lines, 2961 talents.
-DungeonMaster: Patched BoK (25898) StackAmount → 255 for roguelike buff stacking.
-DungeonMaster: Initializing...
-DungeonMaster: Loaded 11443 trash creatures, 3177 potential bosses.
-DungeonMaster:   Trash type 10 (NotSpecified): 1183 entries
-DungeonMaster:   Trash type 9 (Mechanical): 157 entries
-DungeonMaster:   Trash type 7 (Humanoid): 3746 entries
-DungeonMaster:   Trash type 6 (Undead): 843 entries
-DungeonMaster:   Trash type 5 (Giant): 32 entries
-DungeonMaster:   Trash type 4 (Elemental): 436 entries
-DungeonMaster:   Trash type 3 (Demon): 411 entries
-DungeonMaster:   Trash type 2 (Dragonkin): 115 entries
-DungeonMaster:   Trash type 1 (Beast): 4520 entries
-DungeonMaster:   Boss  type 10 (NotSpecified): 220 entries
-DungeonMaster:   Boss  type 9 (Mechanical): 70 entries
-DungeonMaster:   Boss  type 7 (Humanoid): 1386 entries
-DungeonMaster:   Boss  type 6 (Undead): 517 entries
-DungeonMaster:   Boss  type 5 (Giant): 79 entries
-DungeonMaster:   Boss  type 4 (Elemental): 195 entries
-DungeonMaster:   Boss  type 3 (Demon): 189 entries
-DungeonMaster:   Boss  type 2 (Dragonkin): 180 entries
-DungeonMaster:   Boss  type 1 (Beast): 341 entries
-DungeonMaster: Loaded 128 real dungeon bosses into boss pool.
-DungeonMaster:   Dungeon boss type 10 (NotSpecified): 4 entries
-DungeonMaster:   Dungeon boss type 9 (Mechanical): 3 entries
-DungeonMaster:   Dungeon boss type 7 (Humanoid): 59 entries
-DungeonMaster:   Dungeon boss type 6 (Undead): 23 entries
-DungeonMaster:   Dungeon boss type 5 (Giant): 6 entries
-DungeonMaster:   Dungeon boss type 4 (Elemental): 9 entries
-DungeonMaster:   Dungeon boss type 3 (Demon): 10 entries
-DungeonMaster:   Dungeon boss type 2 (Dragonkin): 5 entries
-DungeonMaster:   Dungeon boss type 1 (Beast): 9 entries
-DungeonMaster: 332 class-level stat entries cached.
-DungeonMaster: 48187 reward items cached.
-DungeonMaster: 36699 mob loot items cached (grey=1307, white=2822, green=15636, blue=7483, epic=9451).
-DungeonMaster: No player stats found (table may be empty or missing).
-DungeonMaster: Ready — 9 creature types, 9 bosses, 9 dungeon bosses, 48187 reward items, 36699 loot items.
-RoguelikeMgr: No roguelike player stats found.
-RoguelikeMgr: Initialized — 5 affix definitions, 10 buff pool entries.
-===============================================
- Dungeon Master Module — Ready
- 6 difficulties | 9 themes | 45 dungeons
- Level band: +/-3 | Max concurrent: 20
-===============================================
-Loaded 1 crate editions and 1 key types
-housing: 3 shops, 2 listings, 0 open commissions, 2590 commissionable recipes
-housing: 13 portal destinations, 44 meeting stone destinations, 0 configured training dummies
-housing: 19 displays, 579 books, 2339 explorable areas, 919 storylines
-housing: 2 storage chests, 2 house hearthstone bindings, 14 trainers
-housing: loaded 2820 catalog entries, 1 room templates, 15 room kinds, 2 houses, 1 neighborhoods
-Launcher API listening on 0.0.0.0:8095 (plain HTTP)
-Manastorm owner=mod-manastorm-endless enabled=true clientMode=2 (Ascension native) followReleaseStage=false. The Ascension donor run service is not registered.
-Mobility support disabled: Spell.dbc is missing a Mobility rank.
-Unable to open client DBC /azerothcore/env/dist/data/dbc/SpellCharges.dbc
-Loaded 14 SQL-backed Manastorm-only creature definitions.
-Loaded 296 enabled and valid Manastorm segments from 1017 configured rows.
-Ignoring authored spawn 48676 for unknown or disabled Manastorm segment 16.
-Ignoring authored spawn 48682 for unknown or disabled Manastorm segment 16.
-Ignoring authored spawn 48692 for unknown or disabled Manastorm segment 16.
-Ignoring authored spawn 48693 for unknown or disabled Manastorm segment 16.
-Ignoring authored spawn 48703 for unknown or disabled Manastorm segment 16.
-Ignoring authored spawn 48704 for unknown or disabled Manastorm segment 16.
-Ignoring authored spawn 48705 for unknown or disabled Manastorm segment 16.
-Ignoring authored spawn 38048 for unknown or disabled Manastorm segment 17.
-Ignoring authored spawn 44184 for unknown or disabled Manastorm segment 17.
-Ignoring authored spawn 48646 for unknown or disabled Manastorm segment 17.
-Ignoring authored spawn 48680 for unknown or disabled Manastorm segment 17.
-Ignoring authored spawn 48681 for unknown or disabled Manastorm segment 17.
-Ignoring authored spawn 48683 for unknown or disabled Manastorm segment 17.
-Ignoring authored spawn 48684 for unknown or disabled Manastorm segment 17.
-Ignoring authored spawn 48685 for unknown or disabled Manastorm segment 17.
-Ignoring authored spawn 48686 for unknown or disabled Manastorm segment 17.
-Ignoring authored spawn 48687 for unknown or disabled Manastorm segment 17.
-Ignoring authored spawn 48688 for unknown or disabled Manastorm segment 17.
-Ignoring authored spawn 48689 for unknown or disabled Manastorm segment 17.
-Ignoring authored spawn 48690 for unknown or disabled Manastorm segment 17.
-Ignoring authored spawn 48691 for unknown or disabled Manastorm segment 17.
-Ignoring authored spawn 48692 for unknown or disabled Manastorm segment 17.
-Ignoring authored spawn 48693 for unknown or disabled Manastorm segment 17.
-Ignoring authored spawn 48694 for unknown or disabled Manastorm segment 17.
-Ignoring authored spawn 48695 for unknown or disabled Manastorm segment 17.
-Ignoring authored spawn 48696 for unknown or disabled Manastorm segment 17.
-Ignoring authored spawn 48699 for unknown or disabled Manastorm segment 17.
-Ignoring authored spawn 48700 for unknown or disabled Manastorm segment 17.
-Ignoring authored spawn 48701 for unknown or disabled Manastorm segment 17.
-Ignoring authored spawn 48702 for unknown or disabled Manastorm segment 17.
-Ignoring authored spawn 48703 for unknown or disabled Manastorm segment 17.
-Ignoring authored spawn 48704 for unknown or disabled Manastorm segment 17.
-Ignoring authored spawn 48705 for unknown or disabled Manastorm segment 17.
-Ignoring authored spawn 79035 for unknown or disabled Manastorm segment 55.
-Ignoring authored spawn 79036 for unknown or disabled Manastorm segment 55.
-Ignoring authored spawn 79042 for unknown or disabled Manastorm segment 55.
-Ignoring authored spawn 79043 for unknown or disabled Manastorm segment 55.
-Ignoring authored spawn 79044 for unknown or disabled Manastorm segment 55.
-Ignoring authored spawn 79046 for unknown or disabled Manastorm segment 55.
-Ignoring authored spawn 79048 for unknown or disabled Manastorm segment 55.
-Ignoring authored spawn 79050 for unknown or disabled Manastorm segment 55.
-Ignoring authored spawn 79052 for unknown or disabled Manastorm segment 55.
-Ignoring authored spawn 79054 for unknown or disabled Manastorm segment 55.
-Ignoring authored spawn 79055 for unknown or disabled Manastorm segment 55.
-Ignoring authored spawn 79056 for unknown or disabled Manastorm segment 55.
-Ignoring authored spawn 79057 for unknown or disabled Manastorm segment 55.
-Ignoring authored spawn 79059 for unknown or disabled Manastorm segment 55.
-Ignoring authored spawn 79062 for unknown or disabled Manastorm segment 55.
-Ignoring authored spawn 79064 for unknown or disabled Manastorm segment 55.
-Ignoring authored spawn 79065 for unknown or disabled Manastorm segment 55.
-Ignoring authored spawn 79068 for unknown or disabled Manastorm segment 55.
-Ignoring authored spawn 79086 for unknown or disabled Manastorm segment 55.
-Ignoring authored spawn 79038 for unknown or disabled Manastorm segment 59.
-Ignoring authored spawn 79040 for unknown or disabled Manastorm segment 59.
-Ignoring authored spawn 79041 for unknown or disabled Manastorm segment 59.
-Ignoring authored spawn 79047 for unknown or disabled Manastorm segment 59.
-Ignoring authored spawn 79063 for unknown or disabled Manastorm segment 59.
-Ignoring authored spawn 79069 for unknown or disabled Manastorm segment 59.
-Ignoring authored spawn 79070 for unknown or disabled Manastorm segment 59.
-Ignoring authored spawn 79072 for unknown or disabled Manastorm segment 59.
-Ignoring authored spawn 79074 for unknown or disabled Manastorm segment 59.
-Ignoring authored spawn 79075 for unknown or disabled Manastorm segment 59.
-Ignoring authored spawn 79077 for unknown or disabled Manastorm segment 59.
-Ignoring authored spawn 79078 for unknown or disabled Manastorm segment 59.
-Ignoring authored spawn 79084 for unknown or disabled Manastorm segment 59.
-Ignoring authored spawn 79085 for unknown or disabled Manastorm segment 59.
-Ignoring authored spawn 79088 for unknown or disabled Manastorm segment 59.
-Ignoring authored spawn 79089 for unknown or disabled Manastorm segment 59.
-Ignoring authored spawn 79098 for unknown or disabled Manastorm segment 59.
-Ignoring authored spawn 79099 for unknown or disabled Manastorm segment 59.
-Ignoring authored spawn 79100 for unknown or disabled Manastorm segment 59.
-Ignoring authored spawn 79101 for unknown or disabled Manastorm segment 59.
-Ignoring authored spawn 79125 for unknown or disabled Manastorm segment 59.
-Ignoring authored spawn 79126 for unknown or disabled Manastorm segment 59.
-Ignoring authored spawn 79035 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79036 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79037 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79038 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79039 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79040 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79041 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79042 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79043 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79044 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79045 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79046 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79047 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79049 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79050 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79052 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79053 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79054 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79055 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79056 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79057 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79059 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79062 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79063 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79064 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79068 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79069 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79070 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79071 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79072 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79074 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79075 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79076 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79077 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79078 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79084 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79085 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79088 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79089 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79097 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79098 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79099 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79100 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79101 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79120 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79121 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79122 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79123 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79125 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79126 for unknown or disabled Manastorm segment 60.
-Ignoring authored spawn 79038 for unknown or disabled Manastorm segment 61.
-Ignoring authored spawn 79040 for unknown or disabled Manastorm segment 61.
-Ignoring authored spawn 79041 for unknown or disabled Manastorm segment 61.
-Ignoring authored spawn 79047 for unknown or disabled Manastorm segment 61.
-Ignoring authored spawn 79049 for unknown or disabled Manastorm segment 61.
-Ignoring authored spawn 79056 for unknown or disabled Manastorm segment 61.
-Ignoring authored spawn 79062 for unknown or disabled Manastorm segment 61.
-Ignoring authored spawn 79063 for unknown or disabled Manastorm segment 61.
-Ignoring authored spawn 79068 for unknown or disabled Manastorm segment 61.
-Ignoring authored spawn 79069 for unknown or disabled Manastorm segment 61.
-Ignoring authored spawn 79070 for unknown or disabled Manastorm segment 61.
-Ignoring authored spawn 79072 for unknown or disabled Manastorm segment 61.
-Ignoring authored spawn 79074 for unknown or disabled Manastorm segment 61.
-Ignoring authored spawn 79075 for unknown or disabled Manastorm segment 61.
-Ignoring authored spawn 79077 for unknown or disabled Manastorm segment 61.
-Ignoring authored spawn 79078 for unknown or disabled Manastorm segment 61.
-Ignoring authored spawn 79081 for unknown or disabled Manastorm segment 61.
-Ignoring authored spawn 79084 for unknown or disabled Manastorm segment 61.
-Ignoring authored spawn 79085 for unknown or disabled Manastorm segment 61.
-Ignoring authored spawn 79086 for unknown or disabled Manastorm segment 61.
-Ignoring authored spawn 79088 for unknown or disabled Manastorm segment 61.
-Ignoring authored spawn 79089 for unknown or disabled Manastorm segment 61.
-Ignoring authored spawn 79097 for unknown or disabled Manastorm segment 61.
-Ignoring authored spawn 79098 for unknown or disabled Manastorm segment 61.
-Ignoring authored spawn 79099 for unknown or disabled Manastorm segment 61.
-Ignoring authored spawn 79100 for unknown or disabled Manastorm segment 61.
-Ignoring authored spawn 79101 for unknown or disabled Manastorm segment 61.
-Ignoring authored spawn 79125 for unknown or disabled Manastorm segment 61.
-Ignoring authored spawn 79126 for unknown or disabled Manastorm segment 61.
-Ignoring authored spawn 84027 for unknown or disabled Manastorm segment 61.
-Ignoring authored spawn 79038 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79039 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79041 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79047 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79049 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79051 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79053 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79056 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79058 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79060 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79062 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79063 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79067 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79068 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79069 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79070 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79071 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79072 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79073 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79075 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79076 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79077 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79078 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79082 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79083 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79084 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79085 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79088 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79089 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79091 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79097 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79098 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79099 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79100 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79101 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79120 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79121 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79123 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79125 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 79126 for unknown or disabled Manastorm segment 62.
-Ignoring authored spawn 48676 for unknown or disabled Manastorm segment 289.
-Ignoring authored spawn 48682 for unknown or disabled Manastorm segment 289.
-Ignoring authored spawn 48692 for unknown or disabled Manastorm segment 289.
-Ignoring authored spawn 48693 for unknown or disabled Manastorm segment 289.
-Ignoring authored spawn 48703 for unknown or disabled Manastorm segment 289.
-Ignoring authored spawn 48704 for unknown or disabled Manastorm segment 289.
-Ignoring authored spawn 48705 for unknown or disabled Manastorm segment 289.
-Ignoring authored spawn 38048 for unknown or disabled Manastorm segment 290.
-Ignoring authored spawn 44184 for unknown or disabled Manastorm segment 290.
-Ignoring authored spawn 48646 for unknown or disabled Manastorm segment 290.
-Ignoring authored spawn 48680 for unknown or disabled Manastorm segment 290.
-Ignoring authored spawn 48681 for unknown or disabled Manastorm segment 290.
-Ignoring authored spawn 48683 for unknown or disabled Manastorm segment 290.
-Ignoring authored spawn 48684 for unknown or disabled Manastorm segment 290.
-Ignoring authored spawn 48685 for unknown or disabled Manastorm segment 290.
-Ignoring authored spawn 48686 for unknown or disabled Manastorm segment 290.
-Ignoring authored spawn 48687 for unknown or disabled Manastorm segment 290.
-Ignoring authored spawn 48688 for unknown or disabled Manastorm segment 290.
-Ignoring authored spawn 48689 for unknown or disabled Manastorm segment 290.
-Ignoring authored spawn 48690 for unknown or disabled Manastorm segment 290.
-Ignoring authored spawn 48691 for unknown or disabled Manastorm segment 290.
-Ignoring authored spawn 48692 for unknown or disabled Manastorm segment 290.
-Ignoring authored spawn 48693 for unknown or disabled Manastorm segment 290.
-Ignoring authored spawn 48694 for unknown or disabled Manastorm segment 290.
-Ignoring authored spawn 48695 for unknown or disabled Manastorm segment 290.
-Ignoring authored spawn 48696 for unknown or disabled Manastorm segment 290.
-Ignoring authored spawn 48699 for unknown or disabled Manastorm segment 290.
-Ignoring authored spawn 48700 for unknown or disabled Manastorm segment 290.
-Ignoring authored spawn 48701 for unknown or disabled Manastorm segment 290.
-Ignoring authored spawn 48702 for unknown or disabled Manastorm segment 290.
-Ignoring authored spawn 48703 for unknown or disabled Manastorm segment 290.
-Ignoring authored spawn 48704 for unknown or disabled Manastorm segment 290.
-Ignoring authored spawn 48705 for unknown or disabled Manastorm segment 290.
-Ignoring authored spawn 79035 for unknown or disabled Manastorm segment 372.
-Ignoring authored spawn 79036 for unknown or disabled Manastorm segment 372.
-Ignoring authored spawn 79042 for unknown or disabled Manastorm segment 372.
-Ignoring authored spawn 79043 for unknown or disabled Manastorm segment 372.
-Ignoring authored spawn 79044 for unknown or disabled Manastorm segment 372.
-Ignoring authored spawn 79046 for unknown or disabled Manastorm segment 372.
-Ignoring authored spawn 79048 for unknown or disabled Manastorm segment 372.
-Ignoring authored spawn 79050 for unknown or disabled Manastorm segment 372.
-Ignoring authored spawn 79052 for unknown or disabled Manastorm segment 372.
-Ignoring authored spawn 79054 for unknown or disabled Manastorm segment 372.
-Ignoring authored spawn 79055 for unknown or disabled Manastorm segment 372.
-Ignoring authored spawn 79056 for unknown or disabled Manastorm segment 372.
-Ignoring authored spawn 79057 for unknown or disabled Manastorm segment 372.
-Ignoring authored spawn 79059 for unknown or disabled Manastorm segment 372.
-Ignoring authored spawn 79062 for unknown or disabled Manastorm segment 372.
-Ignoring authored spawn 79064 for unknown or disabled Manastorm segment 372.
-Ignoring authored spawn 79065 for unknown or disabled Manastorm segment 372.
-Ignoring authored spawn 79068 for unknown or disabled Manastorm segment 372.
-Ignoring authored spawn 79086 for unknown or disabled Manastorm segment 372.
-Ignoring authored spawn 79038 for unknown or disabled Manastorm segment 375.
-Ignoring authored spawn 79040 for unknown or disabled Manastorm segment 375.
-Ignoring authored spawn 79041 for unknown or disabled Manastorm segment 375.
-Ignoring authored spawn 79047 for unknown or disabled Manastorm segment 375.
-Ignoring authored spawn 79063 for unknown or disabled Manastorm segment 375.
-Ignoring authored spawn 79069 for unknown or disabled Manastorm segment 375.
-Ignoring authored spawn 79070 for unknown or disabled Manastorm segment 375.
-Ignoring authored spawn 79072 for unknown or disabled Manastorm segment 375.
-Ignoring authored spawn 79074 for unknown or disabled Manastorm segment 375.
-Ignoring authored spawn 79075 for unknown or disabled Manastorm segment 375.
-Ignoring authored spawn 79077 for unknown or disabled Manastorm segment 375.
-Ignoring authored spawn 79078 for unknown or disabled Manastorm segment 375.
-Ignoring authored spawn 79084 for unknown or disabled Manastorm segment 375.
-Ignoring authored spawn 79085 for unknown or disabled Manastorm segment 375.
-Ignoring authored spawn 79088 for unknown or disabled Manastorm segment 375.
-Ignoring authored spawn 79089 for unknown or disabled Manastorm segment 375.
-Ignoring authored spawn 79098 for unknown or disabled Manastorm segment 375.
-Ignoring authored spawn 79099 for unknown or disabled Manastorm segment 375.
-Ignoring authored spawn 79100 for unknown or disabled Manastorm segment 375.
-Ignoring authored spawn 79101 for unknown or disabled Manastorm segment 375.
-Ignoring authored spawn 79125 for unknown or disabled Manastorm segment 375.
-Ignoring authored spawn 79126 for unknown or disabled Manastorm segment 375.
-Ignoring authored spawn 79035 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79036 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79037 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79038 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79039 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79040 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79041 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79042 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79043 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79044 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79045 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79046 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79047 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79049 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79050 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79052 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79053 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79054 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79055 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79056 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79057 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79059 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79062 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79063 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79064 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79068 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79069 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79070 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79071 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79072 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79074 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79075 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79076 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79077 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79078 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79084 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79085 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79088 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79089 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79097 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79098 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79099 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79100 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79101 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79120 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79121 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79122 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79123 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79125 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79126 for unknown or disabled Manastorm segment 376.
-Ignoring authored spawn 79038 for unknown or disabled Manastorm segment 377.
-Ignoring authored spawn 79040 for unknown or disabled Manastorm segment 377.
-Ignoring authored spawn 79041 for unknown or disabled Manastorm segment 377.
-Ignoring authored spawn 79047 for unknown or disabled Manastorm segment 377.
-Ignoring authored spawn 79049 for unknown or disabled Manastorm segment 377.
-Ignoring authored spawn 79056 for unknown or disabled Manastorm segment 377.
-Ignoring authored spawn 79062 for unknown or disabled Manastorm segment 377.
-Ignoring authored spawn 79063 for unknown or disabled Manastorm segment 377.
-Ignoring authored spawn 79068 for unknown or disabled Manastorm segment 377.
-Ignoring authored spawn 79069 for unknown or disabled Manastorm segment 377.
-Ignoring authored spawn 79070 for unknown or disabled Manastorm segment 377.
-Ignoring authored spawn 79072 for unknown or disabled Manastorm segment 377.
-Ignoring authored spawn 79074 for unknown or disabled Manastorm segment 377.
-Ignoring authored spawn 79075 for unknown or disabled Manastorm segment 377.
-Ignoring authored spawn 79077 for unknown or disabled Manastorm segment 377.
-Ignoring authored spawn 79078 for unknown or disabled Manastorm segment 377.
-Ignoring authored spawn 79081 for unknown or disabled Manastorm segment 377.
-Ignoring authored spawn 79084 for unknown or disabled Manastorm segment 377.
-Ignoring authored spawn 79085 for unknown or disabled Manastorm segment 377.
-Ignoring authored spawn 79086 for unknown or disabled Manastorm segment 377.
-Ignoring authored spawn 79088 for unknown or disabled Manastorm segment 377.
-Ignoring authored spawn 79089 for unknown or disabled Manastorm segment 377.
-Ignoring authored spawn 79097 for unknown or disabled Manastorm segment 377.
-Ignoring authored spawn 79098 for unknown or disabled Manastorm segment 377.
-Ignoring authored spawn 79099 for unknown or disabled Manastorm segment 377.
-Ignoring authored spawn 79100 for unknown or disabled Manastorm segment 377.
-Ignoring authored spawn 79101 for unknown or disabled Manastorm segment 377.
-Ignoring authored spawn 79125 for unknown or disabled Manastorm segment 377.
-Ignoring authored spawn 79126 for unknown or disabled Manastorm segment 377.
-Ignoring authored spawn 84027 for unknown or disabled Manastorm segment 377.
-Ignoring authored spawn 79038 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79039 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79041 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79047 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79049 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79051 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79053 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79056 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79058 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79060 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79062 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79063 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79067 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79068 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79069 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79070 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79071 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79072 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79073 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79075 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79076 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79077 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79078 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79082 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79083 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79084 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79085 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79088 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79089 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79091 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79097 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79098 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79099 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79100 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79101 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79120 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79121 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79123 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79125 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 79126 for unknown or disabled Manastorm segment 378.
-Ignoring authored spawn 40993 for unknown or disabled Manastorm segment 476.
-Ignoring authored spawn 41001 for unknown or disabled Manastorm segment 476.
-Ignoring authored spawn 41012 for unknown or disabled Manastorm segment 476.
-Ignoring authored spawn 41014 for unknown or disabled Manastorm segment 476.
-Ignoring authored spawn 42226 for unknown or disabled Manastorm segment 476.
-Ignoring authored spawn 42227 for unknown or disabled Manastorm segment 476.
-Ignoring authored spawn 42263 for unknown or disabled Manastorm segment 476.
-Loaded 5833 enabled Manastorm segment-spawn role rows from 6228 configured rows.
-Loaded 0 enabled Manastorm creature pools with 0 enabled pool-to-segment source rows and derived candidate entries from 0 configured source rows.
-Loaded 2000 valid Manastorm scaling points from 2000 configured rows in `manastorm_scaling_curve`.
-Loaded 5 enabled Manastorm group scaling ranges from 5 configured rows in `manastorm_group_scaling`.
-Loaded 2000 valid Manastorm scaling points from 2000 configured rows in `manastorm_Endgame_scaling_curve`.
-Loaded 5 enabled Manastorm group scaling ranges from 5 configured rows in `manastorm_Endgame_group_scaling`.
-Loaded Manastorm wipe return pads: Alliance GO=6901535 map=0, Horde GO=6901536 map=1.
-Loaded 27 enabled Manastorm affixes from 27 configured rows.
-Loaded 560 Manastorm affix rank-spell rows from 560 configured rows.
-Loaded 1 enabled Manastorm affix policies from 1 configured rows.
-Loaded 36 enabled Manastorm progression unlocks from 144 configured rows.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000010.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000010.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000018.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000018.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000025.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000025.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000035.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000035.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000048.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000048.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000062.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000062.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000100.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000100.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000105.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000108.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000115.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000120.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000120.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000123.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000128.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000130.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000140.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000140.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000170.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000170.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000175.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000190.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000205.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000410.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000425.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000440.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000455.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000470.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000510.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000525.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000540.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000555.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000570.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000595.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000610.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000625.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000640.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000655.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000670.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000685.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000700.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000725.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000755.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000770.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000785.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000800.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000815.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000830.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000845.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000860.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000875.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000890.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000905.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000920.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 1000945.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 2000265.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 2000276.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 2000280.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 2000311.
-Ignoring native-track trigger for unknown or disabled Manastorm unlock 2001205.
-Loaded 57 enabled Manastorm native-track triggers from 182 configured rows.
-Ignoring grant for unknown or disabled Manastorm unlock 1000010.
-Ignoring grant for unknown or disabled Manastorm unlock 1000010.
-Ignoring grant for unknown or disabled Manastorm unlock 1000018.
-Ignoring grant for unknown or disabled Manastorm unlock 1000018.
-Ignoring grant for unknown or disabled Manastorm unlock 1000025.
-Ignoring grant for unknown or disabled Manastorm unlock 1000025.
-Ignoring grant for unknown or disabled Manastorm unlock 1000035.
-Ignoring grant for unknown or disabled Manastorm unlock 1000035.
-Ignoring grant for unknown or disabled Manastorm unlock 1000048.
-Ignoring grant for unknown or disabled Manastorm unlock 1000048.
-Ignoring grant for unknown or disabled Manastorm unlock 1000062.
-Ignoring grant for unknown or disabled Manastorm unlock 1000062.
-Ignoring grant for unknown or disabled Manastorm unlock 1000100.
-Ignoring grant for unknown or disabled Manastorm unlock 1000100.
-Ignoring grant for unknown or disabled Manastorm unlock 1000105.
-Ignoring grant for unknown or disabled Manastorm unlock 1000108.
-Ignoring grant for unknown or disabled Manastorm unlock 1000115.
-Ignoring grant for unknown or disabled Manastorm unlock 1000120.
-Ignoring grant for unknown or disabled Manastorm unlock 1000120.
-Ignoring grant for unknown or disabled Manastorm unlock 1000123.
-Ignoring grant for unknown or disabled Manastorm unlock 1000128.
-Ignoring grant for unknown or disabled Manastorm unlock 1000130.
-Ignoring grant for unknown or disabled Manastorm unlock 1000140.
-Ignoring grant for unknown or disabled Manastorm unlock 1000140.
-Ignoring grant for unknown or disabled Manastorm unlock 1000170.
-Ignoring grant for unknown or disabled Manastorm unlock 1000170.
-Ignoring grant for unknown or disabled Manastorm unlock 1000175.
-Ignoring grant for unknown or disabled Manastorm unlock 1000190.
-Ignoring grant for unknown or disabled Manastorm unlock 1000205.
-Ignoring grant for unknown or disabled Manastorm unlock 1000410.
-Ignoring grant for unknown or disabled Manastorm unlock 1000425.
-Ignoring grant for unknown or disabled Manastorm unlock 1000440.
-Ignoring grant for unknown or disabled Manastorm unlock 1000455.
-Ignoring grant for unknown or disabled Manastorm unlock 1000470.
-Ignoring grant for unknown or disabled Manastorm unlock 1000510.
-Ignoring grant for unknown or disabled Manastorm unlock 1000525.
-Ignoring grant for unknown or disabled Manastorm unlock 1000540.
-Ignoring grant for unknown or disabled Manastorm unlock 1000555.
-Ignoring grant for unknown or disabled Manastorm unlock 1000570.
-Ignoring grant for unknown or disabled Manastorm unlock 1000595.
-Ignoring grant for unknown or disabled Manastorm unlock 1000610.
-Ignoring grant for unknown or disabled Manastorm unlock 1000625.
-Ignoring grant for unknown or disabled Manastorm unlock 1000640.
-Ignoring grant for unknown or disabled Manastorm unlock 1000655.
-Ignoring grant for unknown or disabled Manastorm unlock 1000670.
-Ignoring grant for unknown or disabled Manastorm unlock 1000685.
-Ignoring grant for unknown or disabled Manastorm unlock 1000700.
-Ignoring grant for unknown or disabled Manastorm unlock 1000725.
-Ignoring grant for unknown or disabled Manastorm unlock 1000755.
-Ignoring grant for unknown or disabled Manastorm unlock 1000770.
-Ignoring grant for unknown or disabled Manastorm unlock 1000785.
-Ignoring grant for unknown or disabled Manastorm unlock 1000800.
-Ignoring grant for unknown or disabled Manastorm unlock 1000815.
-Ignoring grant for unknown or disabled Manastorm unlock 1000830.
-Ignoring grant for unknown or disabled Manastorm unlock 1000845.
-Ignoring grant for unknown or disabled Manastorm unlock 1000860.
-Ignoring grant for unknown or disabled Manastorm unlock 1000875.
-Ignoring grant for unknown or disabled Manastorm unlock 1000890.
-Ignoring grant for unknown or disabled Manastorm unlock 1000905.
-Ignoring grant for unknown or disabled Manastorm unlock 1000920.
-Ignoring grant for unknown or disabled Manastorm unlock 1000945.
-Ignoring grant for unknown or disabled Manastorm unlock 2000265.
-Ignoring grant for unknown or disabled Manastorm unlock 2000276.
-Ignoring grant for unknown or disabled Manastorm unlock 2000280.
-Ignoring grant for unknown or disabled Manastorm unlock 2000311.
-Ignoring grant for unknown or disabled Manastorm unlock 2001205.
-Loaded 43 enabled Manastorm unlock grants from 168 configured rows.
-Manastorm datastore loaded: 296 segments, 0 creature pools, 2000 depth scaling points, 5 group scaling ranges, 2000 endgame depth points, 5 endgame group ranges, 2 hub return pads, 27 affixes, 1 affix policies, 36 progression unlocks.
-Loaded Manastorm floor XP: enabled=true RDF=258 multiplier=1.
-Loaded authoritative Manastorm reward policy: cacheBrackets=39 potentialRewards=7 groupRanges=5 treasureKeeper=enabled.
-Loaded Greedy Demon encounter: entry=75121 minDepth=1 spawn=1.00%+0.05%/depth cap=10.00% lootPools=27384/14755/84120.
-Shared Manastorm backend initialized.
-Loading transmog appearance collection cache....
-Loaded 44833 collected appearances into cache
-Loaded 108 collectible backpack appearances
-Calendar deletion of old events.
-mod-dungeon-clear: registered DungeonClear contexts (strategy/action/trigger/value) into all class registries of mod-playerbots.
-> Config: Found config value 'LogsDir' from environment variable 'AC_LOGS_DIR'.
-Update time diff: 111ms with 0 players online
-Last 500 diffs summary:
-|- Mean: 7ms
-|- Median: 1ms
-|- Percentiles (95, 99, max): 26ms, 33ms, 111ms
-Update time diff: 103ms with 0 players online
-Last 500 diffs summary:
-|- Mean: 10ms
-|- Median: 1ms
-|- Percentiles (95, 99, max): 36ms, 76ms, 103ms
-> Config: Missing property AuctionHouseBot.ReturnExpiredAuctionItemsToBot in config file /azerothcore/env/dist/etc/worldserver.conf or module config, add "AuctionHouseBot.ReturnExpiredAuctionItemsToBot = 0" to this file or define 'AC_AUCTION_HOUSE_BOT_RETURN_EXPIRED_AUCTION_ITEMS_TO_BOT' as an environment variable.
-WorldSocket::ReadHeaderHandler(): client 172.19.0.1 sent malformed packet (size: 768, cmd: 3760860928)
-Update time diff: 3799ms with 0 players online
-Last 500 diffs summary:
-|- Mean: 14ms
-|- Median: 1ms
-|- Percentiles (95, 99, max): 21ms, 62ms, 3799ms
-> Config: Missing property AuctionHouseBot.ReturnExpiredAuctionItemsToBot in config file /azerothcore/env/dist/etc/worldserver.conf or module config, add "AuctionHouseBot.ReturnExpiredAuctionItemsToBot = 0" to this file or define 'AC_AUCTION_HOUSE_BOT_RETURN_EXPIRED_AUCTION_ITEMS_TO_BOT' as an environment variable.
-> Config: Missing property AuctionHouseBot.ReturnExpiredAuctionItemsToBot in config file /azerothcore/env/dist/etc/worldserver.conf or module config, add "AuctionHouseBot.ReturnExpiredAuctionItemsToBot = 0" to this file or define 'AC_AUCTION_HOUSE_BOT_RETURN_EXPIRED_AUCTION_ITEMS_TO_BOT' as an environment variable.
-WorldSocket::ReadHeaderHandler(): client 172.19.0.1 sent malformed packet (size: 768, cmd: 3760860928)
-> Config: Missing property AuctionHouseBot.ReturnExpiredAuctionItemsToBot in config file /azerothcore/env/dist/etc/worldserver.conf or module config, add "AuctionHouseBot.ReturnExpiredAuctionItemsToBot = 0" to this file or define 'AC_AUCTION_HOUSE_BOT_RETURN_EXPIRED_AUCTION_ITEMS_TO_BOT' as an environment variable.
-WorldSocket::ReadHeaderHandler(): client 172.19.0.1 sent malformed packet (size: 5635, cmd: 29623553)
-WorldSocket::ReadHeaderHandler(): client 172.19.0.1 sent malformed packet (size: 15104, cmd: 65536)
-WorldSocket::ReadHeaderHandler(): client 172.19.0.1 sent malformed packet (size: 18245, cmd: 539959380)
-WorldSocket::ReadHeaderHandler(): client 172.19.0.1 sent malformed packet (size: 40436, cmd: 2727457845)
-WorldSocket::ReadHeaderHandler(): client 172.19.0.1 sent malformed packet (size: 30, cmd: 120001)
-WorldSocket::ReadHeaderHandler(): client 172.19.0.1 sent malformed packet (size: 768, cmd: 3759018752)
-WorldSocket::ReadHeaderHandler(): client 172.19.0.1 sent malformed packet (size: 20079, cmd: 543236212)
-WorldSocket::ReadHeaderHandler(): client 172.19.0.1 sent malformed packet (size: 4609, cmd: 22528)
-WorldSocket::ReadHeaderHandler(): client 172.19.0.1 sent malformed packet (size: 12346, cmd: 2824143874)
-WorldSocket::ReadHeaderHandler(): client 172.19.0.1 sent malformed packet (size: 0, cmd: 302007040)
-WorldSocket::ReadHeaderHandler(): client 172.19.0.1 sent malformed packet (size: 0, cmd: 50340608)
-WorldSocket::ReadHeaderHandler(): client 172.19.0.1 sent malformed packet (size: 32768, cmd: 4268894208)
-WorldSocket::ReadHeaderHandler(): client 172.19.0.1 sent malformed packet (size: 0, cmd: 1409181184)
-WorldSocket::ReadHeaderHandler(): client 172.19.0.1 sent malformed packet (size: 64286, cmd: 100663296)
-WorldSocket::ReadHeaderHandler(): client 172.19.0.1 sent malformed packet (size: 10801, cmd: 874777101)
-WorldSocket::ReadHeaderHandler(): client 172.19.0.1 sent malformed packet (size: 4113, cmd: 1364001792)
-WorldSocket::ReadHeaderHandler(): client 172.19.0.1 sent malformed packet (size: 19012, cmd: 1210929239)
-WorldSocket::ReadHeaderHandler(): client 172.19.0.1 sent malformed packet (size: 19026, cmd: 33573197)
-WorldSocket::ReadHeaderHandler(): client 172.19.0.1 sent malformed packet (size: 4114, cmd: 1364001792)
-WorldSocket::ReadHeaderHandler(): client 172.19.0.1 sent malformed packet (size: 16466, cmd: 1129601363)
-WorldSocket::ReadHeaderHandler(): client 172.19.0.1 sent malformed packet (size: 243, cmd: 65536)
-WorldSocket::ReadHeaderHandler(): client 172.19.0.1 sent malformed packet (size: 0, cmd: 50353152)
-WorldSocket::ReadHeaderHandler(): client 172.19.0.1 sent malformed packet (size: 20304, cmd: 1313818964)
+88 playerbots dungeon suggestions loaded in 4 ms

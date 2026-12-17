@@ -16,6 +16,7 @@
  */
 
 #include "Vehicle.h"
+#include "VehicleRules.h"
 #include "AreaDefines.h"
 #include "BattlefieldWG.h"
 #include "Log.h"
@@ -118,6 +119,7 @@ void Vehicle::Uninstall()
         return;
     }
     _status = STATUS_UNINSTALLING;
+    DropWalkers();
     LOG_DEBUG("vehicles", "Vehicle::Uninstall {}", _me->GetGUID().ToString());
     RemoveAllPassengers();
     _accessoriesInstalled = false;
@@ -401,6 +403,16 @@ bool Vehicle::AddPassenger(Unit* unit, int8 seatId)
     float x = veSeat->m_attachmentOffsetX;
     float y = veSeat->m_attachmentOffsetY;
     float z = veSeat->m_attachmentOffsetZ;
+    if (seat->first == 0 && HasDeck() && _deckHelm)
+        _deckHelm->GetPosition(x, y, z, o);
+    else if (auto* rules = unit->CustomData.Get<VehicleRules>("VehicleRules"); rules && rules->seat)
+        rules->seat->GetPosition(x, y, z, o);
+
+    if (Player* player = unit->ToPlayer())
+        if (player->m_movementInfo.transport.guid.IsCreatureOrVehicle())
+            if (Creature* old = ObjectAccessor::GetCreature(*player, player->m_movementInfo.transport.guid))
+                if (Vehicle* kit = old->GetVehicleKit())
+                    kit->RemoveWalker(player);
 
     unit->m_movementInfo.transport.pos.Relocate(x, y, z, o);
     unit->m_movementInfo.transport.time = 0;
@@ -529,6 +541,78 @@ void Vehicle::RemovePassenger(Unit* unit)
         _me->ToCreature()->AI()->PassengerBoarded(unit, seat->first, false);
 }
 
+Position Vehicle::BeginDeckExit(Player* player)
+{
+    // Send a transport spline from the old seat (possibly on a nested mount) to the deck.
+    // A fixed world destination would be astern by the time the rider landed.
+    float x, y, z, o;
+    player->GetPosition(x, y, z, o);
+    CalculatePassengerOffset(x, y, z, &o);
+    auto& transport = player->m_movementInfo.transport;
+    transport.Reset();
+    transport.guid = _me->GetGUID();
+    transport.pos.Relocate(x, y, z, o);
+    player->AddUnitMovementFlag(MOVEMENTFLAG_ONTRANSPORT);
+    AddWalker(player);
+
+    Position world = _me->GetPosition();
+    world.RelocateOffset(_landing);
+    return world;
+}
+
+bool Vehicle::CheckDeckMovement(Player* player, MovementInfo const& info, Position& world) const
+{
+    if (!_checkDeck || !_me->IsAlive() || !player->IsAlive() || player->IsBeingTeleported() ||
+        !player->InSamePhase(_me) || info.transport.seat != -1 || !info.transport.pos.IsPositionValid())
+        return false;
+
+    Position const& local = info.transport.pos;
+    world = _me->GetPosition();
+    world.RelocateOffset(local);
+    world.SetOrientation(world.GetOrientation());
+    // Allow some hull motion since the last client update. Never trust the packet's world position.
+    if (!world.IsPositionValid() || world.GetExactDist(&info.pos) > 12.0f || world.GetExactDist(player) > 12.0f)
+        return false;
+
+    return _checkDeck(_me->GetEntry(), local);
+}
+
+void Vehicle::AddWalker(Player* player)
+{
+    _walkers.insert(player->GetGUID());
+}
+
+void Vehicle::RemoveWalker(Player* player)
+{
+    _walkers.erase(player->GetGUID());
+    if (!player->GetVehicle() && player->m_movementInfo.transport.guid == _me->GetGUID())
+    {
+        player->m_movementInfo.RemoveMovementFlag(MOVEMENTFLAG_ONTRANSPORT);
+        player->m_movementInfo.transport.Reset();
+    }
+}
+
+std::vector<Player*> Vehicle::DeckWalkers() const
+{
+    std::vector<Player*> walkers;
+    for (ObjectGuid guid : _walkers)
+        if (Player* player = ObjectAccessor::GetPlayer(*_me, guid))
+            if (!player->GetVehicle() && player->HasUnitMovementFlag(MOVEMENTFLAG_ONTRANSPORT) &&
+                player->m_movementInfo.transport.guid == _me->GetGUID())
+                walkers.push_back(player);
+
+    return walkers;
+}
+
+void Vehicle::DropWalkers()
+{
+    _checkDeck = nullptr;
+    for (Player* player : DeckWalkers())
+        RemoveWalker(player);
+
+    _walkers.clear();
+}
+
 void Vehicle::RelocatePassengers()
 {
     ASSERT(_me->GetMap());
@@ -548,6 +632,15 @@ void Vehicle::RelocatePassengers()
             CalculatePassengerPosition(px, py, pz, &po);
             seatRelocation.emplace_back(passenger, Position(px, py, pz, po));
         }
+    }
+
+    for (Player* player : DeckWalkers())
+    {
+        Position world = _me->GetPosition();
+        world.RelocateOffset(player->m_movementInfo.transport.pos);
+        world.SetOrientation(world.GetOrientation());
+        player->m_movementInfo.pos = world;
+        seatRelocation.emplace_back(player, world);
     }
 
     for (auto const& pair : seatRelocation)

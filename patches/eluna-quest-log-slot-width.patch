@@ -1,0 +1,36 @@
+diff --git a/methods/AzerothCore/PlayerMethods.h b/methods/AzerothCore/PlayerMethods.h
+index e5b077f..31a131d 100644
+--- a/methods/AzerothCore/PlayerMethods.h
++++ b/methods/AzerothCore/PlayerMethods.h
+@@ -2817,3 +2817,3 @@ namespace LuaPlayer
+         // remove all quest entries for 'entry' from quest log
+-        for (uint8 slot = 0; slot < MAX_QUEST_LOG_SIZE; ++slot)
++        for (uint16 slot = 0; slot < MAX_QUEST_LOG_SIZE; ++slot)
+         {
+diff --git a/methods/CMangos/PlayerMethods.h b/methods/CMangos/PlayerMethods.h
+index 0df8fc9..4469792 100644
+--- a/methods/CMangos/PlayerMethods.h
++++ b/methods/CMangos/PlayerMethods.h
+@@ -2775,3 +2775,3 @@ namespace LuaPlayer
+         // remove all quest entries for 'entry' from quest log
+-        for (uint8 slot = 0; slot < MAX_QUEST_LOG_SIZE; ++slot)
++        for (uint16 slot = 0; slot < MAX_QUEST_LOG_SIZE; ++slot)
+         {
+diff --git a/methods/Mangos/PlayerMethods.h b/methods/Mangos/PlayerMethods.h
+index d15eef0..6a0ae85 100644
+--- a/methods/Mangos/PlayerMethods.h
++++ b/methods/Mangos/PlayerMethods.h
+@@ -2698,3 +2698,3 @@ namespace LuaPlayer
+         // remove all quest entries for 'entry' from quest log
+-        for (uint8 slot = 0; slot < MAX_QUEST_LOG_SIZE; ++slot)
++        for (uint16 slot = 0; slot < MAX_QUEST_LOG_SIZE; ++slot)
+         {
+diff --git a/methods/TrinityCore/PlayerMethods.h b/methods/TrinityCore/PlayerMethods.h
+index e44a976..b5c2ce0 100644
+--- a/methods/TrinityCore/PlayerMethods.h
++++ b/methods/TrinityCore/PlayerMethods.h
+@@ -2823,3 +2823,3 @@ namespace LuaPlayer
+         // remove all quest entries for 'entry' from quest log
+-        for (uint8 slot = 0; slot < MAX_QUEST_LOG_SIZE; ++slot)
++        for (uint16 slot = 0; slot < MAX_QUEST_LOG_SIZE; ++slot)
+         {

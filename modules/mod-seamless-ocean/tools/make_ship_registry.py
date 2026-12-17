@@ -5,6 +5,7 @@ The sail settings are vehicle action-bar spells (creature_template_spell of ever
   962002 Half Sail   aura: speed -50%, removes Furl Sails
   962003 Full Sail   removes both
   962004 Ship's Whistle: the item's on-use spell; never cast (item_seamless_ship_whistle handles the use)
+  962021 Ship Hearth: reusable return to the deployed deck (item_seamless_ship_hearth, item 961053).
 Item 961050 Ship's Whistle gets an Item.dbc row so the client shows its icon before the item cache fills.
 
 New client rows go to a copy of the current registry overlay (Data/Retail/RetailCasc.ini tables=); the client adds
@@ -31,6 +32,7 @@ lib = m.lib
 RETAIL = m.CLIENT_DATA / "Retail"
 INI = RETAIL / "RetailCasc.ini"
 SQL_FILE = m.HERE.parent / "data" / "sql" / "db-world" / "seamless_ship_spells.sql"
+HEARTH_ITEM, HEARTH_DISPLAY, HEARTH_SPELL = 961053, 6418, 962021
 WHISTLE_ITEM = 961050   # client item ids above ~5M fail to load (registry Item.dbc)
 WHISTLE_DISPLAY = 30959  # the orphan / Huffer's whistle
 NAME_MASK = 16712190     # the stock Name/Description Lang_Mask
@@ -55,6 +57,8 @@ SPELLS = [
      [(APPLY_AURA, MOD_DECREASE_SPEED, -50, 0), (REMOVE_AURA, 0, 0, FURL)]),
     (FULL, "Full Sail", ICON_WINDFURY, "Set every sail and sail at full speed.", "",
      [(REMOVE_AURA, 0, 0, FURL), (REMOVE_AURA, 0, 0, HALF)]),
+    (HEARTH_SPELL, "Ship Hearth", 189,
+     "Return to the deck of your summoned ship.", "", [(DUMMY, 0, 0, 0)]),
     (WHISTLE_SPELL, "Ship's Whistle", ICON_WINDFURY,
      "Calls your ship to you in deep water or at a dock. Use again to send it away.", "",
      [(DUMMY, 0, 0, 0)]),
@@ -67,7 +71,9 @@ def spell_row(db: lib.Dbc, spell) -> list[int]:
     row[0] = sid
     row[CAST_TIME], row[RANGE], row[ITEM_CLASS], row[SCHOOL] = INSTANT, SELF_RANGE, -1, 1
     row[ICON] = icon
-    if sid != WHISTLE_SPELL:
+    if sid == HEARTH_SPELL:
+        row[CAST_TIME], row[31] = 7, 31  # 8690 Hearthstone: 10 seconds, interruptible
+    if sid not in (WHISTLE_SPELL, HEARTH_SPELL):
         row[RECOVERY] = 1000
     if any(e[0] == APPLY_AURA for e in effects):
         row[DURATION] = INFINITE
@@ -92,7 +98,8 @@ def current_registry() -> tuple[Path, str]:
 def free_ids() -> None:
     cf = m.client_files()
     taken = [s[0] for s in SPELLS if m.client_dbc(cf, "Spell").get(s[0])]
-    taken += [WHISTLE_ITEM] if m.client_dbc(cf, "Item").get(WHISTLE_ITEM) else []
+    items = m.client_dbc(cf, "Item")
+    taken += [i for i in (WHISTLE_ITEM, HEARTH_ITEM) if items.get(i)]
     server = m.server_dbc("Spell")
     taken += [s[0] for s in SPELLS if server.get(s[0])]
     if taken:
@@ -106,14 +113,15 @@ def main() -> None:
     item = lib.Dbc((registry / "item.dbc").read_bytes())
     ours = {s[0] for s in SPELLS}
     spell.rows = [r for r in spell.rows if r[0] not in ours]  # rebuilding over an earlier install of ours
-    item.rows = [r for r in item.rows if r[0] != WHISTLE_ITEM]
+    item.rows = [r for r in item.rows if r[0] not in (WHISTLE_ITEM, HEARTH_ITEM)]
     free_ids()
     spell_rows = [spell_row(spell, s) for s in SPELLS]
     spell.rows.extend(spell_rows)
+    item.rows.append([HEARTH_ITEM, 15, 0, -1, -1, HEARTH_DISPLAY, 0, 0])
     item.rows.append([WHISTLE_ITEM, 15, 0, -1, -1, WHISTLE_DISPLAY, 0, 0])  # misc junk, no equip slot
     data = {"spell.dbc": spell.to_bytes(), "item.dbc": item.to_bytes()}
     revision = "seamless-ships-" + hashlib.sha256(data["spell.dbc"] + data["item.dbc"]).hexdigest()[:12]
-    print(f"registry {registry.name} -> {revision}: spells {sorted(ours)}, item {WHISTLE_ITEM}")
+    print(f"registry {registry.name} -> {revision}: spells {sorted(ours)}, items {WHISTLE_ITEM}, {HEARTH_ITEM}")
     if action != "install":
         return
 
