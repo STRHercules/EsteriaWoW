@@ -45,19 +45,40 @@ namespace
     constexpr uint32 kDraenorSea = 1471;
     constexpr float kDraenorShiftX = 14 * kTileSize, kDraenorShiftY = 11 * kTileSize; // tile row moves X, column Y
 
-    bool OnGarrisonTile(uint32 mapId, float x, float y)
+    // Retail position (x, y) at least `margin` yards inside the garrison tile: Frostwall 23,21, Lunarfall 31,28.
+    bool OnGarrisonTile(bool frostwall, float x, float y, float margin = 0.0f)
     {
-        bool frostwall = mapId == 1152 || mapId == 1330 || mapId == 1153; // Retail tile 23,21; Lunarfall's is 31,28
-        return std::floor(32 - x / kTileSize) == (frostwall ? 21 : 28) && std::floor(32 - y / kTileSize) == (frostwall ? 23 : 31);
+        float top = (32 - (frostwall ? 21 : 28)) * kTileSize, left = (32 - (frostwall ? 23 : 31)) * kTileSize;
+        return x <= top - margin && x > top - kTileSize + margin && y <= left - margin && y > left - kTileSize + margin;
+    }
+
+    bool IsFrostwallMap(uint32 mapId) { return mapId == 1152 || mapId == 1330 || mapId == 1153; }
+
+    bool CanCross(Player* player)
+    {
+        return !player->IsBeingTeleported() && player->IsAlive() && !player->GetVehicle() && !player->IsInFlight();
     }
 
     void ExitToDraenor(Player* player)
     {
-        if (!GarrisonMgr::IsGarrisonMap(player->GetMapId()) || player->IsBeingTeleported() || !player->IsAlive()
-            || player->GetVehicle() || player->IsInFlight() || OnGarrisonTile(player->GetMapId(), player->GetPositionX(), player->GetPositionY()))
+        if (!GarrisonMgr::IsGarrisonMap(player->GetMapId()) || !CanCross(player)
+            || OnGarrisonTile(IsFrostwallMap(player->GetMapId()), player->GetPositionX(), player->GetPositionY()))
             return;
         player->TeleportTo(kDraenorSea, player->GetPositionX() - kDraenorShiftX, player->GetPositionY() - kDraenorShiftY,
             player->GetPositionZ() + 0.5f, player->GetOrientation());
+    }
+
+    // The way back: the owner walking onto their own garrison's tile on Draenor goes into their garrison at the same
+    // spot. 20 yards in, so a player the exit just put at the tile's edge isn't sent straight back.
+    void EnterFromDraenor(Player* player, Garrison* garrison)
+    {
+        if (player->GetMapId() != kDraenorSea || !garrison || !CanCross(player))
+            return;
+        uint32 mapId = uint32(garrison->GetGarrisonMapID());
+        float x = player->GetPositionX() + kDraenorShiftX, y = player->GetPositionY() + kDraenorShiftY;
+        if (!GarrisonMgr::IsGarrisonMap(mapId) || !OnGarrisonTile(IsFrostwallMap(mapId), x, y, 20.0f))
+            return;
+        player->TeleportTo(mapId, x, y, player->GetPositionZ() + 0.5f, player->GetOrientation());
     }
 
     // gossip_menu_option rows of OptionType 22 (GOSSIP_OPTION_GARRISON_SHIPMENT), which 3.3.5 has no case for
@@ -491,7 +512,9 @@ public:
             return;
 
         ExitToDraenor(player);
-        if (Garrison* garrison = GarrisonRegistry::Get(player))
+        Garrison* garrison = GarrisonRegistry::Get(player);
+        EnterFromDraenor(player, garrison);
+        if (garrison)
             garrison->Update(diff);
     }
 
