@@ -12,11 +12,66 @@
  * more details.
  */
 
+#include "CityWarrant.h"
 #include "WildernessPouch.h"
 #include "WorldPvpRules.h"
 #include "WorldPvpWilderness.h"
 #include "gtest/gtest.h"
 #include <bit>
+
+TEST(WorldPvpRulesTest, CityOffensesExpireIndependentlyInAnyOrder)
+{
+    using namespace Acore::Crime;
+    Offenses offenses;
+    offenses.Record(false, TheftPoints, 120);
+    offenses.Record(true, MurderPoints, 100);
+    offenses.Record(false, AttemptPoints, 110);
+    EXPECT_EQ(offenses.Active(99).Points(), 14u);
+    EXPECT_EQ(offenses.Active(99).nextExpiry, 100u);
+    EXPECT_EQ(offenses.Active(100).Points(), 4u);
+    EXPECT_EQ(offenses.Active(100).murders, 0u);
+    EXPECT_EQ(offenses.Active(110).Points(), 3u);
+    EXPECT_EQ(offenses.Active(120).nextExpiry, 0u);
+    offenses.Record(true, MurderPoints, 200);
+    EXPECT_EQ(offenses.Active(121).Points(), 10u);
+}
+
+TEST(WorldPvpRulesTest, CityWatchScoresTheftWithoutCreatingMurders)
+{
+    using namespace Acore::Crime;
+    Warrant theft;
+    theft.theftPoints = 9;
+    EXPECT_EQ(theft.GuardResponse(), Response::None);
+    EXPECT_EQ(theft.Quote(250000).minutes, 0u);
+    theft.theftPoints = 10;
+    EXPECT_EQ(theft.GuardResponse(), Response::Confront);
+    theft.theftPoints = 12;
+    EXPECT_EQ(theft.Quote(0).fineGold, 8u);
+    EXPECT_EQ(theft.Quote(0).minutes, 6u);
+    theft.theftPoints = 30;
+    EXPECT_EQ(theft.GuardResponse(), Response::Pursue);
+    EXPECT_EQ(theft.murders, 0u);
+}
+
+TEST(WorldPvpRulesTest, CityWatchPursuitAndPenaltyCaps)
+{
+    using namespace Acore::Crime;
+    Warrant mixed{ 2, 9 };
+    EXPECT_EQ(mixed.GuardResponse(), Response::Confront);
+    ++mixed.theftPoints;
+    EXPECT_EQ(mixed.GuardResponse(), Response::Pursue);
+    Warrant murderer{ 3 };
+    EXPECT_EQ(murderer.GuardResponse(), Response::Pursue);
+    EXPECT_EQ(murderer.Quote(0).minutes, 14u);
+    EXPECT_EQ(murderer.Quote(250000).fineGold, 55u);
+    EXPECT_EQ(murderer.Quote(250000).minutes, 16u);
+    murderer.murders = 5;
+    EXPECT_EQ(murderer.Quote(750000).fineGold, 125u);
+    EXPECT_EQ(murderer.Quote(750000).minutes, 28u);
+    murderer.murders = 1000;
+    EXPECT_EQ(murderer.Quote(2500000).fineGold, 500u);
+    EXPECT_EQ(murderer.Quote(2500000).minutes, 60u);
+}
 
 TEST(WorldPvpRulesTest, VoluntaryHostilityRequiresBothOrdinaryPlayersToBeFlagged)
 {

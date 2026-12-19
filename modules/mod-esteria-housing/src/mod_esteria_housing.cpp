@@ -39,6 +39,9 @@
 #include "SpellScript.h"
 #include "Spell.h"
 #include "World.h"
+#include "WorldPvpEar.h"
+#include "WorldPvpRules.h"
+#include "Random.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "DBCStores.h"
@@ -2954,7 +2957,9 @@ namespace
         {
             std::string text;
             packet >> text;
-            if (text.rfind("adv\t", 0) == 0) // section 3 shares the commerce channel
+            if (text.rfind("pick\t", 0) == 0)
+                HandlePick(player, Split(text));
+            else if (text.rfind("adv\t", 0) == 0) // section 3 shares the commerce channel
                 HandleAdventure(player, Split(text));
             else if (text.rfind("col\t", 0) == 0) // and section 4
                 HandleCollection(player, Split(text));
@@ -3767,9 +3772,13 @@ namespace
             House* house = HouseOfInstance(map);
             if (!house) // The interior map is reserved for houses
                 return SendAway(player, false);
-            if (!MayEnter(player, *house)) // relogged into a house its owner has since closed to them
+            bool const picked = ConsumePick(player, *house);
+            if (!picked && !MayEnter(player, *house)) // relogged into a house its owner has since closed to them
                 return SendAway(player, true);
-            s_lastHouse[player->GetGUID()] = house->id;
+            if (!picked)
+                s_lastHouse[player->GetGUID()] = house->id;
+            else
+                s_lastHouse.erase(player->GetGUID());
             if (house->account == player->GetSession()->GetAccountId())
             {
                 CharacterDatabaseTransaction trans = CharacterDatabase.BeginTransaction();

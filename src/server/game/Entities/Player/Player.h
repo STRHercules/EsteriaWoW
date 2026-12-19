@@ -27,6 +27,7 @@
 #include "CharmInfo.h"
 #include "CharacterCache.h"
 #include "CinematicMgr.h"
+#include "CityWarrant.h"
 #include "DBCStores.h"
 #include "DatabaseEnvFwd.h"
 #include "EnumFlag.h"
@@ -912,6 +913,8 @@ enum PlayerLoginQueryIndex
     PLAYER_LOGIN_QUERY_LOAD_ESTERIA_TRAITS,
     PLAYER_LOGIN_QUERY_LOAD_ESTERIA_TRAIT_STATE,
     PLAYER_LOGIN_QUERY_LOAD_PICKPOCKET_EXPOSURE,
+    PLAYER_LOGIN_QUERY_LOAD_CITY_OFFENSES,
+    PLAYER_LOGIN_QUERY_CITY_CASE,
     MAX_PLAYER_LOGIN_QUERY
 };
 
@@ -1989,6 +1992,15 @@ public:
 
     PvPInfo pvpInfo;
     [[nodiscard]] bool IsWorldPvpWanted() const;
+    [[nodiscard]] Acore::Crime::Warrant GetCityWarrant();
+    [[nodiscard]] bool ReloadCityWarrant();
+    enum class CityCharge : uint8 { Evading = 5, BreakingAndEntering = 6 };
+    [[nodiscard]] bool RecordCityCharge(CityCharge charge);
+    [[nodiscard]] bool InCityCustody() const { return _cityCase.id != 0; }
+    [[nodiscard]] uint32 CityPrisonBlock() const { return _cityCase.block; }
+    void ChooseCityPenalty(uint64 id, bool pay);
+    void SendCityCase();
+    void RecordCityTheft(uint16 points, uint64 expiry) { _cityOffenses.Record(false, points, expiry); }
     [[nodiscard]] bool IsInActiveWilderness() const;
     void SetWorldPvpPickpocketExposure(uint64 expiresAt) { _pickpocketExposedUntil = expiresAt; }
     [[nodiscard]] bool IsOrdinarilyHostileInWorldPvp(Player const& opponent) const;
@@ -3291,6 +3303,40 @@ private:
     [[nodiscard]] bool HasWorldPvpBountyEncounter(Player const& opponent) const;
     std::unordered_map<ObjectGuid, WorldPvpEncounter> _worldPvpEncounters;
     void UpdateWorldPvpClient();
+    struct CityCase
+    {
+        enum State : uint8 { Choice, Serving, Paid, Releasing };
+        uint64 id = 0;
+        uint64 deadline = 0;
+        uint64 release = 0;
+        uint32 block = 0;
+        uint32 fine = 0;
+        uint32 duration = 0;
+        uint32 murders = 0;
+        uint32 theft = 0;
+        uint64 reward = 0;
+        State state = Choice;
+        bool transfer = false;
+        bool notified = false;
+        bool failed = false;
+    } _cityCase;
+    bool ReadCityCase(PreparedQueryResult result);
+    bool RefreshCityCase();
+    void BeginCityCase();
+    void UpdateCityCase();
+    void FailCityCase();
+    WorldLocation CityDestination();
+    bool TransferCityCase();
+    void UpdateCityWatch();
+    void StopCityWatch();
+    void PreviewCityPenalty();
+    ObjectGuid _cityGuard; // lead officer, also keeps pursuit cleanup active when enforcement is disabled
+    std::vector<ObjectGuid> _cityOfficers;
+    Position _cityPursuitStart;
+    Milliseconds _cityLostSince{};
+    bool _cityWarnedAgain = false;
+    Milliseconds _nextCityWatchCheck{};
+    Milliseconds _cityPursuitEnd{};
     void UpdateWildernessPvp();
     void ApplyWildernessDeathPenalty();
     void DropWildernessItem(Item& item);
@@ -3303,6 +3349,7 @@ private:
     uint64 _pickpocketExposedUntil = 0;
     bool _wildernessPvpActive = false;
     bool _wildernessFreebornKillingBlow = false;
+    Acore::Crime::Offenses _cityOffenses;
     bool _worldPvpDeathSettled = false;
     bool _pvpBeforeWilderness = false;
 

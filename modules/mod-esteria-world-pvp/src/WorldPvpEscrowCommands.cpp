@@ -27,6 +27,7 @@
 
 using namespace Acore::ChatCommands;
 void AddWorldPvpPickpocketCommands();
+void RefreshWorldPvpCrimeStatus(Player* player);
 
 namespace
 {
@@ -118,6 +119,15 @@ public:
 
     ChatCommandTable GetCommands() const override
     {
+        static ChatCommandTable wanted =
+        {
+            { "", WantedUsage, rbac::RBAC_PERM_COMMAND_DEV, Console::No },
+            { "show", ShowWanted, rbac::RBAC_PERM_COMMAND_DEV, Console::No },
+            { "set", SetWanted, rbac::RBAC_PERM_COMMAND_DEV, Console::No },
+            { "add", AddWanted, rbac::RBAC_PERM_COMMAND_DEV, Console::No },
+            { "murder", AddMurders, rbac::RBAC_PERM_COMMAND_DEV, Console::No },
+            { "clear", ClearWanted, rbac::RBAC_PERM_COMMAND_DEV, Console::No },
+        };
         static ChatCommandTable escrow =
         {
             { "post", HandlePost, rbac::RBAC_PERM_COMMAND_DEV, Console::No },
@@ -137,10 +147,134 @@ public:
             { "list", ListAuctionPouches, rbac::RBAC_PERM_COMMAND_DEV, Console::No },
             { "buy", BuyAuctionPouch, rbac::RBAC_PERM_COMMAND_DEV, Console::No },
         };
-        return { { "bountyescrow", escrow }, { "wilderness", wilderness }, { "bloodyauction", bloodyAuction } };
+        return { { "bountyescrow", escrow }, { "wilderness", wilderness }, { "bloodyauction", bloodyAuction },
+            { "wanted", wanted },
+            { "citypay", PayCityFine, rbac::RBAC_PERM_COMMAND_HELP, Console::No },
+            { "cityserve", ServeCityTime, rbac::RBAC_PERM_COMMAND_HELP, Console::No } };
     }
 
 private:
+    enum class WantedAction { Show, Set, Add, Murder, Clear };
+
+    static bool Wanted(ChatHandler* handler, Optional<PlayerIdentifier> const& who, WantedAction action, uint32 amount = 0)
+    {
+        WorldSession* session = handler->GetSession();
+        if (!session || session->GetSecurity() < SEC_GAMEMASTER)
+            return false;
+
+        Player* target = who ? who->GetConnectedPlayer() : handler->getSelectedPlayer();
+        if (!target || !target->IsInWorld() || target->IsBeingTeleported() || target->GetSession()->PlayerLogout())
+        {
+            handler->SendSysMessage("Name or select an online player who is not transferring or logging out.");
+            return true;
+        }
+        if (target != session->GetPlayer() && handler->HasLowerSecurity(target))
+            return false;
+
+        uint32 const guid = target->GetGUID().GetCounter();
+        if (action != WantedAction::Show)
+        {
+            if (target->InCityCustody() || !Acore::WorldPvp::CanUseBountyEscrow())
+            {
+                handler->SendSysMessage("Cannot edit a warrant during custody or while city persistence is unavailable.");
+                return true;
+            }
+
+            bool const murders = action == WantedAction::Murder;
+            if (amount > (murders ? 100u : 1000u) ||
+                (!amount && (murders || action == WantedAction::Add)))
+            {
+                handler->SendSysMessage("Use 1-1000 points or 1-100 murders. Use .wanted clear to reset.");
+                return true;
+            }
+
+            auto trans = CharacterDatabase.BeginTransaction();
+            if (action == WantedAction::Set || action == WantedAction::Clear)
+                trans->Append("UPDATE character_city_offense SET settled_at=UTC_TIMESTAMP() WHERE offender_guid={} "
+                    "AND settled_at IS NULL AND expires_at>UTC_TIMESTAMP()", guid);
+
+            // Sources 3 and 4 are test points and test murders. Keep real kill logs, theft receipts,
+            // PvP settings and bounty contracts untouched. One row per murder matches login and sentencing.
+            for (uint32 i = 0; i < (murders ? amount : uint32(amount != 0)); ++i)
+                trans->Append("INSERT INTO character_city_offense "
+                    "(offender_guid,victim_guid,source,receipt,points,occurred_at,expires_at) "
+                    "VALUES ({},0,{},UUID_SHORT(),{},UTC_TIMESTAMP(),UTC_TIMESTAMP()+INTERVAL 1 DAY)",
+                    guid, murders ? 4u : 3u, murders ? uint32(Acore::Crime::MurderPoints) : amount);
+
+            if (!CharacterDatabase.AsyncCommitTransaction(trans).m_future.get())
+            {
+                handler->SendSysMessage("Warrant transaction failed. Check .wanted show before retrying.");
+                return true;
+            }
+
+            if (!target->ReloadCityWarrant())
+            {
+                handler->SendSysMessage("Warrant saved but refresh failed. Relog the target before testing.");
+                return true;
+            }
+            RefreshWorldPvpCrimeStatus(target);
+        }
+
+        auto const warrant = target->GetCityWarrant();
+        using Acore::Crime::Response;
+        auto const response = warrant.GuardResponse();
+        handler->PSendSysMessage("{}: {} city points ({} murders, {} other points). Watch: {}. PvP Wanted: {}.",
+            target->GetName(), warrant.Points(), warrant.murders, warrant.theftPoints,
+            response == Response::Pursue ? "pursue" : response == Response::Confront ? "confront" : "none",
+            target->IsWorldPvpWanted() ? "yes" : "no");
+        if (target->InCityCustody())
+            handler->SendSysMessage("Currently in custody.");
+        else if (target->IsGameMaster())
+            handler->SendSysMessage("GM mode prevents arrest. Use .gm off on the target to test.");
+        return true;
+    }
+
+    static bool WantedUsage(ChatHandler* handler)
+    {
+        handler->SendSysMessage("City Watch: .wanted show [player], .wanted set <points> [player], "
+            ".wanted add <points> [player], .wanted murder <count> [player], .wanted clear [player].");
+        handler->SendSysMessage("Default: selected player or self. Confront at 10, pursue at 30. "
+            "Set and clear replace all active city charges. PvP flags and bounties are separate.");
+        return true;
+    }
+
+    static bool ShowWanted(ChatHandler* handler, Optional<PlayerIdentifier> who)
+    {
+        return Wanted(handler, who, WantedAction::Show);
+    }
+
+    static bool SetWanted(ChatHandler* handler, uint32 points, Optional<PlayerIdentifier> who)
+    {
+        return Wanted(handler, who, WantedAction::Set, points);
+    }
+
+    static bool AddWanted(ChatHandler* handler, uint32 points, Optional<PlayerIdentifier> who)
+    {
+        return Wanted(handler, who, WantedAction::Add, points);
+    }
+
+    static bool AddMurders(ChatHandler* handler, uint32 count, Optional<PlayerIdentifier> who)
+    {
+        return Wanted(handler, who, WantedAction::Murder, count);
+    }
+
+    static bool ClearWanted(ChatHandler* handler, Optional<PlayerIdentifier> who)
+    {
+        return Wanted(handler, who, WantedAction::Clear);
+    }
+
+    static bool PayCityFine(ChatHandler* handler, uint64 id)
+    {
+        handler->GetSession()->GetPlayer()->ChooseCityPenalty(id, true);
+        return true;
+    }
+
+    static bool ServeCityTime(ChatHandler* handler, uint64 id)
+    {
+        handler->GetSession()->GetPlayer()->ChooseCityPenalty(id, false);
+        return true;
+    }
+
     static bool ListAuctionPouches(ChatHandler* handler)
     {
         return Acore::WorldPvp::InteractWithBloodyAuctionHouse(*handler, 0);

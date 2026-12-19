@@ -285,6 +285,9 @@ void Map::LoadGridsInRange(Position const& center, float radius)
 
 bool Map::AddPlayerToMap(Player* player)
 {
+    if (CityPrisonBlock() != player->CityPrisonBlock())
+        return false;
+
     if (IsScriptedPrivateInstance() &&
         !IsScriptedPrivateMember(player->GetGUID()))
     {
@@ -755,6 +758,9 @@ struct ResetNotifier
 
 void Map::RemovePlayerFromMap(Player* player, bool remove)
 {
+    if (CityPrisonBlock())
+        _scriptedPrivateMembers.erase(player->GetGUID());
+
     UpdatePlayerZoneStats(player->GetZoneId(), MAP_INVALID_ZONE);
 
     player->GetThreatMgr().RemoveMeFromThreatLists(); // pussywizard: multithreading crashfix
@@ -2171,6 +2177,9 @@ Map::EnterState Map::CannotEnter(
     Player* player,
     bool /*loginCheck*/)
 {
+    if (player && CityPrisonBlock() != player->CityPrisonBlock())
+        return CANNOT_ENTER_INSTANCE_BIND_MISMATCH;
+
     if (IsScriptedPrivateInstance() &&
         (!player ||
          !IsScriptedPrivateMember(

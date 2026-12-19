@@ -90,13 +90,18 @@ void SendStatus(Player* player)
         player->GetPlayerSetting(CrimeSettingsSource, Notoriety).value, bounty,
         wantedUntil > now ? wantedUntil - now : 0);
 
+    auto const warrant = player->GetCityWarrant();
+    uint64 const nextChange = warrant.nextExpiry > now ? warrant.nextExpiry - now : 0;
     // Lifetime totals come from the ledgers so the window survives death clearing notoriety.
     Query(player, "S", Acore::StringFormat(
         "SELECT (SELECT COUNT(*) FROM character_world_pvp_murder_log WHERE killer_guid = {0}), "
         "(SELECT CAST(COALESCE(SUM(amount), 0) AS UNSIGNED) FROM character_world_pvp_pickpocket "
         "WHERE thief_guid = {0} AND settled = 1)", guid),
-        [header](Field* row)
-        { return Acore::StringFormat("{}\t{}\t{}", header, row[0].Get<uint64>(), row[1].Get<uint64>()); });
+        [header, warrant, nextChange](Field* row)
+        {
+            return Acore::StringFormat("{}\t{}\t{}\t{}\t{}\t{}", header, row[0].Get<uint64>(),
+                row[1].Get<uint64>(), warrant.Points(), warrant.murders, nextChange);
+        });
 }
 
 void SendBoard(Player* player)
@@ -117,7 +122,7 @@ void SendBoard(Player* player)
 
 void SendLog(Player* player)
 {
-    // Kinds: 1 murder, 2 theft, 3 failed theft. Times are seconds since the Unix epoch in UTC.
+    // Kinds: 1 murder, 2 theft, 3 failed theft, 5 evasion, 6 breaking and entering. Times are seconds since the Unix epoch in UTC.
     Query(player, "L", Acore::StringFormat(
         "SELECT 1, COALESCE(c.name, '?'), 0, 0, l.zone_id, "
         "CAST(TIMESTAMPDIFF(SECOND, '1970-01-01 00:00:00', l.occurred_at) AS UNSIGNED) AS t "
@@ -126,7 +131,10 @@ void SendLog(Player* player)
         "UNION ALL SELECT IF(p.amount > 0 OR p.item_guid > 0, 2, 3), COALESCE(c.name, '?'), p.amount, "
         "p.item_count, 0, CAST(TIMESTAMPDIFF(SECOND, '1970-01-01 00:00:00', p.attempted_at) AS UNSIGNED) "
         "FROM character_world_pvp_pickpocket p LEFT JOIN characters c ON c.guid = p.victim_guid "
-        "WHERE p.thief_guid = {0} AND p.settled = 1 ORDER BY t DESC LIMIT {1}",
+        "WHERE p.thief_guid = {0} AND p.settled = 1 "
+        "UNION ALL SELECT o.source, 'City Watch', 0, o.points, 0, "
+        "CAST(TIMESTAMPDIFF(SECOND, '1970-01-01 00:00:00', o.occurred_at) AS UNSIGNED) "
+        "FROM character_city_offense o WHERE o.offender_guid={0} AND o.source IN (5,6) ORDER BY t DESC LIMIT {1}",
         player->GetGUID().GetCounter(), RowLimit),
         [](Field* row)
         {
@@ -143,14 +151,27 @@ void SendLeaders(Player* player)
     Query(player, "T",
         "(SELECT 1, c.name, CAST(COUNT(*) AS UNSIGNED) AS v FROM character_world_pvp_murder_log l "
         "JOIN characters c ON c.guid = l.killer_guid AND c.deleteDate IS NULL "
-        "GROUP BY l.killer_guid, c.name ORDER BY v DESC LIMIT 10) "
+        "GROUP BY l.killer_guid, c.name ORDER BY v DESC,c.name LIMIT 10) "
         "UNION ALL (SELECT 2, c.name, CAST(SUM(p.amount) AS UNSIGNED) AS v FROM character_world_pvp_pickpocket p "
         "JOIN characters c ON c.guid = p.thief_guid AND c.deleteDate IS NULL WHERE p.settled = 1 AND p.amount > 0 "
-        "GROUP BY p.thief_guid, c.name ORDER BY v DESC LIMIT 10) "
+        "GROUP BY p.thief_guid, c.name ORDER BY v DESC,c.name LIMIT 10) "
         "UNION ALL (SELECT 3, c.name, CAST(SUM(b.amount) AS UNSIGNED) AS v FROM character_world_pvp_bounty b "
         "JOIN characters c ON c.guid = b.target_guid AND c.deleteDate IS NULL AND c.account <> b.sponsor_account "
         "WHERE b.state = 1 AND (b.expires_at IS NULL OR b.expires_at > UTC_TIMESTAMP()) "
-        "GROUP BY b.target_guid, c.name ORDER BY v DESC LIMIT 10)",
+        "GROUP BY b.target_guid, c.name ORDER BY v DESC,c.name LIMIT 10) "
+        "UNION ALL (SELECT 4, c.name, CAST(COUNT(*) AS UNSIGNED) AS v FROM character_city_case j "
+        "JOIN characters c ON c.guid=j.guid AND c.deleteDate IS NULL "
+        "GROUP BY j.guid,c.name ORDER BY v DESC,c.name LIMIT 10) "
+        // Service starts at release_at minus duration. Include elapsed offline time, never the
+        // decision window, the unpaid remainder of a sentence, or cases resolved by payment.
+        "UNION ALL (SELECT 5, c.name, CAST(SUM(LEAST(j.duration,GREATEST(0,CAST(UNIX_TIMESTAMP() AS SIGNED) "
+        "- CAST(j.release_at AS SIGNED) + CAST(j.duration AS SIGNED)))) AS UNSIGNED) AS v "
+        "FROM character_city_case j JOIN characters c ON c.guid=j.guid AND c.deleteDate IS NULL "
+        "WHERE j.paid=0 AND j.state<>2 GROUP BY j.guid,c.name HAVING v>0 ORDER BY v DESC,c.name LIMIT 10) "
+        "UNION ALL (SELECT 6, c.name, CAST(SUM(j.fine) AS UNSIGNED) AS v FROM character_city_case j "
+        "JOIN characters c ON c.guid=j.guid AND c.deleteDate IS NULL WHERE j.paid=1 OR j.state=2 "
+        "GROUP BY j.guid,c.name HAVING v>0 ORDER BY v DESC,c.name LIMIT 10) "
+        "ORDER BY 1,3 DESC,2",
         format);
 }
 
@@ -286,7 +307,11 @@ public:
         std::string_view const body = std::string_view(msg).substr(sizeof(Prefix) - 1);
         auto const tab = body.find('\t');
         std::string_view const command = body.substr(0, tab);
-        if (command == "status")
+        if (command == "custody")
+            player->SendCityCase();
+        else if ((command == "pay" || command == "serve") && tab != std::string_view::npos)
+            player->ChooseCityPenalty(Acore::StringTo<uint64>(body.substr(tab + 1)).value_or(0), command == "pay");
+        else if (command == "status")
             SendStatus(player);
         else if (command == "board")
             SendBoard(player);
@@ -314,6 +339,11 @@ public:
         return !IsCrimeAddon(lang, msg);
     }
 };
+}
+
+void RefreshWorldPvpCrimeStatus(Player* player)
+{
+    SendStatus(player);
 }
 
 void AddWorldPvpCrimeUi()

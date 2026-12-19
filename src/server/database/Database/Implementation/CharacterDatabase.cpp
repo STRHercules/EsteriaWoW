@@ -771,6 +771,78 @@ void CharacterDatabaseConnection::DoPrepareStatements()
         "WHERE b.state = 1 AND (b.expires_at IS NULL OR b.expires_at > UTC_TIMESTAMP()) "
         "GROUP BY c.guid, c.name ORDER BY SUM(b.amount) DESC, c.guid LIMIT 20",
         CONNECTION_ASYNC);
+    PrepareStatement(CHAR_INS_WORLD_PVP_MURDER_LOG,
+        "INSERT INTO character_world_pvp_murder_log (killer_guid, victim_guid, zone_id, occurred_at) "
+        "VALUES (?, ?, ?, UTC_TIMESTAMP())", CONNECTION_ASYNC);
+    // Keep this immediately after the log insert on the same transaction connection.
+    PrepareStatement(CHAR_INS_CITY_MURDER,
+        "INSERT INTO character_city_offense "
+        "(offender_guid, victim_guid, source, receipt, points, occurred_at, expires_at) "
+        "SELECT killer_guid, victim_guid, 1, id, ?, occurred_at, occurred_at + INTERVAL 1 DAY "
+        "FROM character_world_pvp_murder_log WHERE id = LAST_INSERT_ID()", CONNECTION_ASYNC);
+    PrepareStatement(CHAR_INS_CITY_THEFT,
+        "INSERT INTO character_city_offense "
+        "(offender_guid, victim_guid, source, receipt, points, occurred_at, expires_at) "
+        "SELECT thief_guid, victim_guid, 2, nonce, ?, attempted_at, attempted_at + INTERVAL 1 DAY "
+        "FROM character_world_pvp_pickpocket WHERE thief_account = ? AND victim_account = ? AND nonce = ? "
+        "AND settled = 1 ON DUPLICATE KEY UPDATE receipt = receipt", CONNECTION_ASYNC);
+    PrepareStatement(CHAR_SEL_CITY_AUTOMATIC_REWARD,
+        "SELECT CAST(COALESCE(SUM(amount), 0) AS UNSIGNED) FROM character_world_pvp_bounty "
+        "WHERE target_guid = ? AND sponsor_guid = 0 AND state = 1 AND expires_at > UTC_TIMESTAMP()",
+        CONNECTION_ASYNC);
+    PrepareStatement(CHAR_SEL_CITY_CASE,
+        "SELECT c.id, c.bed, c.decision_until, c.release_at, c.fine, c.duration, c.state, c.murders, "
+        "c.theft_points, c.reward, CAST(UNIX_TIMESTAMP() AS UNSIGNED) FROM (SELECT 1) seed "
+        "LEFT JOIN character_city_case c ON c.active_guid = ?",
+        CONNECTION_BOTH);
+    PrepareStatement(CHAR_SEL_CITY_CHARGES,
+        "SELECT CAST(COUNT(IF(source IN (1,4),1,NULL)) AS UNSIGNED), CAST(COALESCE(SUM(IF(source IN (2,3,5,6),points,0)),0) AS "
+        "UNSIGNED), CAST(COALESCE(MAX(id),0) AS UNSIGNED), CAST(COALESCE((SELECT SUM(amount) FROM "
+        "character_world_pvp_bounty WHERE target_guid=? AND sponsor_guid=0 AND state=1 AND "
+        "expires_at>UTC_TIMESTAMP()),0) AS UNSIGNED) FROM character_city_offense WHERE offender_guid=? AND "
+        "settled_at IS NULL AND expires_at>UTC_TIMESTAMP()",
+        CONNECTION_BOTH);
+    PrepareStatement(CHAR_FREE_CITY_BEDS,
+        "UPDATE character_city_case SET bed=NULL WHERE bed IS NOT NULL AND release_at<=UNIX_TIMESTAMP()",
+        CONNECTION_ASYNC);
+    PrepareStatement(CHAR_INS_CITY_CASE,
+        "INSERT INTO character_city_case (guid, bed, decision_until, release_at, duration, fine, murders, "
+        "theft_points, reward, last_offense) SELECT ?, MIN(slots.n), UNIX_TIMESTAMP()+30, UNIX_TIMESTAMP()+30+?, "
+        "?, ?, ?, ?, ?, ? FROM (SELECT 1 AS n UNION ALL SELECT bed+1 FROM character_city_case WHERE bed IS NOT "
+        "NULL) slots LEFT JOIN character_city_case taken ON taken.bed=slots.n WHERE taken.id IS NULL",
+        CONNECTION_ASYNC);
+    PrepareStatement(CHAR_SERVE_CITY_CASE,
+        "UPDATE character_city_case SET state=1, release_at=LEAST(decision_until,UNIX_TIMESTAMP())+duration WHERE "
+        "active_guid=? AND id=? AND state=0",
+        CONNECTION_ASYNC);
+    PrepareStatement(CHAR_PAY_CITY_CASE,
+        "UPDATE character_city_case c JOIN characters p ON p.guid=c.active_guid SET p.money=p.money-c.fine, "
+        "c.state=2, c.bed=NULL WHERE c.active_guid=? AND c.id=? AND c.state=0 AND "
+        "c.decision_until>UNIX_TIMESTAMP() AND p.money=? AND p.money>=c.fine AND p.deleteDate IS NULL",
+        CONNECTION_ASYNC);
+    PrepareStatement(CHAR_SEL_CITY_PAYMENT,
+        "SELECT c.state,p.money FROM character_city_case c JOIN characters p ON p.guid=c.guid WHERE c.guid=? AND "
+        "c.id=?",
+        CONNECTION_BOTH);
+    PrepareStatement(CHAR_SETTLE_CITY_OFFENSES,
+        "UPDATE character_city_offense o JOIN character_city_case c ON o.offender_guid=c.active_guid SET "
+        "o.settled_at=UTC_TIMESTAMP() WHERE c.id=? AND c.active_guid=? AND o.id<=c.last_offense AND o.settled_at "
+        "IS NULL",
+        CONNECTION_ASYNC);
+    PrepareStatement(CHAR_RETIRE_CITY_REWARD,
+        "UPDATE character_world_pvp_bounty SET state=5 WHERE target_guid=? AND sponsor_guid=0 AND state=1",
+        CONNECTION_ASYNC);
+    PrepareStatement(CHAR_RELEASE_CITY_CASE,
+        "UPDATE character_city_case SET state=3,bed=NULL,paid=?,settled_at=UTC_TIMESTAMP() WHERE active_guid=? "
+        "AND id=?",
+        CONNECTION_ASYNC);
+    PrepareStatement(CHAR_CLOSE_CITY_CASE,
+        "UPDATE character_city_case SET state=4 WHERE active_guid=? AND id=? AND state=3",
+        CONNECTION_ASYNC);
+    PrepareStatement(CHAR_SEL_CITY_OFFENSES,
+        "SELECT source, points, CAST(TIMESTAMPDIFF(SECOND, '1970-01-01', expires_at) AS UNSIGNED) "
+        "FROM character_city_offense WHERE offender_guid = ? AND settled_at IS NULL AND expires_at > UTC_TIMESTAMP()",
+        CONNECTION_BOTH);
     PrepareStatement(CHAR_INS_WORLD_PVP_PICKPOCKET,
         "INSERT INTO character_world_pvp_pickpocket "
         "(thief_account, victim_account, nonce, thief_guid, victim_guid, amount, "

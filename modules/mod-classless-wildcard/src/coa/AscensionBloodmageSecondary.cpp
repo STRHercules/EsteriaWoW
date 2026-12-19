@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 #include "AscensionPooledVitality.h"
 #include "CoAPort.h"
+#include "DBCStores.h"
 #include "ObjectAccessor.h"
 #include "Player.h"
 #include "Random.h"
@@ -806,6 +807,10 @@ class aura_ascension_bloodmage_female_worgen : public AuraScript
         Player* player = GetTarget()->ToPlayer();
         if (!player || !IsNativelyFemale(player) || player->getTransForm() != GetId())
             return;
+        // Keep the spell's Shadowfang appearance on clients without the optional female display.
+        if (!sCreatureDisplayInfoStore.LookupEntry(FemaleWorgenDisplay))
+            return;
+
         player->SetDisplayId(FemaleWorgenDisplay);
         HideFemaleWorgenHelm(player);
     }

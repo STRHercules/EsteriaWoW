@@ -4526,6 +4526,16 @@ AllowTwoSide.Interaction.Group = 0
 
 Esteria.WorldPvP.Enable = 0
 
+#    Esteria.CityWatch.Preview
+#        Requires WorldPvP. Capital guards pursue fugitives and show a non-binding penalty at contact.
+#        Test realms only. No wallet changes, sentence, teleport or settlement.
+Esteria.CityWatch.Preview = 0
+
+#    Esteria.CityWatch.Arrests
+#        Enables new arrests instead of preview. Requires WorldPvP, one character DB worker and no cluster.
+#        Existing cases recover and expire independently of this flag. Install both character updates first.
+Esteria.CityWatch.Arrests = 0
+
 #
 #    Esteria.WorldPvP.EarTrophies
 #        Description: Qualifying murders and eligible open-world killing blows award a dated trophy into carried bags.

@@ -220,6 +220,10 @@ bool LoginQueryHolder::Initialize()
     stmt->SetData(0, rawGUID);
     res &= SetPreparedQuery(PLAYER_LOGIN_QUERY_LOAD_CORPSE_LOCATION, stmt);
 
+    stmt = CharacterDatabase.GetPreparedStatement(CHAR_SEL_CITY_CASE);
+    stmt->SetData(0, rawGUID);
+    res &= SetPreparedQuery(PLAYER_LOGIN_QUERY_CITY_CASE, stmt);
+
     stmt = CharacterDatabase.GetPreparedStatement(CHAR_SEL_CHAR_SETTINGS);
     stmt->SetData(0, rawGUID);
     res &= SetPreparedQuery(PLAYER_LOGIN_QUERY_LOAD_CHARACTER_SETTINGS, stmt);
@@ -230,6 +234,10 @@ bool LoginQueryHolder::Initialize()
         stmt->SetData(0, m_guid.GetCounter());
         stmt->SetData(1, m_accountId);
         res &= SetPreparedQuery(PLAYER_LOGIN_QUERY_LOAD_PICKPOCKET_EXPOSURE, stmt);
+
+        stmt = CharacterDatabase.GetPreparedStatement(CHAR_SEL_CITY_OFFENSES);
+        stmt->SetData(0, m_guid.GetCounter());
+        res &= SetPreparedQuery(PLAYER_LOGIN_QUERY_LOAD_CITY_OFFENSES, stmt);
     }
 
     stmt = CharacterDatabase.GetPreparedStatement(CHAR_SEL_CHAR_PETS);
@@ -1295,6 +1303,12 @@ void WorldSession::HandlePlayerLoginFromDB(LoginQueryHolder const& holder)
 
     if (!pCurrChar->GetMap()->AddPlayerToMap(pCurrChar) || !pCurrChar->CheckInstanceLoginValid())
     {
+        if (pCurrChar->InCityCustody())
+        {
+            KickPlayer("Unable to restore city custody.", true);
+            return;
+        }
+
         AreaTriggerTeleport const* at = sObjectMgr->GetGoBackTrigger(pCurrChar->GetMapId());
         if (at)
             pCurrChar->TeleportTo(at->target_mapId, at->target_X, at->target_Y, at->target_Z, pCurrChar->GetOrientation());

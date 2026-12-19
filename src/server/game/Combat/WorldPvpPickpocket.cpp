@@ -154,6 +154,15 @@ bool Acore::WorldPvp::TryPlayerPickpocket(ChatHandler& handler, ObjectGuid victi
     settle->SetData(6, amount);
     trans->Append(settle);
 
+    uint16 const points = amount || item ? Acore::Crime::TheftPoints : Acore::Crime::AttemptPoints;
+    if (!inWilderness)
+    {
+        auto* offense = CharacterDatabase.GetPreparedStatement(CHAR_INS_CITY_THEFT);
+        offense->SetData(0, points);
+        bindReceipt(*offense, 1);
+        trans->Append(offense);
+    }
+
     if (mail)
     {
         auto* send = CharacterDatabase.GetPreparedStatement(CHAR_INS_WORLD_PVP_PICKPOCKET_MAIL);
@@ -225,7 +234,10 @@ bool Acore::WorldPvp::TryPlayerPickpocket(ChatHandler& handler, ObjectGuid victi
         thief.GetGlobalCooldownMgr().AddGlobalCooldown(spell, spell->StartRecoveryTime);
     thief.AddSpellAndCategoryCooldowns(spell, 0);
     thief.SetPlayerFlag(PLAYER_FLAGS_IN_PVP);
-    thief.SetWorldPvpPickpocketExposure(result->Fetch()[1].Get<uint64>());
+    uint64 const exposureEnd = result->Fetch()[1].Get<uint64>();
+    thief.SetWorldPvpPickpocketExposure(exposureEnd);
+    if (!inWilderness)
+        thief.RecordCityTheft(points, exposureEnd + DAY - 5 * MINUTE);
     thief.UpdatePvP(true, true);
     thief.UpdateFFAPvPState();
     thief.RemoveAurasByType(SPELL_AURA_MOD_STEALTH);
@@ -247,6 +259,8 @@ bool Acore::WorldPvp::TryPlayerPickpocket(ChatHandler& handler, ObjectGuid victi
         victimHandler.SendNotification("{} tried to pickpocket you.", thief.GetName());
     }
     handler.SendSysMessage("Pickpocketing revealed you and locked world PvP on for five minutes.");
+    if (!inWilderness)
+        handler.PSendSysMessage("City watch recorded {} point(s). Total: {}.", points, thief.GetCityWarrant().Points());
 
     return true;
 }

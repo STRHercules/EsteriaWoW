@@ -5703,6 +5703,9 @@ void Spell::HandleEffects(Unit* pUnitTarget, Item* pItemTarget, GameObject* pGOT
 
 SpellCastResult Spell::CheckCast(bool strict, uint32* /*param1*/, uint32* /*param2*/)
 {
+    if (Player const* player = m_caster->ToPlayer(); player && player->InCityCustody() && !IsTriggered())
+        return SPELL_FAILED_NOT_HERE;
+
     if (m_spellInfo->Id == Acore::WorldPvp::FenceStunSpell)
     {
         Player const* player = m_caster->ToPlayer();

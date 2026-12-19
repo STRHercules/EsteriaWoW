@@ -720,6 +720,9 @@ void WorldSession::HandleCancelTradeOpcode(WorldPacket& /*recvPacket*/)
 
 void WorldSession::HandleInitiateTradeOpcode(WorldPacket& recvPacket)
 {
+    if (GetPlayer()->InCityCustody())
+        return;
+
     ObjectGuid ID;
     recvPacket >> ID;
 

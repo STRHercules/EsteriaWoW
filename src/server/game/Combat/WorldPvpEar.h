@@ -29,6 +29,7 @@ inline constexpr std::array<EarReward, 4> EarRewards = {{
 }};
 inline constexpr EarReward FencePickpocketTool = {9510713, 3};
 inline constexpr EarReward FenceStunPowder = {951076, 1};
+inline constexpr EarReward FenceLockpick = {951077, 1};
 inline constexpr uint32 FenceStunSpell = 951070;
 
 void AwardEarTrophy(Player& killer, Player const& victim);

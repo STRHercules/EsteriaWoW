@@ -208,6 +208,8 @@ void WorldConfig::BuildConfigCache()
     SetConfigValue<bool>(CONFIG_ALLOW_TWO_SIDE_INTERACTION_CHANNEL, "AllowTwoSide.Interaction.Channel", false);
     SetConfigValue<bool>(CONFIG_ALLOW_TWO_SIDE_INTERACTION_GROUP, "AllowTwoSide.Interaction.Group", false);
     SetConfigValue<bool>(CONFIG_ESTERIA_WORLD_PVP, "Esteria.WorldPvP.Enable", false);
+    SetConfigValue<bool>(CONFIG_ESTERIA_CITY_WATCH_PREVIEW, "Esteria.CityWatch.Preview", false);
+    SetConfigValue<bool>(CONFIG_ESTERIA_CITY_WATCH_ARRESTS, "Esteria.CityWatch.Arrests", false);
     SetConfigValue<uint32>(CONFIG_ESTERIA_WILDERNESS_ZONE_COUNT, "Esteria.Wilderness.ZoneCount", 0);
     SetConfigValue<uint32>(CONFIG_ESTERIA_WILDERNESS_HOURS, "Esteria.Wilderness.Hours", 4);
     SetConfigValue<bool>(CONFIG_ESTERIA_WILDERNESS_GOLD_POUCHES, "Esteria.Wilderness.GoldPouches", false);

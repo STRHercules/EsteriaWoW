@@ -125,6 +125,20 @@ Map* MapInstanced::CreateInstanceForPlayer(const uint32 mapId, Player* player)
             return nullptr;
         }
 
+        if (uint32 block = player->CityPrisonBlock())
+        {
+            if (mapId != MAP_STORMWIND_STOCKADE)
+                return nullptr;
+
+            for (auto const& [instanceId, existing] : m_InstancedMaps)
+                if (existing->CityPrisonBlock() == block)
+                {
+                    existing->AdmitCityPrisoner(player->GetGUID());
+                    player->SetScriptedPrivateInstanceId(instanceId);
+                    return existing;
+                }
+        }
+
         uint32 id = player->GetScriptedPrivateInstanceId();
         if (id)
         {
@@ -253,6 +267,8 @@ InstanceMap* MapInstanced::CreateInstance(uint32 InstanceId, InstanceSave* save,
     if (privateInstance)
         map->SetScriptedPrivateOwner(player->GetScriptedPrivateOwner(), player->GetScriptedPrivateMembers(),
             player->LoadsScriptedPrivateDatabaseSpawns());
+    if (privateInstance && GetId() == MAP_STORMWIND_STOCKADE)
+        map->SetCityPrisonBlock(player->CityPrisonBlock());
     ASSERT(map->IsDungeon());
     m_InstancedMaps[InstanceId] = map;
 
@@ -279,7 +295,7 @@ InstanceMap* MapInstanced::CreateInstance(uint32 InstanceId, InstanceSave* save,
 
     map->OnCreateMap();
 
-    if (!save) // this is for sure a dungeon (assert above), no need to check here
+    if (!save && !map->CityPrisonBlock())
         sInstanceSaveMgr->AddInstanceSave(GetId(), InstanceId, difficulty);
 
     return map;

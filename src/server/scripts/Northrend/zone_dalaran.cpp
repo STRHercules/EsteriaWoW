@@ -23,6 +23,7 @@
 #include "ScriptedGossip.h"
 #include "TaskScheduler.h"
 #include "World.h"
+#include "WorldPvpRules.h"
 
 class npc_steam_powered_auctioneer : public CreatureScript
 {
@@ -457,6 +458,13 @@ public:
             if (!player || player->IsGameMaster() || player->IsBeingTeleported() || (player->GetPositionZ() > 670 && player->GetVehicle()) ||
                     // If player has Disguise aura for quest A Meeting With The Magister or An Audience With The Arcanist, do not teleport it away but let it pass
                     player->HasAnyAuras(SPELL_SUNREAVER_DISGUISE_FEMALE, SPELL_SUNREAVER_DISGUISE_MALE, SPELL_SILVER_COVENANT_DISGUISE_FEMALE, SPELL_SILVER_COVENANT_DISGUISE_MALE))
+                return;
+
+            // Give the city watch contact check priority over the enclave ejection spell.
+            if (player->InCityCustody() || (sWorld->getBoolConfig(CONFIG_ESTERIA_WORLD_PVP) &&
+                sWorld->getBoolConfig(CONFIG_ESTERIA_CITY_WATCH_ARRESTS) && Acore::WorldPvp::CanUseBountyEscrow() &&
+                !player->IsInCombat() && !player->GetVehicle() && !player->IsInFlight() &&
+                me->GetExactDist(player) <= 5.0f && player->GetCityWarrant().GuardResponse() != Acore::Crime::Response::None))
                 return;
 
             switch (me->GetEntry())

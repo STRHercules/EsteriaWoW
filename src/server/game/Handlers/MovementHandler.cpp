@@ -94,6 +94,12 @@ void WorldSession::HandleMoveWorldportAck()
     // while the player is in transit, for example the map may get full
     if (!newMap || newMap->CannotEnter(GetPlayer(), false))
     {
+        if (GetPlayer()->InCityCustody())
+        {
+            KickPlayer("City custody transfer failed. Reconnect to resume.", true);
+            return;
+        }
+
         LOG_ERROR("network.opcode", "Map {} could not be created for player {}, porting player to homebind", loc.GetMapId(), GetPlayer()->GetGUID().ToString());
         GetPlayer()->TeleportTo(GetPlayer()->m_homebindMapId, GetPlayer()->m_homebindX, GetPlayer()->m_homebindY, GetPlayer()->m_homebindZ, GetPlayer()->GetOrientation());
         return;
@@ -117,6 +123,12 @@ void WorldSession::HandleMoveWorldportAck()
 
     if (!GetPlayer()->GetMap()->AddPlayerToMap(GetPlayer()))
     {
+        if (GetPlayer()->InCityCustody())
+        {
+            KickPlayer("City custody transfer failed. Reconnect to resume.", true);
+            return;
+        }
+
         LOG_ERROR("network.opcode", "WORLD: failed to teleport player {} ({}) to map {} because of unknown reason!",
             GetPlayer()->GetName(), GetPlayer()->GetGUID().ToString(), loc.GetMapId());
         GetPlayer()->ResetMap();
@@ -659,6 +671,20 @@ bool WorldSession::VerifyMovementInfo(MovementInfo const& movementInfo, Player* 
 
 bool WorldSession::ProcessMovementInfo(MovementInfo& movementInfo, Unit* mover, Player* plrMover, WorldPacket& recvData)
 {
+    if (plrMover && plrMover->InCityCustody() && !plrMover->CityPrisonBlock() &&
+        (movementInfo.HasMovementFlag(MOVEMENTFLAG_ONTRANSPORT) ||
+            plrMover->GetExactDist(movementInfo.pos) > 0.01f))
+        return false;
+
+    if (plrMover && plrMover->CityPrisonBlock())
+    {
+        Position const& pos = movementInfo.pos;
+        if (movementInfo.HasMovementFlag(MOVEMENTFLAG_ONTRANSPORT | MOVEMENTFLAG_FLYING) ||
+            pos.GetPositionX() < 48.0f || pos.GetPositionX() > 215.0f || std::abs(pos.GetPositionY()) > 165.0f ||
+            pos.GetPositionZ() < -45.0f || pos.GetPositionZ() > -5.0f)
+            return false;
+    }
+
     Opcodes opcode = (Opcodes)recvData.GetOpcode();
     if (mover->IsPlayer() && !mover->GetVehicle() && movementInfo.HasMovementFlag(MOVEMENTFLAG_ONTRANSPORT) &&
         movementInfo.transport.guid.IsCreatureOrVehicle())

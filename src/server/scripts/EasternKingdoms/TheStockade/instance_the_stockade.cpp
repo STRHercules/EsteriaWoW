@@ -17,6 +17,10 @@
 
 #include "InstanceMapScript.h"
 #include "InstanceScript.h"
+#include "Map.h"
+#include "MotionMaster.h"
+#include "TaskScheduler.h"
+#include "TemporarySummon.h"
 
 class instance_the_stockade : public InstanceMapScript
 {
@@ -31,6 +35,55 @@ public:
     struct instance_the_stockade_InstanceMapScript : public InstanceScript
     {
         instance_the_stockade_InstanceMapScript(Map* map) : InstanceScript(map) { }
+
+        void OnPlayerEnter(Player* player) override
+        {
+            InstanceScript::OnPlayerEnter(player);
+            if (!instance->CityPrisonBlock() || _started)
+                return;
+
+            _started = true;
+            Patrol({ 82.0f, -2.0f, -26.0f }, { 160.0f, 1.0f, -26.0f });
+            Patrol({ 111.7f, -41.3f, -34.8f }, { 105.5f, -105.8f, -35.1f });
+            Patrol({ 110.5f, 42.9f, -34.8f }, { 108.5f, 82.4f, -34.9f });
+        }
+
+        void Update(uint32 diff) override
+        {
+            InstanceScript::Update(diff);
+            if (_started)
+                _patrols.Update(diff);
+        }
+
+    private:
+        void Patrol(Position start, Position end)
+        {
+            constexpr uint32 CityGuard = 68;
+            TempSummon* guard = instance->SummonCreature(CityGuard, start);
+            if (!guard)
+                return;
+
+            guard->SetReactState(REACT_PASSIVE);
+            guard->SetFaction(35);
+            guard->ReplaceAllNpcFlags(UNIT_NPC_FLAG_NONE);
+            guard->SetImmuneToAll(true);
+            guard->SetWalk(true);
+            _patrols.Schedule(Seconds(1), [this, id = guard->GetGUID(), start, end](TaskContext context)
+            {
+                if (Creature* watch = instance->GetCreature(id))
+                {
+                    if (watch->IsStopped())
+                    {
+                        Position const& target = watch->GetDistance(start) < watch->GetDistance(end) ? end : start;
+                        watch->GetMotionMaster()->MovePoint(1, target, FORCED_MOVEMENT_WALK, 0.0f, true, false);
+                    }
+                    context.Repeat(Seconds(3));
+                }
+            });
+        }
+
+        bool _started = false;
+        TaskScheduler _patrols;
     };
 };
 

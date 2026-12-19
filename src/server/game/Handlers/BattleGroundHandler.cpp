@@ -71,6 +71,9 @@ void WorldSession::SendBattleGroundList(ObjectGuid guid, BattlegroundTypeId bgTy
 
 void WorldSession::HandleBattlemasterJoinOpcode(WorldPacket& recvData)
 {
+    if (GetPlayer()->InCityCustody())
+        return;
+
     ObjectGuid guid;
     uint32 bgTypeId_;
     uint32 instanceId;
@@ -697,6 +700,9 @@ void WorldSession::HandleBattlefieldStatusOpcode(WorldPacket& /*recvData*/)
 
 void WorldSession::HandleBattlemasterJoinArena(WorldPacket& recvData)
 {
+    if (GetPlayer()->InCityCustody())
+        return;
+
     LOG_DEBUG("network", "WORLD: CMSG_BATTLEMASTER_JOIN_ARENA");
 
     ObjectGuid guid; // arena Battlemaster guid

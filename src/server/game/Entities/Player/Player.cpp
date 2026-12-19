@@ -1492,6 +1492,15 @@ void Player::SendTeleportAckPacket()
 
 bool Player::TeleportTo(uint32 mapid, float x, float y, float z, float orientation, uint32 options /*= 0*/, Unit* target /*= nullptr*/, bool newInstance /*= false*/)
 {
+    if (InCityCustody())
+    {
+        if (!_cityCase.transfer)
+            return false;
+
+        // Consume the permission before any hook can request another teleport.
+        _cityCase.transfer = false;
+    }
+
     ResetSlimeBounce();
     if (!MapMgr::IsValidMapCoord(mapid, x, y, z, orientation))
     {
@@ -1853,6 +1862,7 @@ void Player::RemoveFromWorld()
     // cleanup
     if (IsInWorld())
     {
+        StopCityWatch();
         ClearWorldPvpEncounters();
         ///- Release charmed creatures, unsummon totems and remove pets/guardians
         StopCastingCharm();
@@ -11491,7 +11501,8 @@ bool Player::BuyItemFromVendorSlot(ObjectGuid vendorguid, uint32 vendorslot, uin
         VendorItemData const* catalog = creature->GetVendorItems();
         VendorItem const* offer = catalog && vendorslot < catalog->GetItemCount() ? catalog->GetItem(vendorslot) : nullptr;
         if (!offer || offer->item != item ||
-            (item != Acore::WorldPvp::FencePickpocketTool.entry && item != Acore::WorldPvp::FenceStunPowder.entry))
+            (item != Acore::WorldPvp::FencePickpocketTool.entry && item != Acore::WorldPvp::FenceStunPowder.entry &&
+             item != Acore::WorldPvp::FenceLockpick.entry))
         {
             SendBuyError(BUY_ERR_CANT_FIND_ITEM, creature, item, 0);
             return false;

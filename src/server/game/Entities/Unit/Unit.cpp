@@ -988,6 +988,9 @@ void Unit::DealDamageMods(Unit const* victim, uint32& damage, uint32* absorb)
 
 uint32 Unit::DealDamage(Unit* attacker, Unit* victim, uint32 damage, CleanDamage const* cleanDamage, DamageEffectType damagetype, SpellSchoolMask damageSchoolMask, SpellInfo const* spellProto, bool durabilityLoss, bool /*allowGM*/, Spell const* damageSpell /*= nullptr*/)
 {
+    if (victim->IsPlayer() && victim->ToPlayer()->InCityCustody())
+        return 0;
+
     if (victim->IsCreature())
         if (auto* rules = victim->CustomData.Get<VehicleRules>("VehicleRules"); rules && rules->restrictedDamage &&
             (!spellProto || rules->allowedHit != spellProto || damagetype != SPELL_DIRECT_DAMAGE))
@@ -11221,6 +11224,8 @@ bool Unit::IsValidAttackTarget(Unit const* target, SpellInfo const* bySpell) con
 bool Unit::_IsValidAttackTarget(Unit const* target, SpellInfo const* bySpell, WorldObject const* obj) const
 {
     ASSERT(target);
+    if ((IsPlayer() && ToPlayer()->InCityCustody()) || (target->IsPlayer() && target->ToPlayer()->InCityCustody()))
+        return false;
 
     if (!sScriptMgr->CanUnitAttack(this, target, bySpell))
         return false;
@@ -14515,6 +14520,9 @@ bool Unit::HandleAuraRaidProcFromCharge(AuraEffect* triggeredByAura)
 
 void Unit::Kill(Unit* killer, Unit* victim, bool durabilityLoss, WeaponAttackType attackType, SpellInfo const* spellProto, Spell const* /*spell*/ /*= nullptr*/)
 {
+    if (victim->IsPlayer() && victim->ToPlayer()->InCityCustody())
+        return;
+
     if (victim->IsCreature() && killer != victim)
         if (auto* rules = victim->CustomData.Get<VehicleRules>("VehicleRules"); rules && rules->restrictedDamage &&
             (!spellProto || rules->allowedHit != spellProto))

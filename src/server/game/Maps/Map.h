@@ -292,6 +292,9 @@ public:
     // Native map semantics remain unchanged: ordinary world maps still use
     // instanceId=0. Only callers that explicitly prepare scripted-private
     // state may create a nonzero private copy.
+    uint32 CityPrisonBlock() const { return _cityPrisonBlock; }
+    void SetCityPrisonBlock(uint32 block) { _cityPrisonBlock = block; }
+    void AdmitCityPrisoner(ObjectGuid guid) { _scriptedPrivateMembers.insert(guid); }
     bool IsScriptedPrivateInstance() const;
     ObjectGuid GetScriptedPrivateOwner() const { return _scriptedPrivateOwner; }
     void SetScriptedPrivateOwner(ObjectGuid owner, std::set<ObjectGuid> const& members = {},
@@ -661,6 +664,7 @@ protected:
     // Scripted-private ownership lives on Map rather than InstanceMap so the
     // same isolation primitive can be used by opt-in open-world copies.
     bool _scriptedPrivateDatabaseSpawns = false;
+    uint32 _cityPrisonBlock = 0;
     ObjectGuid _scriptedPrivateOwner;
     std::set<ObjectGuid> _scriptedPrivateMembers;
     uint32 _scriptedPrivateUnloadDelay = 120000;

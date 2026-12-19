@@ -1,7 +1,64 @@
 # Esteria — Client & Gameplay Idea Backlog
 
 
+
+
+
+
+# Things to add to Ocean
+- NEW Fish (Future xpacs)
+- Visible Trade Routes to and from major ports/cities
+- Doodads to Ocean Floor (Grass, Kelp, Coral, etc)
+- Remove Invisible Wall between Pandaria and unnamed island
+  - Address back of the building missing textures
+- Restrict flying mounts over open ocean
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+# Housing Perks
+* Grant multiple benefits to owning a house such as;
+  - Housing Buffs | Similar to buffs players get from camping in wow: forever
+    * 'Cozy' - spend X amount of time inside your home, granting N% EXP Boost for N% Minutes/Hours.
+    * 'Home Cooked Meal' - eat a meal inside your own home, doubling its benefits
+    * 'Well Rested' - spent X amount of time lying on a bed inside their home, granting 5% to all stats
+
+
+
+
+
+- Camping
+
+
+
+
+
 - Locational Body Damage
+  * The player has bones, and the game knows which are which.. so we could possibly add some kind of damage system to the limbs/heads etc? How would this work?
 
 
 - Sickness/Disease

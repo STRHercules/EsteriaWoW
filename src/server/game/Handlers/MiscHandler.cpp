@@ -751,6 +751,9 @@ void WorldSession::HandleResurrectResponseOpcode(WorldPacket& recv_data)
 
 void WorldSession::HandleAreaTriggerOpcode(WorldPacket& recv_data)
 {
+    if (GetPlayer()->InCityCustody())
+        return;
+
     uint32 triggerId;
     recv_data >> triggerId;
 

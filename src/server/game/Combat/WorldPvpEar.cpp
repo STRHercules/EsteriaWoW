@@ -156,14 +156,15 @@ bool Acore::WorldPvp::CanBuyEarRewards(Player const& player)
 void Acore::WorldPvp::BuyEarReward(Player& buyer, uint32 entry)
 {
     bool const fenceTool = entry == FencePickpocketTool.entry;
-    bool const fencePowder = entry == FenceStunPowder.entry;
-    if (!(fenceTool ? CanBuyFenceTool(buyer) : fencePowder ? CanUseEarFence(buyer) : CanBuyEarRewards(buyer)))
+    EarReward const* fenceSupply = entry == FenceStunPowder.entry ? &FenceStunPowder :
+        entry == FenceLockpick.entry ? &FenceLockpick : nullptr;
+    if (!(fenceTool ? CanBuyFenceTool(buyer) : fenceSupply ? CanUseEarFence(buyer) : CanBuyEarRewards(buyer)))
         return;
 
     auto const offer = std::find_if(EarRewards.begin(), EarRewards.end(),
         [entry](EarReward const& reward) { return reward.entry == entry; });
     ItemTemplate const* itemTemplate = sObjectMgr->GetItemTemplate(entry);
-    if ((!fenceTool && !fencePowder && offer == EarRewards.end()) || !itemTemplate)
+    if ((!fenceTool && !fenceSupply && offer == EarRewards.end()) || !itemTemplate)
         return;
 
     ChatHandler handler(buyer.GetSession());
@@ -181,7 +182,7 @@ void Acore::WorldPvp::BuyEarReward(Player& buyer, uint32 entry)
         return;
     }
 
-    uint8 const price = fenceTool ? FencePickpocketTool.cost : fencePowder ? FenceStunPowder.cost : offer->cost;
+    uint8 const price = fenceTool ? FencePickpocketTool.cost : fenceSupply ? fenceSupply->cost : offer->cost;
     auto const cost = FindSpendableEars(buyer, price);
     if (cost.size() != price)
     {
@@ -194,7 +195,7 @@ void Acore::WorldPvp::BuyEarReward(Player& buyer, uint32 entry)
         return;
 
     reward->SetBinding(true);
-    bool const direct = fenceTool || fencePowder;
+    bool const direct = fenceTool || fenceSupply;
     auto mail = direct ? nullptr : MakeWorldPvpItemMail(buyer, *reward, "Wilderness trophy reward");
     uint32 const mailId = mail ? mail->messageID : 0;
     uint32 const buyerGuid = buyer.GetGUID().GetCounter();

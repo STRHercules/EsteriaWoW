@@ -1,0 +1,21 @@
+CREATE TABLE IF NOT EXISTS `character_city_case` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `guid` int unsigned NOT NULL,
+  `state` tinyint unsigned NOT NULL DEFAULT 0 COMMENT '0 choice, 1 serving, 2 paid, 3 releasing, 4 closed',
+  `active_guid` int unsigned GENERATED ALWAYS AS (IF(`state` < 4, `guid`, NULL)) STORED,
+  `bed` int unsigned DEFAULT NULL,
+  `decision_until` bigint unsigned NOT NULL,
+  `release_at` bigint unsigned NOT NULL,
+  `duration` int unsigned NOT NULL,
+  `fine` int unsigned NOT NULL,
+  `murders` int unsigned NOT NULL,
+  `theft_points` int unsigned NOT NULL,
+  `reward` bigint unsigned NOT NULL,
+  `last_offense` bigint unsigned NOT NULL,
+  `paid` tinyint unsigned NOT NULL DEFAULT 0,
+  `settled_at` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_city_active_case` (`active_guid`),
+  UNIQUE KEY `uq_city_bed` (`bed`),
+  KEY `idx_city_release` (`release_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

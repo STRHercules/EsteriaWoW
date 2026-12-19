@@ -5473,6 +5473,32 @@ bool Player::LoadFromDB(ObjectGuid playerGuid, CharacterDatabaseQueryHolder cons
             RelocateToHomebind();
     }
 
+    // Custody takes precedence over a stale dungeon bind or a transfer interrupted by logout.
+    if (!ReadCityCase(holder.GetPreparedResult(PLAYER_LOGIN_QUERY_CITY_CASE)))
+        return false;
+
+    if (InCityCustody())
+    {
+        if (map || m_transport || !m_taxi.empty())
+            return false;
+
+        // The arrest transaction saved the officer's location. Resume an outstanding offer or
+        // interrupted payment there. An expired sentence goes straight to the Stockades exit.
+        bool const street = !CityPrisonBlock() && mapEntry && mapEntry->IsWorldMap() &&
+            ((_cityCase.state == CityCase::Choice && _cityCase.deadline > uint64(GameTime::GetGameTime().count())) ||
+                _cityCase.state >= CityCase::Paid);
+        if (!street)
+        {
+            WorldLocation const destination = CityDestination();
+            mapId = destination.GetMapId();
+            Relocate(destination);
+        }
+        instanceId = 0;
+        map = sMapMgr->CreateMap(mapId, this);
+        if (!map || map->CityPrisonBlock() != CityPrisonBlock())
+            return false;
+    }
+
     // NOW player must have valid map
     // load the player's map here if it's not already loaded
     if (!map)
@@ -5804,6 +5830,15 @@ bool Player::LoadFromDB(ObjectGuid playerGuid, CharacterDatabaseQueryHolder cons
     _LoadCharacterSettings(holder.GetPreparedResult(PLAYER_LOGIN_QUERY_LOAD_CHARACTER_SETTINGS));
     if (PreparedQueryResult exposure = holder.GetPreparedResult(PLAYER_LOGIN_QUERY_LOAD_PICKPOCKET_EXPOSURE))
         SetWorldPvpPickpocketExposure(exposure->Fetch()[0].Get<uint64>());
+    if (PreparedQueryResult offenses = holder.GetPreparedResult(PLAYER_LOGIN_QUERY_LOAD_CITY_OFFENSES))
+    {
+        do
+        {
+            Field* row = offenses->Fetch();
+            uint8 const source = row[0].Get<uint8>();
+            _cityOffenses.Record(source == 1 || source == 4, row[1].Get<uint16>(), row[2].Get<uint64>());
+        } while (offenses->NextRow());
+    }
 
     LoadBodyShape(holder.GetPreparedResult(PLAYER_LOGIN_QUERY_LOAD_BODY_SHAPE));
     LoadRetailLook(holder.GetPreparedResult(PLAYER_LOGIN_QUERY_LOAD_RETAIL_LOOK));
@@ -7247,6 +7282,9 @@ bool Player::CheckInstanceLoginValid()
 {
     if (!GetMap())
         return false;
+
+    if (InCityCustody())
+        return GetMap()->CityPrisonBlock() == CityPrisonBlock() && !GetMap()->CannotEnter(this, true);
 
     if (!GetMap()->IsDungeon() || IsGameMaster())
         return true;

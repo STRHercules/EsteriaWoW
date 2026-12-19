@@ -453,6 +453,16 @@ void Player::Update(uint32 p_time)
 
     sScriptMgr->OnPlayerAfterUpdate(this, p_time);
     _digitalInventory.Update(p_time);
+
+    // A capture or release can remove the player from the current map.
+    if (IsInWorld() && !IsBeingTeleported())
+    {
+        if (InCityCustody())
+            UpdateCityCase();
+        else if (_cityGuard || sWorld->getBoolConfig(CONFIG_ESTERIA_CITY_WATCH_PREVIEW) ||
+            sWorld->getBoolConfig(CONFIG_ESTERIA_CITY_WATCH_ARRESTS))
+            UpdateCityWatch();
+    }
 }
 
 void Player::UpdateMirrorTimers()
@@ -1489,6 +1499,11 @@ bool Player::IsWorldPvpOpponent(Player const& opponent) const
         !(duel && duel->Opponent == &opponent && duel->State == DUEL_STATE_IN_PROGRESS);
 }
 
+Acore::Crime::Warrant Player::GetCityWarrant()
+{
+    return _cityOffenses.Active(GameTime::GetGameTime().count());
+}
+
 bool Player::IsWorldPvpWanted() const
 {
     PlayerSettingVector const* settings = FindPlayerSettings(Acore::WorldPvp::CrimeSettingsSource);
@@ -1812,17 +1827,24 @@ void Player::ClassifyWorldPvpKill(Player& victim)
     if (notoriety < std::numeric_limits<uint32>::max())
         UpdatePlayerSetting(CrimeSettingsSource, Notoriety, notoriety + 1);
     UpdatePlayerSetting(CrimeSettingsSource, WantedUntil, now + DAY);
-    // shortcut: unprepared insert keeps CharacterDatabase.h untouched; move to a prepared statement on next header change.
-    CharacterDatabase.Execute(Acore::StringFormat("INSERT INTO character_world_pvp_murder_log "
-        "(killer_guid, victim_guid, zone_id, occurred_at) VALUES ({}, {}, {}, UTC_TIMESTAMP())",
-        GetGUID().GetCounter(), victim.GetGUID().GetCounter(), GetZoneId()));
-    if (escrowAvailable && hunterAccount != victimAccount)
-    {
-        uint32 const offenderGuid = GetGUID().GetCounter();
-        CharacterDatabaseTransaction trans = CharacterDatabase.BeginTransaction();
-        trans->Append(PlayerSettingsStore::PrepareReplaceStatement(
-            offenderGuid, CrimeSettingsSource, *FindPlayerSettings(CrimeSettingsSource)));
+    uint32 const offenderGuid = GetGUID().GetCounter();
+    CharacterDatabaseTransaction trans = CharacterDatabase.BeginTransaction();
+    trans->Append(PlayerSettingsStore::PrepareReplaceStatement(
+        offenderGuid, CrimeSettingsSource, *FindPlayerSettings(CrimeSettingsSource)));
 
+    auto* log = CharacterDatabase.GetPreparedStatement(CHAR_INS_WORLD_PVP_MURDER_LOG);
+    log->SetData(0, offenderGuid);
+    log->SetData(1, victim.GetGUID().GetCounter());
+    log->SetData(2, GetZoneId());
+    trans->Append(log);
+
+    auto* offense = CharacterDatabase.GetPreparedStatement(CHAR_INS_CITY_MURDER);
+    offense->SetData(0, Acore::Crime::MurderPoints);
+    trans->Append(offense);
+
+    bool const updateReward = escrowAvailable && hunterAccount != victimAccount;
+    if (updateReward)
+    {
         auto* record = CharacterDatabase.GetPreparedStatement(CHAR_REC_WORLD_PVP_BOUNTY_MURDER);
         record->SetData(0, hunterAccount);
         record->SetData(1, victimAccount);
@@ -1837,10 +1859,17 @@ void Player::ClassifyWorldPvpKill(Player& victim)
         auto* bounty = CharacterDatabase.GetPreparedStatement(CHAR_UPSERT_WORLD_PVP_AUTOMATIC_BOUNTY);
         bounty->SetData(0, offenderGuid);
         trans->Append(bounty);
-        // Escrow requires one character DB worker, so a queued refresh reads after this transaction.
-        CharacterDatabase.CommitTransaction(trans);
-        Acore::WorldPvp::InvalidateBountyTarget(offenderGuid);
     }
+
+    if (!CharacterDatabase.AsyncCommitTransaction(trans).m_future.get())
+    {
+        GetDigitalInventory().DisconnectOnPersistenceFailure("Murder record could not be verified.");
+        return;
+    }
+
+    _cityOffenses.Record(true, Acore::Crime::MurderPoints, now + DAY);
+    if (updateReward)
+        Acore::WorldPvp::InvalidateBountyTarget(offenderGuid);
 
     SetPlayerFlag(PLAYER_FLAGS_IN_PVP);
     UpdatePvP(true, true);
@@ -1851,7 +1880,7 @@ void Player::ClassifyWorldPvpKill(Player& victim)
 void Player::SettleWorldPvpDeath(Player const* hunter)
 {
     using namespace Acore::WorldPvp;
-    if (_worldPvpDeathSettled || !sWorld->getBoolConfig(CONFIG_ESTERIA_WORLD_PVP))
+    if (InCityCustody() || _worldPvpDeathSettled || !sWorld->getBoolConfig(CONFIG_ESTERIA_WORLD_PVP))
         return;
 
     // Spirit of Redemption reports the original killing blow and later enters JustDied.

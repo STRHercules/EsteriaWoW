@@ -103,6 +103,8 @@ public:
     static void _addUnitStateMove(T* u) { u->AddUnitState(UNIT_STATE_FOLLOW_MOVE); }
 
     float GetFollowRange() const { return _range; }
+    void DisableCatchUpTeleport() { _allowCatchUpTeleport = false; }
+    bool AllowsCatchUpTeleport() const { return _allowCatchUpTeleport; }
 
 private:
     std::unique_ptr<PathGenerator> i_path;
@@ -115,6 +117,7 @@ private:
     ChaseAngle _angle;
     bool _inheritWalkState;
     bool _inheritSpeed;
+    bool _allowCatchUpTeleport = true;
 };
 
 #endif
