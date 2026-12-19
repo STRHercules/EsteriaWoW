@@ -48,7 +48,7 @@ import make_islands as mi  # noqa: E402
 import make_ocean_maps as mo  # noqa: E402
 import make_sea_map_ui as ui  # noqa: E402
 import make_world_art as wa  # noqa: E402
-from make_places import ALL, FOREVER, GARRISON_AREAS, LATER, ROUND2, rects, rows as place_rows  # noqa: E402
+from make_places import ALL, FOREVER, GARRISON_AREAS, GARRISONS, LATER, ROUND2, garrison_map_rows, rects, rows as place_rows  # noqa: E402
 from make_test_map import CLIENT_DATA, lib  # noqa: E402
 
 PATCH = CLIENT_DATA / ("Patch-" + "Z" * 40 + "WorldMapAreas.MPQ")  # sorts before ...WorldMapArt.MPQ
@@ -93,7 +93,8 @@ def taken(place) -> set[tuple[int, int]]:
 def minimap_lines(st) -> tuple[dict[str, str], dict[str, int]]:
     """Sea tile key -> our image, image -> Retail minimap FileDataID, for every frame tile a place shows in."""
     maids, want, images = {}, {}, {}
-    for line in place_rows():
+    # the garrison rows last: their own tile wins over Draenor's (open world and the six garrison maps)
+    for line in place_rows() + place_rows(None, GARRISONS) + garrison_map_rows():
         d, wdt, sx, sy, _i, x0, y0, x1, y1 = (int(v) if k else v for k, v in enumerate(line.split("  #")[0].split(";")))
         m = maids.setdefault(wdt, maid(st, wdt))
         for x in range(x0, x1 + 1):

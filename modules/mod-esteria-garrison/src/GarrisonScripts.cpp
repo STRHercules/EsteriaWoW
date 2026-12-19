@@ -59,12 +59,24 @@ namespace
         return !player->IsBeingTeleported() && player->IsAlive() && !player->GetVehicle() && !player->IsInFlight();
     }
 
+    // No loading screen: mod-seamless-ocean's SMSG_ESTERIA_SEAMLESS_TRANSFER (raw opcode, must match it and wowdecomp
+    // Client.cpp) arms the client for this one destination, mode 0 = stream the new tiles in; the stock far teleport
+    // that follows swaps the terrain in place and moves the kept player to the new frame's position. A client
+    // without the extension ignores it and shows the usual loading screen.
+    void SeamlessTeleport(Player* player, uint32 mapId, float x, float y, float z, float o)
+    {
+        WorldPacket data(0x54F, 4 + 1 + 1);
+        data << uint32(mapId) << uint8(0) << uint8(0);
+        player->SendDirectMessage(&data);
+        player->TeleportTo(mapId, x, y, z, o, TELE_TO_NOT_LEAVE_COMBAT | TELE_TO_NOT_UNSUMMON_PET);
+    }
+
     void ExitToDraenor(Player* player)
     {
         if (!GarrisonMgr::IsGarrisonMap(player->GetMapId()) || !CanCross(player)
             || OnGarrisonTile(IsFrostwallMap(player->GetMapId()), player->GetPositionX(), player->GetPositionY()))
             return;
-        player->TeleportTo(kDraenorSea, player->GetPositionX() - kDraenorShiftX, player->GetPositionY() - kDraenorShiftY,
+        SeamlessTeleport(player, kDraenorSea, player->GetPositionX() - kDraenorShiftX, player->GetPositionY() - kDraenorShiftY,
             player->GetPositionZ() + 0.5f, player->GetOrientation());
     }
 
@@ -78,7 +90,7 @@ namespace
         float x = player->GetPositionX() + kDraenorShiftX, y = player->GetPositionY() + kDraenorShiftY;
         if (!GarrisonMgr::IsGarrisonMap(mapId) || !OnGarrisonTile(IsFrostwallMap(mapId), x, y, 20.0f))
             return;
-        player->TeleportTo(mapId, x, y, player->GetPositionZ() + 0.5f, player->GetOrientation());
+        SeamlessTeleport(player, mapId, x, y, player->GetPositionZ() + 0.5f, player->GetOrientation());
     }
 
     // gossip_menu_option rows of OptionType 22 (GOSSIP_OPTION_GARRISON_SHIPMENT), which 3.3.5 has no case for
