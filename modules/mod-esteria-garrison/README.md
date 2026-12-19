@@ -49,8 +49,11 @@ All tools run on the host with the `ac-database` container and the Dev client.
 3d. **UI mipmaps** — `python tools/ui_mips.py retail` (before `pack`, which prefers `G:/garrison-build/retail-mipped`)
    and `python tools/ui_mips.py addon <handoff Blizzard_GarrisonUI\Art> G:/garrison-build/Blizzard_GarrisonUI/Art`
    (install that Art folder). Retail UI textures ship with one mip level and alias into jagged edges when drawn small.
-4. **WDT aliases** — the client's active registry `aliases.csv` (see `Data/Retail/RetailCasc.ini aliases=`) needs:
-   `876612;World\Maps\1152\1152.wdt`, `876623;...1153`, `879512;...1158`, `879360;...1159`, `1001652;...1330`, `1001653;...1331`.
+4. **WDTs (since 2026-12-19)** — the six maps show the rest of Draenor around the garrison, as on Retail. Their WDTs
+   come from `Patch-` + 31 Z + `GarrisonDraenor.MPQ` (mod-seamless-ocean `make_places.py wdts`), and the places
+   registry serves Draenor's tiles plus each map's own tile (`GARRISON_MAPS`). The active `aliases.csv` must NOT
+   list the six WDTs (876612, 876623, 879512, 879360, 1001652, 1001653): an alias wins over the MPQ and the map
+   shrinks back to its one tile.
 
 ## Applying
 

@@ -48,7 +48,7 @@ import make_islands as mi  # noqa: E402
 import make_ocean_maps as mo  # noqa: E402
 import make_sea_map_ui as ui  # noqa: E402
 import make_world_art as wa  # noqa: E402
-from make_places import ALL, FOREVER, ROUND2, rects, rows as place_rows  # noqa: E402
+from make_places import ALL, FOREVER, GARRISON_AREAS, LATER, ROUND2, rects, rows as place_rows  # noqa: E402
 from make_test_map import CLIENT_DATA, lib  # noqa: E402
 
 PATCH = CLIENT_DATA / ("Patch-" + "Z" * 40 + "WorldMapAreas.MPQ")  # sorts before ...WorldMapArt.MPQ
@@ -390,6 +390,11 @@ def main() -> None:
     retail_areas.update(zephras["areas"])  # Forever's names for its IDs (none of them is on a Retail place)
     areas_of_tile.update(zephras_tiles)
     used = place_areas(areas_of_tile)
+    draenor = LATER[0]
+    for (x, y), (title, parent, ids) in GARRISON_AREAS.items():  # tier areas: the garrison tiles, open world and maps
+        for a in ids:
+            used.setdefault(a, (x + draenor[6], y + draenor[7]))
+            retail_areas[str(a)] = {**retail_areas[str(a)], "AreaName_lang": title, "ParentAreaID": str(parent)}
     for a, g in list(used.items()):  # zones: a zone's own area may sit on no chunk
         p = int(retail_areas.get(str(a), {}).get("ParentAreaID", 0))
         while p and p not in used:
