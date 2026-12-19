@@ -33,7 +33,7 @@ from make_places import ALL, FOREVER, rects, rows  # noqa: E402
 from make_test_map import CLIENT_DATA, lib  # noqa: E402
 
 PROBE = Path(r"R:\Users\Zach\Documents\GitHub\wowdecomp\build\retail-satchel\Release\RetailAssetProbe.exe")
-PLACES_CSV = Path(r"G:\RetroportWork\great-sea\draenor\places.csv")  # every place + Draenor (151-row world)
+PLACES_CSV = Path(r"G:\RetroportWork\great-sea\draenor\places-garrisons.csv")  # every place + Draenor (151-row world)
 FOREVER_MASK = Path(r"G:\RetroportWork\great-sea\zephras\sink\zephras.mask")  # make_float_mask.py (sunk, 2026-12-14)
 # Forever is read from the local install (user, 2026-12-13: no CASC downloads for map data; the live build 1.60.1.71346,
 # because the old beta pin's CDN no longer serves Zephras's core tiles). The client's ForeverCasc.ini must name the same
