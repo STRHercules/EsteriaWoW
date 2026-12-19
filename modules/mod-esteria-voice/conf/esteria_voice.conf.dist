@@ -1,0 +1,36 @@
+[worldserver]
+
+###################################################################################################
+# mod-esteria-voice: proximity voice chat. Needs the relay (modules/mod-esteria-voice/relay) running.
+#
+#    EsteriaVoice.Enable
+#        Description: Work out who hears whom and send rosters to clients and routes to the relay.
+#        Default:     0 - (Disabled)
+#
+#    EsteriaVoice.Relay.PublicAddress
+#        Description: IPv4 address clients send voice to (the relay's public address).
+#        Default:     ""
+#
+#    EsteriaVoice.Relay.Port
+#        Description: Relay's public UDP voice port.
+#        Default:     3725
+#
+#    EsteriaVoice.Relay.ControlHost / EsteriaVoice.Relay.ControlPort
+#        Description: Where the worldserver sends routing updates. Keep this port off the internet.
+#        Default:     "127.0.0.1" / 3726
+#
+#    EsteriaVoice.Relay.Secret
+#        Description: Shared secret signing control messages; the relay's VOICE_RELAY_SECRET. At least 16 characters.
+#        Default:     ""
+#
+#    EsteriaVoice.Range
+#        Description: Hearing range in yards. Volume falls off with distance on the client.
+#        Default:     40
+
+EsteriaVoice.Enable = 0
+EsteriaVoice.Relay.PublicAddress = ""
+EsteriaVoice.Relay.Port = 3725
+EsteriaVoice.Relay.ControlHost = "127.0.0.1"
+EsteriaVoice.Relay.ControlPort = 3726
+EsteriaVoice.Relay.Secret = ""
+EsteriaVoice.Range = 40
