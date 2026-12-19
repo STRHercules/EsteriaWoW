@@ -12,6 +12,10 @@
  *
  * Opt-in comes from the client's CMSG_VOICE_SESSION_ENABLE (Enable Voice / Enable Microphone); the audience
  * (everyone, faction, party, guild, friends, off) is per character in esteria_voice_character.
+ *
+ * The EsteriaVoice addon (wowdecomp Addons/EsteriaVoice) uses addon whispers to self, prefix ESTVOICE:
+ *   ESTVOICE\tget               -> state\t<audience>\t<listening 0|1>\t<speaking 0|1>\t<banned 0|1>\t<hearing>
+ *   ESTVOICE\taudience\t<name>  -> state ... | err\t<reason>
  */
 
 #include "CharacterCache.h"
@@ -50,6 +54,7 @@ namespace
     constexpr uint32 RELAY_REFRESH_MS = 5000;    // relay drops a player it has not heard about for 15 s
     constexpr uint64 SESSION_BASE = 0x5650524F58000000ULL; // "VPROX" + guid counter
     constexpr char SESSION_NAME[] = "Proximity";
+    constexpr char ADDON_PREFIX[] = "ESTVOICE\t";
 
     enum Audience : uint8
     {
@@ -335,6 +340,50 @@ namespace
         }
     }
 
+    bool SetAudience(Player* player, std::string_view mode)
+    {
+        auto it = s_players.find(player->GetGUID());
+        auto name = std::find(AUDIENCE_NAMES.begin(), AUDIENCE_NAMES.end(), mode);
+        if (it == s_players.end() || name == AUDIENCE_NAMES.end())
+            return false;
+        it->second.audience = Audience(name - AUDIENCE_NAMES.begin());
+        CharacterDatabase.Execute("REPLACE INTO esteria_voice_character (guid, audience) VALUES ({}, {})", player->GetGUID().GetCounter(), uint8(it->second.audience));
+        return true;
+    }
+
+    void SendAddon(Player* player, std::string const& body)
+    {
+        WorldPacket data;
+        ChatHandler::BuildChatPacket(data, CHAT_MSG_WHISPER, LANG_ADDON, player, player, ADDON_PREFIX + body);
+        player->GetSession()->SendPacket(&data);
+    }
+
+    void SendState(Player* player)
+    {
+        auto it = s_players.find(player->GetGUID());
+        if (it == s_players.end())
+        {
+            SendAddon(player, "err\tVoice is not running on this realm.");
+            return;
+        }
+        SendAddon(player, Acore::StringFormat("state\t{}\t{}\t{}\t{}\t{}", AUDIENCE_NAMES[it->second.audience],
+            Listens(player, it->second) ? 1 : 0, Speaks(player, it->second) ? 1 : 0,
+            IsBanned(player->GetSession()->GetAccountId()) ? 1 : 0, it->second.roster.size()));
+    }
+
+    void HandleAddon(Player* player, std::string_view request)
+    {
+        if (request == "get")
+            SendState(player);
+        else if (request.substr(0, 9) == "audience\t")
+        {
+            if (SetAudience(player, request.substr(9)))
+                SendState(player);
+            else
+                SendAddon(player, "err\tUnknown audience.");
+        }
+    }
+
     bool LoadConfig()
     {
         s_config.enable = sConfigMgr->GetOption<bool>("EsteriaVoice.Enable", false);
@@ -404,7 +453,21 @@ public:
 class esteria_voice_players : public PlayerScript
 {
 public:
-    esteria_voice_players() : PlayerScript("esteria_voice_players", { PLAYERHOOK_ON_LOGIN, PLAYERHOOK_ON_LOGOUT }) { }
+    esteria_voice_players() : PlayerScript("esteria_voice_players", { PLAYERHOOK_ON_LOGIN, PLAYERHOOK_ON_LOGOUT, PLAYERHOOK_CAN_PLAYER_USE_PRIVATE_CHAT }) { }
+
+    bool OnPlayerCanUseChat(Player* player, uint32 type, uint32 language, std::string& msg, Player* receiver) override
+    {
+        if (language != LANG_ADDON || type != CHAT_MSG_WHISPER || receiver != player)
+            return true;
+        std::string_view view = msg;
+        if (view.substr(0, sizeof(ADDON_PREFIX) - 1) != ADDON_PREFIX)
+            return true;
+        if (s_config.enable)
+            HandleAddon(player, view.substr(sizeof(ADDON_PREFIX) - 1));
+        else
+            SendAddon(player, "err\tVoice is not running on this realm.");
+        return false;
+    }
 
     void OnPlayerLogin(Player* player) override
     {
@@ -480,15 +543,12 @@ public:
     static bool HandleAudience(ChatHandler* handler, std::string mode)
     {
         Player* player = handler->GetSession()->GetPlayer();
-        auto it = s_players.find(player->GetGUID());
-        auto name = std::find(AUDIENCE_NAMES.begin(), AUDIENCE_NAMES.end(), mode);
-        if (it == s_players.end() || name == AUDIENCE_NAMES.end())
+        if (!SetAudience(player, mode))
         {
             handler->SendSysMessage("Usage: .voice audience everyone|faction|party|guild|friends|off");
             return true;
         }
-        it->second.audience = Audience(name - AUDIENCE_NAMES.begin());
-        CharacterDatabase.Execute("REPLACE INTO esteria_voice_character (guid, audience) VALUES ({}, {})", player->GetGUID().GetCounter(), uint8(it->second.audience));
+        SendState(player);
         handler->PSendSysMessage("Voice audience set to {}.", mode);
         return true;
     }
