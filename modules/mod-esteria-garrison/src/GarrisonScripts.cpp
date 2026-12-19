@@ -31,11 +31,34 @@
 #include "SpellMgr.h"
 #include "WorldPacket.h"
 #include "WorldSession.h"
+#include <cmath>
 
 namespace
 {
     bool s_enabled = false;
     bool s_initialized = false;
+
+    // Esteria: the garrison maps show Draenor around their one Retail tile (client places registry, mod-seamless-ocean
+    // make_places.py GARRISON_MAPS). Walking off that tile puts the player on the open world's Draenor at the same
+    // spot, as Retail drops its garrison phase: sea 1471 holds Draenor at Retail tile + (11, 14), same heights.
+    constexpr float kTileSize = 533.33333f;
+    constexpr uint32 kDraenorSea = 1471;
+    constexpr float kDraenorShiftX = 14 * kTileSize, kDraenorShiftY = 11 * kTileSize; // tile row moves X, column Y
+
+    bool OnGarrisonTile(uint32 mapId, float x, float y)
+    {
+        bool frostwall = mapId == 1152 || mapId == 1330 || mapId == 1153; // Retail tile 23,21; Lunarfall's is 31,28
+        return std::floor(32 - x / kTileSize) == (frostwall ? 21 : 28) && std::floor(32 - y / kTileSize) == (frostwall ? 23 : 31);
+    }
+
+    void ExitToDraenor(Player* player)
+    {
+        if (!GarrisonMgr::IsGarrisonMap(player->GetMapId()) || player->IsBeingTeleported() || !player->IsAlive()
+            || player->GetVehicle() || player->IsInFlight() || OnGarrisonTile(player->GetMapId(), player->GetPositionX(), player->GetPositionY()))
+            return;
+        player->TeleportTo(kDraenorSea, player->GetPositionX() - kDraenorShiftX, player->GetPositionY() - kDraenorShiftY,
+            player->GetPositionZ() + 0.5f, player->GetOrientation());
+    }
 
     // gossip_menu_option rows of OptionType 22 (GOSSIP_OPTION_GARRISON_SHIPMENT), which 3.3.5 has no case for
     constexpr uint32 GOSSIP_SENDER_GARRISON_SHIPMENT = 0x4752;
@@ -467,6 +490,7 @@ public:
         if (!s_initialized)
             return;
 
+        ExitToDraenor(player);
         if (Garrison* garrison = GarrisonRegistry::Get(player))
             garrison->Update(diff);
     }
