@@ -56,13 +56,18 @@ LATER = [("Draenor", 842315, 11, 89, 30, 25, -2, 76, None)]
 GARRISONS = [("Draenor", 876623, 0, 0, 1, 1, -2, 76, [(23, 21)]), ("Draenor", 879360, 0, 0, 1, 1, -2, 76, [(31, 28)])]
 # The six garrison maps (mod-esteria-garrison) show the rest of Draenor around their tile, as on Retail (Map
 # ParentMapID 1116). Their WDTs come from our MPQ (`wdts`), marking Draenor's tiles too; the registry serves those from
-# Draenor at no shift, then the map's own tile from its own Retail WDT. Map -> (Retail WDT, its one tile).
+# Draenor, then the map's own tile from its own Retail WDT. Map -> (Retail WDT, its one Retail tile).
+# They sit in Draenor's own frame in the South-West Sea (Retail tile + GARRISON_FRAME = sea tile, the server's garrison
+# coordinates moved to match: mod-esteria-garrison sql/world/garrison_draenor_frame.sql), so a crossing changes no
+# coordinates and the client keeps every tile the two maps share (the `.seamless` manifests in the same MPQ).
 GARRISON_MAPS = {1152: (876612, (23, 21)), 1330: (1001652, (23, 21)), 1153: (876623, (23, 21)),
                  1158: (879512, (31, 28)), 1331: (1001653, (31, 28)), 1159: (879360, (31, 28))}
 # The tier areas on those tiles (Retail "$n's Garrison/Outpost/Fort", which 3.3.5 can't fill in): named and parented as
 # mod-esteria-garrison build_world_map.py names them, for make_place_maps.py.
 GARRISON_AREAS = {(23, 21): ("Frostwall", 7004, (7096, 7103, 7210)), (31, 28): ("Lunarfall", 7078, (7085, 7086, 7211))}
 GARRISON_PATCH = "Patch-" + "Z" * 31 + "GarrisonDraenor.MPQ"
+GARRISON_FRAME = ("SeamlessSouthWestSea", 11, 14)  # Draenor's row in the sea the server hands garrison players to (1471)
+GARRISON_SAME = {1153, 1159}  # tier 3: the open world shows the same garrison tile (GARRISONS), so it is shared too
 assert len(ALL) + len(FOREVER) + len(LATER) <= 31  # the client keeps a place's index in the top five bits of its object IDs
 # A removed place keeps its index unused, so the others' object IDs don't move. Forever places number after them all,
 # since both sources' objects share one ID space in the host map.
@@ -116,14 +121,18 @@ def rows(plans=None, places=None, mask: str = "") -> list[str]:
 def garrison_map_rows() -> list[str]:
     name, _wdt, gx, gy, w, h, dx, dy, tiles = LATER[0]
     (x0, y0, x1, y1), = rects(gx, gy, w, h, dx, dy, tiles)
+    _sea, fx, fy = GARRISON_FRAME
+    assert any(r.startswith(f"{_sea};{LATER[0][1]};{fx};{fy};") for r in rows(None, LATER)), "Draenor moved: fix GARRISON_FRAME"
     return [row for m, (wdt, (x, y)) in GARRISON_MAPS.items() for row in (
-        f"{m};{LATER[0][1]};0;0;{INDEX[name]};{x0};{y0};{x1};{y1}  # Draenor around garrison map {m}",
-        f"{m};{wdt};0;0;{INDEX[name]};{x};{y};{x};{y}  # garrison map {m}'s own tile")]
+        f"{m};{LATER[0][1]};{fx};{fy};{INDEX[name]};{x0};{y0};{x1};{y1}  # Draenor around garrison map {m}",
+        f"{m};{wdt};{fx};{fy};{INDEX[name]};{x};{y};{x};{y}  # garrison map {m}'s own tile")]
 
 
 def garrison_wdts(out: Path) -> None:
     """The garrison maps' WDTs as an MPQ: the client's prepared form of their Retail WDT (MVER 18, MPHD flags 0x0E,
-    MAIN 1 = tile, 2 = none) with Draenor's tiles marked too. Install it with the six WDT aliases removed."""
+    MAIN 1 = tile, 2 = none) with Draenor's tiles marked too, at Draenor's place in the South-West Sea, and per map a
+    `.seamless` manifest (wowdecomp Client.cpp ReadSeamlessManifest) naming the tiles identical to that sea's, which a
+    crossing keeps loaded. Install it with the six WDT aliases removed."""
     import struct
     lib = mo.lib
     cf = lib.ClientFiles(mo.base.CLIENT_DATA, HERE).open()
@@ -134,9 +143,13 @@ def garrison_wdts(out: Path) -> None:
     draenor = {(i % 64, i // 64) for i in range(4096) if any(struct.unpack_from("<8I", raw, at + i * 32)[:2])
                and x0 <= i % 64 <= x1 and y0 <= i // 64 <= y1}
     assert len(draenor) > 400, len(draenor)
+    sea, fx, fy = GARRISON_FRAME
     files = {}
     for m, (_wdt, tile) in GARRISON_MAPS.items():
-        main = b"".join(struct.pack("<2I", 1 if (i % 64, i // 64) in draenor | {tile} else 2, 0) for i in range(4096))
+        own = {(x + fx, y + fy) for x, y in draenor | {tile}}
+        shared = sorted((x + fx, y + fy) for x, y in draenor if (x, y) != tile or m in GARRISON_SAME)
+        files[f"World\\Maps\\{m}\\{m}.seamless"] = (f"parent {sea}\n" + "".join(f"{x} {y} -\n" for x, y in shared)).encode()
+        main = b"".join(struct.pack("<2I", 1 if (i % 64, i // 64) in own else 2, 0) for i in range(4096))
         files[f"World\\Maps\\{m}\\{m}.wdt"] = (b"REVM" + struct.pack("<2I", 4, 18) + b"DHPM" + struct.pack("<I", 32)
                                                + struct.pack("<8I", 0x0E, *[0] * 7) + b"NIAM" + struct.pack("<I", 32768)
                                                + main)

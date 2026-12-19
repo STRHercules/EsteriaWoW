@@ -15,6 +15,12 @@
 #include <list>
 #include <map>
 #include <memory>
+
+// Esteria: the garrison maps sit in Draenor's own frame in the South-West Sea (map 1471, Retail tile + (11, 14);
+// mod-seamless-ocean make_places.py GARRISON_FRAME), so Retail garrison coordinates move by these. The world data
+// moved with them (sql/world/garrison_draenor_frame.sql); a Retail literal in code is written as X - kGarrisonFrameX.
+constexpr float kGarrisonFrameX = 14 * 1600.0f / 3; // tile rows move X
+constexpr float kGarrisonFrameY = 11 * 1600.0f / 3; // tile columns move Y
 #include <optional>
 #include <unordered_map>
 #include <unordered_set>

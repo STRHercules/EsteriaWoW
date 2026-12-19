@@ -48,7 +48,7 @@ import make_islands as mi  # noqa: E402
 import make_ocean_maps as mo  # noqa: E402
 import make_sea_map_ui as ui  # noqa: E402
 import make_world_art as wa  # noqa: E402
-from make_places import ALL, FOREVER, GARRISON_AREAS, GARRISONS, LATER, ROUND2, garrison_map_rows, rects, rows as place_rows  # noqa: E402
+from make_places import ALL, FOREVER, GARRISON_AREAS, GARRISON_FRAME, GARRISON_MAPS, GARRISONS, LATER, ROUND2, garrison_map_rows, rects, rows as place_rows  # noqa: E402
 from make_test_map import CLIENT_DATA, lib  # noqa: E402
 
 PATCH = CLIENT_DATA / ("Patch-" + "Z" * 40 + "WorldMapAreas.MPQ")  # sorts before ...WorldMapArt.MPQ
@@ -408,6 +408,10 @@ def main() -> None:
 
     # Zone maps
     wma = lib.Dbc(cf.read("DBFilesClient\\WorldMapArea.dbc"))
+    _sea, fx, fy = GARRISON_FRAME
+    for row in wma.rows:  # the garrison maps' own maps (mod-esteria-garrison build_world_map.py) follow their frame
+        if row[1] in GARRISON_MAPS and lib.u2f(row[6]) > 0:  # LocTop still in Retail's frame (Draenor's is negative)
+            row[4:8] = [lib.f2u(lib.u2f(v) - d) for v, d in zip(row[4:8], (fx * TILE, fx * TILE, fy * TILE, fy * TILE))]
     wmt = lib.Dbc(cf.read("DBFilesClient\\WorldMapTransforms.dbc"))
     names = {wma.text(r[3]).lower() for r in wma.rows}
     zs, skipped = zones(set(have), set(clashes), areas_of_tile)

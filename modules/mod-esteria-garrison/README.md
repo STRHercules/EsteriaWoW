@@ -58,7 +58,13 @@ All tools run on the host with the `ac-database` container and the Dev client.
 ## Applying
 
 - acore_characters: `sql/characters/garrison_characters.sql` (create-if-missing only; safe to re-run).
-- acore_world: `sql/world/garrison_world.sql`, `sql/world/garrison_dbc_world.sql`, `sql/world/garrison_worldmap_world.sql` (all safe to re-run).
+- acore_world: `sql/world/garrison_world.sql`, `sql/world/garrison_dbc_world.sql`, `sql/world/garrison_worldmap_world.sql`,
+  then `sql/world/garrison_draenor_frame.sql` (all safe to re-run). The last moves every garrison coordinate into
+  Draenor's frame in sea 1471 (X - 14 tiles, Y - 11 tiles; `kGarrisonFrameX/Y` in `src/Garrison.h`), which the client's
+  garrison maps use: a crossing to Draenor keeps the same coordinates and is seamless. Write Retail coordinates in code
+  as `X - kGarrisonFrameX`.
+- acore_characters, world server stopped: `sql/characters/garrison_draenor_frame_characters.sql` (characters saved
+  inside a garrison before the move).
 - `etc/modules/esteria_garrison.conf` with `EsteriaGarrison.Enable = 1`.
 - Client: Wow.exe with `Extensions/Garrison`, the DBC patch, `patch-RetailGarrison-001.MPQ`, the aliases, both addons.
 

@@ -108,15 +108,15 @@ namespace
     // UWoW garrison_general.cpp spell_garrison_hearthstone (171253) landing spots, by garrison level
     Position const hearhstoneHorde[3] =
     {
-        {5560.4f, 4507.7f, 132.67f, 206.1f},         // Horde lvl1 map 1152
-        {5565.86f, 4593.5f, 140.893f, 2.332632f},    // Horde lvl2 spell 171325 map 1330
-        {5563.7f, 4599.9f, 141.71f, 131.75f},        // Horde lvl3 spell 171325 map 1153
+        {5560.4f - kGarrisonFrameX, 4507.7f - kGarrisonFrameY, 132.67f, 206.1f},         // Horde lvl1 map 1152
+        {5565.86f - kGarrisonFrameX, 4593.5f - kGarrisonFrameY, 140.893f, 2.332632f},    // Horde lvl2 spell 171325 map 1330
+        {5563.7f - kGarrisonFrameX, 4599.9f - kGarrisonFrameY, 141.71f, 131.75f},        // Horde lvl3 spell 171325 map 1153
     };
     Position const hearhstoneAlliance[3] =
     {
-        {1850.71f, 254.43f, 78.083f, 1.886526f},     // ALLiance lvl1 spell 158825
-        {1936.9f, 341.35f, 90.28f, 123.479f},        // Alliance lvl2
-        {1947.0f, 324.88f, 90.28f, 118.664f},        // Alliance lvl3
+        {1850.71f - kGarrisonFrameX, 254.43f - kGarrisonFrameY, 78.083f, 1.886526f},     // ALLiance lvl1 spell 158825
+        {1936.9f - kGarrisonFrameX, 341.35f - kGarrisonFrameY, 90.28f, 123.479f},        // Alliance lvl2
+        {1947.0f - kGarrisonFrameX, 324.88f - kGarrisonFrameY, 90.28f, 118.664f},        // Alliance lvl3
     };
 
     Position const& HearthstonePosition(Player* player, uint8 level)
@@ -581,15 +581,15 @@ void Garrison::Upgrade()
     {
         //< alliance
         case 444:   // 2 lvl
-            _owner->TeleportTo(_siteLevel->MapID, 1779.97f, 199.439f, 70.8068f, 0.3276943f);
+            _owner->TeleportTo(_siteLevel->MapID, 1779.97f - kGarrisonFrameX, 199.439f - kGarrisonFrameY, 70.8068f, 0.3276943f);
             break;
         case 6:     // 3 lvl
-            _owner->TeleportTo(_siteLevel->MapID, 1733.25f, 156.995f, 75.40f, 0.79f);
+            _owner->TeleportTo(_siteLevel->MapID, 1733.25f - kGarrisonFrameX, 156.995f - kGarrisonFrameY, 75.40f, 0.79f);
             break;
             //< horde
         case 445:   // 2 lvl
         case 259:   // 3 lvl
-            _owner->TeleportTo(_siteLevel->MapID, 5756.79f, 4493.11f, 132.311f, 2.862183f);
+            _owner->TeleportTo(_siteLevel->MapID, 5756.79f - kGarrisonFrameX, 4493.11f - kGarrisonFrameY, 132.311f, 2.862183f);
             break;
         default:
             _owner->TeleportTo(_siteLevel->MapID, _owner->GetPositionX(), _owner->GetPositionY(), _owner->GetPositionZ(), _owner->GetOrientation());
