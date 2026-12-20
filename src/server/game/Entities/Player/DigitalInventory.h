@@ -42,6 +42,8 @@ public:
     void Handle(WorldPacket& packet);
     void Update(uint32 diff);
     void ScheduleDeposit() { _scan = true; }
+    // An item that just reached the bags stays there long enough to be dragged, equipped or confirmed.
+    void HoldInBags(Item const* item);
     // Bags are only a staging area: frees one carried slot by moving a depositable item (never `keep`) into storage.
     bool MakeRoom(Item const* keep = nullptr, bool anyItem = false);
     uint32 Count(uint32 entry, Item const* skip = nullptr) const;
@@ -95,6 +97,7 @@ private:
     std::vector<uint32> _removedInventory;
     std::vector<uint32> _removedStorage;
     std::map<uint32, uint32> _pinned;
+    std::map<uint32, uint32> _fresh;
     uint32 _capacity = 256;
     uint32 _revision = 1;
     uint32 _sentRevision = 0;

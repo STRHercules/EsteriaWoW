@@ -41,6 +41,7 @@ namespace
     // Stored stacks merge up to this size regardless of the template stack limit.
     constexpr uint32 VirtualStackMax = 1000;
     constexpr size_t MaxTagLength = 24;
+    constexpr uint32 CarriedHoldTime = 30000;
     constexpr uint32 DefaultPageSize = 20;
     constexpr uint32 MaximumPageSize = 255;
     bool Enabled = false;
@@ -437,6 +438,13 @@ void DigitalInventory::Changed()
         ++_revision;
 }
 
+void DigitalInventory::HoldInBags(Item const* item)
+{
+    _scan = true;
+    if (_active)
+        _fresh[item->GetGUID().GetCounter()] = CarriedHoldTime;
+}
+
 bool DigitalInventory::DepositItem(Item* item)
 {
     if (!CanDeposit(item) || _items.size() >= _capacity)
@@ -544,7 +552,7 @@ Item* DigitalInventory::WithdrawItem(uint32 guid)
     // StoreItem applies ordinary binding, update fields and stack rules. No quest acquire/loss occurs.
     Item* stored = _owner.StoreItem(dest, item, true);
     if (stored)
-        _pinned[stored->GetGUID().GetCounter()] = 30000;
+        _pinned[stored->GetGUID().GetCounter()] = CarriedHoldTime;
     Changed();
     return stored;
 }
@@ -983,16 +991,19 @@ void DigitalInventory::Update(uint32 diff)
     if (_scope == Bank || !Enabled || !_active || _failed)
         return;
     _elapsed += diff;
-    for (auto itr = _pinned.begin(); itr != _pinned.end();)
+    auto expire = [diff](std::map<uint32, uint32>& held)
     {
-        if (itr->second <= diff)
-            itr = _pinned.erase(itr);
-        else
+        return std::erase_if(held, [diff](auto& entry)
         {
-            itr->second -= diff;
-            ++itr;
-        }
-    }
+            if (entry.second <= diff)
+                return true;
+            entry.second -= diff;
+            return false;
+        }) != 0;
+    };
+    expire(_pinned);
+    if (expire(_fresh))
+        _scan = true;
     // Any change saved elsewhere (mail, loot, the player save) still has to reach an open window.
     if (!_dirty && (_resend || _revision != _sentRevision))
         Send(0, 0, "");
@@ -1024,7 +1035,8 @@ void DigitalInventory::Update(uint32 diff)
                 return;
             if (actionItems.count(item->GetEntry()) && retained.insert(item->GetEntry()).second)
                 return;
-            if (!_pinned.count(item->GetGUID().GetCounter()))
+            uint32 const guid = item->GetGUID().GetCounter();
+            if (!_pinned.count(guid) && !_fresh.count(guid))
                 DepositItem(item);
         };
         for (uint8 slot = INVENTORY_SLOT_ITEM_START; slot < INVENTORY_SLOT_ITEM_END; ++slot)

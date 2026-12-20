@@ -2714,7 +2714,7 @@ Item* Player::StoreItem(ItemPosCountVec const& dest, Item* pItem, bool update)
         return nullptr;
 
     // Mail, trade and withdrawals land here too; the sweep moves them into storage a moment later.
-    _digitalInventory.ScheduleDeposit();
+    _digitalInventory.HoldInBags(pItem);
 
     Item* lastItem = pItem;
     for (ItemPosCountVec::const_iterator itr = dest.begin(); itr != dest.end();)
