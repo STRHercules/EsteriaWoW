@@ -196,7 +196,7 @@ void CliThread()
             // ===== Redirected input (pipe) =====
             if (!std::getline(std::cin, command))
             {
-                World::StopNow(SHUTDOWN_EXIT_CODE);
+                World::RequestStop();
                 break;
             }
         }
@@ -235,7 +235,7 @@ void CliThread()
         }
         else if (feof(stdin))
         {
-            World::StopNow(SHUTDOWN_EXIT_CODE);
+            World::RequestStop();
         }
     }
 }

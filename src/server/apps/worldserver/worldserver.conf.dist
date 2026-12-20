@@ -3773,6 +3773,18 @@ Wintergrasp.EssenceBothFactions = 0
 Wintergrasp.DeferShutdownTimer = 0
 
 #
+#     Shutdown.GracePeriod
+#         Description: Seconds players are warned, with an on-screen countdown, before the server stops.
+#                      Applies to every stop that names no time of its own: a system stop signal
+#                      (docker stop, Ctrl+C, service stop), .server exit and a 0 second shutdown.
+#                      It is skipped when nobody is online. Whatever stops the process must wait at
+#                      least this long plus the time to save (docker stop -t 180).
+#         Options:     10, 15, 30 or 60
+#         Default:     30
+
+Shutdown.GracePeriod = 30
+
+#
 ###################################################################################################
 
 ###################################################################################################

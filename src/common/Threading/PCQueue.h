@@ -98,7 +98,11 @@ public:
     // Graceful stop: waits for the queue to become empty before stopping consumers.
     void Shutdown()
     {
-        _shutdown = true;
+        {
+            // Under the lock, or a worker between its check and its wait misses this wake-up and never exits.
+            std::lock_guard<std::mutex> lock(_queueLock);
+            _shutdown = true;
+        }
         _condition.notify_all();
     }
 

@@ -108,7 +108,7 @@ private:
     uint32 _maxCoreStuckTimeInMs;
 };
 
-void SignalHandler(boost::system::error_code const& error, int signalNumber);
+void SignalHandler(boost::asio::signal_set& signals, boost::system::error_code const& error);
 void ClearOnlineAccounts();
 bool StartDB();
 void StopDB();
@@ -232,7 +232,7 @@ int main(int argc, char** argv)
 #if AC_PLATFORM == AC_PLATFORM_WINDOWS
     signals.add(SIGBREAK);
 #endif
-    signals.async_wait(SignalHandler);
+    signals.async_wait([&signals](boost::system::error_code const& error, int) { SignalHandler(signals, error); });
 
     // Start the Boost based thread pool
     int numThreads = sConfigMgr->GetOption<int32>("ThreadPool", 2);
@@ -410,6 +410,10 @@ int main(int argc, char** argv)
     sToCloud9Sidecar->Deinit();
 
     sLog->SetSynchronous();
+
+    // Save and log out everyone before anything else: a module that hangs below must not cost players their progress
+    sWorldSessionMgr->KickAll();
+    sWorldSessionMgr->UpdateSessions(1);
 
     sScriptMgr->OnShutdown();
 
@@ -610,7 +614,7 @@ void WorldUpdateLoop()
 
 #ifdef _WIN32
         if (m_ServiceStatus == 0)
-            World::StopNow(SHUTDOWN_EXIT_CODE);
+            World::RequestStop();
 
         while (m_ServiceStatus == 2)
             Sleep(1000);
@@ -624,10 +628,20 @@ void WorldUpdateLoop()
     WorldDatabase.WarnAboutSyncQueries(false);
 }
 
-void SignalHandler(boost::system::error_code const& error, int /*signalNumber*/)
+void SignalHandler(boost::asio::signal_set& signals, boost::system::error_code const& error)
 {
-    if (!error)
+    if (error)
+        return;
+
+    // The first signal starts the player countdown, a second one skips the rest of it
+    if (World::IsStopRequested())
+    {
         World::StopNow(SHUTDOWN_EXIT_CODE);
+        return;
+    }
+
+    World::RequestStop();
+    signals.async_wait([&signals](boost::system::error_code const& nextError, int) { SignalHandler(signals, nextError); });
 }
 
 void FreezeDetector::Handler(std::weak_ptr<FreezeDetector> freezeDetectorRef, boost::system::error_code const& error)

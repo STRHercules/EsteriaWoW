@@ -28,6 +28,7 @@ SOURCES = ("acore_world", "acore_characters", "acore_auth", "acore_playerbots")
 CLONE = {s: s.replace("acore_", "housing_dev_") for s in SOURCES}
 WORLD_PORT, AUTH_PORT = 8099, 3725
 WORLD, AUTH, NETWORK = "housing-stage", "housing-stage-auth", "esteriawow_ac-network"
+STOP_SECONDS = "180"  # the player countdown (Shutdown.GracePeriod) plus the final save
 
 
 def mysql(database="", sql=None, stdin=None, check=True):
@@ -190,7 +191,7 @@ def start(image, extra=()):
     etc, logs = OUT / "stage/etc", OUT / "stage/logs"
     pw = password()
     db = lambda name: "ac-database;3306;root;" + pw + ";" + CLONE[name]
-    world = ["docker", "run", "-d", "--name", WORLD, "--network", NETWORK, "-p", f"{WORLD_PORT}:{WORLD_PORT}",
+    world = ["docker", "run", "-d", "--name", WORLD, "--stop-timeout", STOP_SECONDS, "--network", NETWORK, "-p", f"{WORLD_PORT}:{WORLD_PORT}",
              "--volumes-from", "ac-worldserver:ro", "-v", f"{etc}:/azerothcore/env/dist/etc:rw",
              "-v", f"{logs}:/azerothcore/env/dist/logs:rw", "--entrypoint", "/azerothcore/env/dist/bin/worldserver",
              "-e", "AC_DATA_DIR=/azerothcore/env/dist/data", "-e", "AC_UPDATES_ENABLE_DATABASES=0",
@@ -223,6 +224,7 @@ def check():
 
 
 def stop():
+    subprocess.run(["docker", "stop", "-t", STOP_SECONDS, WORLD], capture_output=True)  # rm -f alone kills it unsaved
     for name in (WORLD, AUTH):
         subprocess.run(["docker", "rm", "-f", name], capture_output=True)
     print("removed", WORLD, AUTH)

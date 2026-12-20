@@ -115,6 +115,7 @@
 #include <cmath>
 
 std::atomic_long World::_stopEvent = false;
+std::atomic<bool> World::_stopRequested = false;
 uint8 World::_exitCode = SHUTDOWN_EXIT_CODE;
 uint32 World::m_worldLoopCounter = 0;
 
@@ -1511,6 +1512,15 @@ void World::_UpdateGameTime()
 
     Seconds elapsed = GameTime::GetGameTime() - lastGameTime;
 
+    if (_stopRequested && !_stopRequestHandled)
+    {
+        _stopRequestHandled = true;
+        // A countdown that already ends sooner keeps its own timer
+        if ((_shutdownMask & SHUTDOWN_MASK_IDLE) || !_shutdownTimer
+            || _shutdownTimer > getIntConfig(CONFIG_SHUTDOWN_GRACE_PERIOD))
+            ShutdownServ(0, 0, SHUTDOWN_EXIT_CODE);
+    }
+
     ///- if there is a shutdown timer
     if (!IsStopped() && _shutdownTimer > 0 && elapsed > 0s)
     {
@@ -1530,7 +1540,11 @@ void World::_UpdateGameTime()
         ///- ... else decrease it and if necessary display a shutdown countdown to the users
         else
         {
+            bool const beforeLastMinute = _shutdownTimer > MINUTE;
             _shutdownTimer -= elapsed.count();
+
+            if (beforeLastMinute && _shutdownTimer <= MINUTE)
+                ObjectAccessor::SaveAllPlayers();
 
             ShutdownMsg();
         }
@@ -1543,6 +1557,10 @@ bool World::RescheduleShutdownForWintergrasp()
 {
     uint32 const bufferMinutes = getIntConfig(CONFIG_WINTERGRASP_DEFER_SHUTDOWN);
     if (!bufferMinutes)
+        return false;
+
+    // Whoever sent the stop signal kills the process if it takes too long
+    if (_stopRequested)
         return false;
 
     // Idle shutdowns wait for an empty server anyway; don't interfere with them
@@ -1569,6 +1587,28 @@ bool World::RescheduleShutdownForWintergrasp()
     return true;
 }
 
+namespace
+{
+    /// Feeds the client's countdown popup (EsteriaShutdown addon): ESTSTOP\t<seconds>\t<kind>\t<reason>.
+    /// Addresses each player from themselves, so the addon can ignore the same message sent by anyone else.
+    void SendShutdownNotice(uint32 seconds, std::string const& kind, std::string const& reason = "",
+        Player* only = nullptr)
+    {
+        std::string const message = Acore::StringFormat("ESTSTOP\t{}\t{}\t{}", seconds, kind, reason.substr(0, 120));
+        auto send = [&message](Player* player)
+        {
+            WorldPacket data;
+            ChatHandler::BuildChatPacket(data, CHAT_MSG_WHISPER, LANG_ADDON, player, player, message);
+            player->SendDirectMessage(&data);
+        };
+
+        if (only)
+            send(only);
+        else
+            sWorldSessionMgr->DoForAllOnlinePlayers(send);
+    }
+}
+
 /// Shutdown the server
 void World::ShutdownServ(uint32 time, uint32 options, uint8 exitcode, std::string const& reason)
 {
@@ -1580,6 +1620,10 @@ void World::ShutdownServ(uint32 time, uint32 options, uint8 exitcode, std::strin
     _shutdownMask = options;
     _exitCode = exitcode;
     _shutdownReason = reason;
+
+    // Nobody online is ever dropped without the countdown
+    if (!time && !(options & SHUTDOWN_MASK_IDLE) && sWorldSessionMgr->GetActiveAndQueuedSessionCount())
+        time = getIntConfig(CONFIG_SHUTDOWN_GRACE_PERIOD);
 
     LOG_DEBUG("server.worldserver", "Server shutdown called with ShutdownMask {}, ExitCode {}, Time {}, Reason {}", ShutdownMask(options), ShutdownExitCode(exitcode), secsToTimeString(time), reason);
 
@@ -1596,6 +1640,10 @@ void World::ShutdownServ(uint32 time, uint32 options, uint8 exitcode, std::strin
     {
         _shutdownTimer = time;
         ShutdownMsg(true, nullptr, reason);
+
+        // The final save happens at logout; this one covers a process that is killed during the countdown
+        if (time <= MINUTE)
+            ObjectAccessor::SaveAllPlayers();
     }
 
     sScriptMgr->OnShutdownInitiate(ShutdownExitCode(exitcode), ShutdownMask(options));
@@ -1639,6 +1687,8 @@ void World::ShutdownMsg(bool show, Player* player, std::string const& reason)
 
         ServerMessageType msgid = (_shutdownMask & SHUTDOWN_MASK_RESTART) ? SERVER_MSG_RESTART_TIME : SERVER_MSG_SHUTDOWN_TIME;
         sWorldSessionMgr->SendServerMessage(msgid, str, player);
+        SendShutdownNotice(_shutdownTimer, (_shutdownMask & SHUTDOWN_MASK_RESTART) ? "restart" : "shutdown",
+            _shutdownReason, player);
         LOG_WARN("server.worldserver", "Server {} in {}", (_shutdownMask & SHUTDOWN_MASK_RESTART ? "restarting" : "shutdown"), str);
     }
 }
@@ -1650,12 +1700,20 @@ void World::ShutdownCancel()
     if (!_shutdownTimer || _stopEvent)
         return;
 
+    // The process is killed soon after a stop signal whatever we do, so this countdown has to finish
+    if (_stopRequested)
+    {
+        LOG_WARN("server.worldserver", "Ignored a shutdown cancel: the server was told to stop by the system.");
+        return;
+    }
+
     ServerMessageType msgid = (_shutdownMask & SHUTDOWN_MASK_RESTART) ? SERVER_MSG_RESTART_CANCELLED : SERVER_MSG_SHUTDOWN_CANCELLED;
 
     _shutdownMask = 0;
     _shutdownTimer = 0;
     _exitCode = SHUTDOWN_EXIT_CODE;                       // to default value
     sWorldSessionMgr->SendServerMessage(msgid);
+    SendShutdownNotice(0, "cancel");
 
     LOG_DEBUG("server.worldserver", "Server {} cancelled.", (_shutdownMask & SHUTDOWN_MASK_RESTART ? "restart" : "shuttingdown"));
 

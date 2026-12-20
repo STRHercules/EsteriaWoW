@@ -162,6 +162,10 @@ void ScriptMgr::Unload()
         }
 
         ScriptRegistry<typename Info::type>::ScriptPointerList.clear();
+
+        // Objects freed later, at process exit, still call their hooks
+        for (auto& hooks : ScriptRegistry<typename Info::type>::EnabledHooks)
+            hooks.clear();
     });
 
     delete[] SpellSummary;

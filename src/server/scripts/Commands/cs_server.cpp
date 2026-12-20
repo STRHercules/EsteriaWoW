@@ -527,7 +527,7 @@ public:
     static bool HandleServerExitCommand(ChatHandler* handler)
     {
         handler->SendSysMessage(LANG_COMMAND_EXIT);
-        World::StopNow(SHUTDOWN_EXIT_CODE);
+        sWorld->ShutdownServ(0, 0, SHUTDOWN_EXIT_CODE);
         return true;
     }
 

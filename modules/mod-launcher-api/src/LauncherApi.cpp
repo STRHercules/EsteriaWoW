@@ -186,8 +186,13 @@ namespace
             running_ = false;
             if (acceptor_)
             {
+#ifndef _WIN32
+                // On Linux close() does not wake the thread waiting in accept(), so the join below would never end
+                ::shutdown(acceptor_->native_handle(), SHUT_RDWR);
+#else
                 boost::system::error_code ignored;
                 acceptor_->close(ignored);
+#endif
             }
             if (listener_.joinable())
                 listener_.join();

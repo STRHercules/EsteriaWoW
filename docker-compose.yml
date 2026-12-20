@@ -67,6 +67,8 @@ services:
     stdin_open: true
     tty: true
     restart: no
+    # The player countdown (Shutdown.GracePeriod) plus the final save; the default 10 seconds kills it unsaved
+    stop_grace_period: 3m
     env_file:
         ${DOCKER_AC_ENV_FILE:-conf/dist/env.ac}
     environment:

@@ -631,6 +631,8 @@ void WorldConfig::BuildConfigCache()
     SetConfigValue<bool>(CONFIG_WINTERGRASP_KICK_VOA_PLAYERS, "Wintergrasp.KickVoAPlayers", true, ConfigValueCache::Reloadable::No);
     SetConfigValue<bool>(CONFIG_WINTERGRASP_ESSENCE_BOTH_FACTIONS, "Wintergrasp.EssenceBothFactions", false);
     SetConfigValue<uint32>(CONFIG_WINTERGRASP_DEFER_SHUTDOWN, "Wintergrasp.DeferShutdownTimer", 0);
+    SetConfigValue<uint32>(CONFIG_SHUTDOWN_GRACE_PERIOD, "Shutdown.GracePeriod", 30, ConfigValueCache::Reloadable::Yes,
+        [](uint32 const& value) { return value == 10 || value == 15 || value == 30 || value == 60; }, "10, 15, 30 or 60");
 
     SetConfigValue<uint32>(CONFIG_BIRTHDAY_TIME, "BirthdayTime", 1222964635);
     SetConfigValue<bool>(CONFIG_MINIGOB_MANABONK, "Minigob.Manabonk.Enable", true);

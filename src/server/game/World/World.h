@@ -198,6 +198,9 @@ public:
     static uint8 GetExitCode() { return _exitCode; }
     static void StopNow(uint8 exitcode) { _stopEvent = true; _exitCode = exitcode; }
     static bool IsStopped() { return _stopEvent; }
+    /// Stop after the player countdown. Safe from any thread: the world thread picks it up on its next update.
+    static void RequestStop() { _stopRequested = true; }
+    static bool IsStopRequested() { return _stopRequested; }
 
     void Update(uint32 diff) override;
 
@@ -279,8 +282,10 @@ private:
     WorldConfig _worldConfig;
 
     static std::atomic_long _stopEvent;
+    static std::atomic<bool> _stopRequested;
     static uint8 _exitCode;
     uint32 _shutdownTimer;
+    bool _stopRequestHandled = false;
     uint32 _shutdownMask;
     std::string _shutdownReason;
 
