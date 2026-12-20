@@ -39,10 +39,10 @@ namespace
 
     constexpr bool IsCentaur(uint8 race)
     {
-        return race == RACE_CENTAUR_ALLIANCE;
+        return race == RACE_CENTAUR_ALLIANCE || race == RACE_CENTAUR_HORDE;
     }
 
-    static_assert(IsCentaur(RACE_CENTAUR_ALLIANCE) && !IsCentaur(RACE_CENTAUR_HORDE));
+    static_assert(IsCentaur(RACE_CENTAUR_ALLIANCE) && IsCentaur(RACE_CENTAUR_HORDE));
     static_assert(!IsCentaur(RACE_HUMAN) && !IsCentaur(RACE_SLIME_GIANT_HORDE));
     static_assert(GetPairedRaceForRace(RACE_CENTAUR_ALLIANCE) == RACE_NONE);
     static_assert(GetLegacyMaskRaceForRace(RACE_CENTAUR_HORDE) == RACE_ORC);

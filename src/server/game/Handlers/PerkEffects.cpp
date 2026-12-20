@@ -283,7 +283,10 @@ namespace EsteriaPerkFx
         sum.add(Mods(player), EsteriaTraits::Sell);
         if (gray)
             sum.add(Mods(player), EsteriaTraits::SellGray);
-        return (1.0f + Val(player, Id::FairDealer, 0.01f, 0.02f)) * (1.0f + sum.total(0.15f));
+        // Ethereal racial Consortium Broker (tools/race_racials.py CONSORTIUM_BROKER).
+        constexpr uint32 SpellConsortiumBroker = 111244;
+        float racial = player->HasAura(SpellConsortiumBroker) ? 1.10f : 1.0f;
+        return (1.0f + Val(player, Id::FairDealer, 0.01f, 0.02f)) * (1.0f + sum.total(0.15f)) * racial;
     }
 
     float TrainMod(Player const* player) { return 1.0f - Val(player, Id::SilverTongue, 0.10f, 0.10f); }

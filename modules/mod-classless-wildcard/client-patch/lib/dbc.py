@@ -57,6 +57,9 @@ PLAYABLE_CLASSES = (1, 2, 3, 4, 5, 6, 7, 8, 9, 11)
 SKILLRACECLASSINFO_FIELDS = 8
 LANGUAGE_SKILL_LINES = (98, 109, 111, 113, 115, 137, 138, 139, 140, 141, 313, 315, 673, 759)
 CUSTOM_RACE_LANGUAGE_MASK = 0x787FA000  # custom races 14, 16-23, 28-31
+# Primary and secondary professions. The client's rows stop at race 11, so a custom race's
+# profession tab said "not learned" while the server had the skill.
+PROFESSION_SKILL_LINES = (129, 164, 165, 171, 182, 185, 186, 197, 202, 333, 356, 393, 755, 773)
 
 # The class skill lines the SERVER already opened to every race and class, in
 # data/sql/db-world/cw_world_skillraceclass.sql. The client must be opened the
@@ -317,7 +320,7 @@ def open_class_skill_lines(data: bytes):
     return header + bytes(records) + bytes(strings), added, already
 
 
-def open_custom_race_languages(data: bytes):
+def open_custom_race_languages(data: bytes, skill_lines=LANGUAGE_SKILL_LINES):
     """Let the custom races use the faction language the server grants them."""
     record_count, field_count, record_size, string_size = parse_header(data)
     if (field_count, record_size) == (SKILLRACECLASSINFO_FIELDS,
@@ -337,7 +340,7 @@ def open_custom_race_languages(data: bytes):
     for index in range(record_count):
         base = index * record_size
         skill = struct.unpack_from("<I", records, base + 4)[0]
-        if skill not in LANGUAGE_SKILL_LINES:
+        if skill not in skill_lines:
             continue
         offset = base + race_mask_column * 4
         race_mask = struct.unpack_from("<I", records, offset)[0]

@@ -9,11 +9,13 @@ import subprocess
 
 from PIL import Image
 
+from cars_mount_pack import DBC_STRING_FIELDS
 import drakkin_drakonid_racials as d
 import retroported_race_pack as p
 
 WORK = Path('G:/RetroportWork/slime-centaur-racials')
 STAGE = WORK / 'stage'
+DBC_STRINGS = DBC_STRING_FIELDS['Spell']
 MIGRATION = p.ROOT / 'data/sql/updates/pending_db_world/rev_20261021010000000_slime_centaur_racials.sql'
 VEHICLE, SEAT, SLIME = 900306, 900408, 900720
 FLIGHT_MODEL, FLIGHT_DISPLAY = 120087, 60078
@@ -53,7 +55,8 @@ SPECS = (
      {**d.effect(1, 296, 0, VEHICLE + 1), **d.effect(2, 206, 150),
       'DurationIndex': 21, 'Attributes': 0x90}, False),
 )
-GRANTS = {72: (111010, 111011, 111012, 111013), 73: (111020, 111021, 111022, 111024)}
+SLIME_KIT, CENTAUR_KIT = (111010, 111011, 111012, 111013), (111020, 111021, 111022, 111024)
+GRANTS = {71: SLIME_KIT, 72: SLIME_KIT, 73: CENTAUR_KIT, 74: CENTAUR_KIT}
 BINDINGS = {111012: 'spell_slime_reconstitution', 111013: 'spell_slime_trail',
             111014: 'spell_sticky_slime',
             111023: 'spell_centaur_plainsrunner_speed',
@@ -194,7 +197,7 @@ def vehicle(data, seat_data):
 
 
 def world_sql(spell_statements):
-    result = '-- Slime Giant Horde and Centaur Alliance racial integration.\n' + spell_statements
+    result = '-- Slime Giant and Centaur racial integration (both factions).\n' + spell_statements
     for identifier, binding in BINDINGS.items():
         result += (f'DELETE FROM `spell_script_names` WHERE `spell_id` = {identifier} AND `ScriptName` = '
                    f"'{binding}';\nINSERT INTO `spell_script_names` (`spell_id`, `ScriptName`) VALUES\n"
@@ -205,8 +208,6 @@ def world_sql(spell_statements):
         result += 'INSERT INTO `custom_race_start_spell` (`race`, `classMask`, `spell`, `comment`) VALUES\n'
         result += ',\n'.join(f"({race}, 0, {i}, 'Racial: {next(s[1] for s in SPECS if s[0] == i)}')"
                             for i in identifiers) + ';\n'
-    result += ('UPDATE `chrraces_dbc` SET `Flags` = `Flags` | 1 WHERE `ID` IN (71, 74);\n'
-               'UPDATE `chrraces_dbc` SET `Flags` = `Flags` & ~1 WHERE `ID` IN (72, 73);\n')
     result += (f'DELETE FROM `creature_template` WHERE `entry` = {SLIME};\n'
                'INSERT INTO `creature_template` (`entry`, `name`, `minlevel`, `maxlevel`, `faction`, '
                '`type`, `BaseAttackTime`, `unit_class`, `ScriptName`) VALUES\n'
@@ -319,12 +320,104 @@ def render_migration(outputs, spell_statements):
                                      ('creaturemodeldata_dbc', 'CreatureModelData', {FLIGHT_MODEL}),
                                      ('creaturedisplayinfo_dbc', 'CreatureDisplayInfo', {FLIGHT_DISPLAY})):
         statements += overlay_sql(name, outputs[table], identifiers)
-    for form in (27, 29):
-        statements += ('DELETE FROM `player_shapeshift_model` WHERE `RaceID` = 73 AND '
-                       f'`ShapeshiftID` = {form} AND `CustomizationID` = 255 AND `GenderID` = 2;\n'
-                       'INSERT INTO `player_shapeshift_model` (`ShapeshiftID`, `RaceID`, `CustomizationID`, '
-                       f'`GenderID`, `ModelID`) VALUES\n({form}, 73, 255, 2, {FLIGHT_DISPLAY});\n')
+    for race in (73, 74):
+        for form in (27, 29):
+            statements += (f'DELETE FROM `player_shapeshift_model` WHERE `RaceID` = {race} AND '
+                           f'`ShapeshiftID` = {form} AND `CustomizationID` = 255 AND `GenderID` = 2;\n'
+                           'INSERT INTO `player_shapeshift_model` (`ShapeshiftID`, `RaceID`, `CustomizationID`, '
+                           f'`GenderID`, `ModelID`) VALUES\n({form}, {race}, 255, 2, {FLIGHT_DISPLAY});\n')
     return statements
+
+
+# Sorts after every Data\\patch-*.MPQ the client loads today, so its tables win (PatchFiles.cpp: sorted, last wins).
+CLIENT_ARCHIVE = 'Patch-' + 'Z' * 45 + 'Racials.MPQ'
+STORM_DLL = next((x for x in (p.DLL_DEFAULT, Path(
+    'R:/Users/Zach/Documents/GitHub/wowdecomp/Tools/MountStudio/runtime/backend/StormLib.dll')) if x.exists()),
+    p.DLL_DEFAULT)
+PACK_TABLES = ('Spell', 'Vehicle', 'VehicleSeat', 'CreatureModelData', 'CreatureDisplayInfo')
+
+
+def winning(client, names):
+    """Each table as the client resolves it, with the archive that supplied it."""
+    data = Path(client) / 'Data'
+    archives = sorted([*data.glob('patch-*.[Mm][Pp][Qq]'), *(data / 'enUS').glob('patch-enUS-*.[Mm][Pp][Qq]')],
+                      key=lambda path: str(path.relative_to(client)).lower())
+    if str(archives[-1].relative_to(client)).lower() > str(Path('Data') / CLIENT_ARCHIVE).lower():
+        raise ValueError(f'{archives[-1].name} sorts after {CLIENT_ARCHIVE}; rename it')
+    storm, result = p.Storm(STORM_DLL), {}
+    for archive in archives:
+        if archive.name.lower() == CLIENT_ARCHIVE.lower():
+            continue
+        handle = storm.open_archive(archive)
+        try:
+            for name in names:
+                try:
+                    result[name] = (storm.read(handle, p.DBC_ROOT + name + '.dbc'), archive.name)
+                except OSError:
+                    pass
+        finally:
+            storm.dll.SFileCloseArchive(handle)
+    return result
+
+
+def append_spells(base, source, identifiers):
+    """Append source rows to base without moving any existing record or string."""
+    magic, count, fields, size, length = struct.unpack_from('<4s4I', base)
+    end = 20 + count * size
+    pool, table = bytearray(base[end:]), p.RawWdbc(source)
+    existing = {p._value(r, 0) for r in p.RawWdbc(base).records}
+    rows = {p._value(r, 0): r for r in table.records}
+    added = bytearray()
+    for identifier in sorted(identifiers):
+        if identifier in existing:
+            raise ValueError(f'Spell {identifier} already in the client table')
+        row = list(struct.unpack('<234I', rows[identifier]))
+        for field in DBC_STRINGS:
+            text = p._string(table.strings, row[field]) if row[field] else b''
+            row[field] = 0
+            if text and field in (136, 153, 170, 187):
+                row[field] = len(pool)
+                pool.extend(text + b'\0')
+        added += struct.pack('<234I', *row)
+    count += len(identifiers)
+    return struct.pack('<4s4I', magic, count, fields, size, len(pool)) + base[20:end] + bytes(added) + bytes(pool)
+
+
+def pack(client, out):
+    import race_racials as rr
+    out = Path(out)
+    tables = winning(client, PACK_TABLES)
+    assert set(tables) == set(PACK_TABLES), tables.keys()
+    base = tables['Spell'][0]
+    new_racials = [s for s in rr.SPELLS if s.spell_id >= 111200]
+    rr.SPELLS[:] = new_racials
+    spell = append_spells(base, rr.merge_spell_table(base, retail_icons=True), {s.spell_id for s in new_racials})
+    outputs = {}
+    outputs['Spell'], statements = spells(spell)
+    outputs['Vehicle'], outputs['VehicleSeat'] = vehicle(tables['Vehicle'][0], tables['VehicleSeat'][0])
+    outputs.update(flight_tables(tables['CreatureModelData'][0], tables['CreatureDisplayInfo'][0]))
+    for name, data in outputs.items():
+        old, new = p.RawWdbc(tables[name][0]), p.RawWdbc(data)
+        kept = {p._value(r, 0): r for r in new.records}
+        # Every existing row survives with its bytes; only the travel ranks are rewritten (new names).
+        assert all(p._value(r, 0) in kept for r in old.records), name
+        save(out / 'client-dbc' / (name + '.dbc'), data)
+    save(MIGRATION, render_migration(outputs, statements).encode())
+    entries = {p.DBC_ROOT + name + '.dbc': data for name, data in outputs.items()}
+    archive = out / CLIENT_ARCHIVE
+    archive.unlink(missing_ok=True)
+    storm = p.Storm(STORM_DLL)
+    storm.create_archive(archive, entries, compress=True)
+    handle = storm.open_archive(archive)
+    try:
+        for key, value in entries.items():
+            assert storm.read(handle, key) == value, key
+    finally:
+        storm.dll.SFileCloseArchive(handle)
+    report = {'archive': str(archive), 'sha256': p.sha256(archive),
+              'baselines': {name: source for name, (_, source) in tables.items()}, 'installed': False}
+    save(out / 'report.json', (json.dumps(report, indent=2) + '\n').encode())
+    print('PACKED', archive, 'readback passed')
 
 
 def stage():
@@ -441,4 +534,8 @@ def stage():
 
 
 if __name__ == '__main__':
-    stage()
+    import sys
+    if sys.argv[1:2] == ['pack']:
+        pack(*sys.argv[2:4])  # pack <client> <out-dir>
+    else:
+        stage()

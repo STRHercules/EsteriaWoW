@@ -84,6 +84,10 @@ namespace
     constexpr int32 FailsafeHealthPct       = 20;
     constexpr int32 FailsafeHealPct         = 15;
     constexpr int32 NosePct                 = 5;
+    constexpr int32 BrushItOffThresholdPct  = 5;
+    constexpr int32 BrushItOffPct           = 10;
+    constexpr uint32 BrushItOffTicks        = 3;
+    constexpr float SinstoneLedgerFactor    = 0.95f;
     constexpr int32 CityOfGoldPct           = 2;
     constexpr int32 DemonbanePct            = 20;
     constexpr int32 PredatorXpPct           = 10;
@@ -1479,7 +1483,17 @@ class race_racials_player : public PlayerScript
 public:
     race_racials_player() : PlayerScript("race_racials_player", {
         PLAYERHOOK_ON_LOGIN, PLAYERHOOK_ON_PLAYER_JUST_DIED, PLAYERHOOK_ON_GIVE_EXP,
-        PLAYERHOOK_ON_BEFORE_LOOT_MONEY, PLAYERHOOK_ON_BEFORE_UPDATE, PLAYERHOOK_ON_GOSSIP_SELECT, PLAYERHOOK_ON_LOOT_ITEM }) { }
+        PLAYERHOOK_ON_BEFORE_LOOT_MONEY, PLAYERHOOK_ON_BEFORE_UPDATE, PLAYERHOOK_ON_GOSSIP_SELECT, PLAYERHOOK_ON_LOOT_ITEM,
+        PLAYERHOOK_ON_GET_REPUTATION_PRICE_DISCOUNT }) { }
+
+    using PlayerScript::OnPlayerGetReputationPriceDiscount;
+
+    // Sinstone Ledger: vendor, repair and trainer prices (every caller that passes the NPC).
+    void OnPlayerGetReputationPriceDiscount(Player const* player, Creature const* /*creature*/, float& discount) override
+    {
+        if (Knows(player, SPELL_SINSTONE_LEDGER))
+            discount *= SinstoneLedgerFactor;
+    }
 
     void OnPlayerLogin(Player* player) override
     {
@@ -1751,6 +1765,24 @@ public:
 
         if (Knows(player, SPELL_RUGGED_TENACITY))
             damage -= std::min(damage, uint32(player->GetStat(STAT_STAMINA) * RuggedTenacityPerStamina));
+
+        // Brush It Off: part of a big hit is re-dealt over 6 sec, added to whatever is still pending.
+        if (attacker && attacker != victim && Knows(player, SPELL_BRUSH_IT_OFF)
+            && damage > CalculatePct(player->GetMaxHealth(), BrushItOffThresholdPct))
+        {
+            uint32 delayed = CalculatePct(damage, BrushItOffPct);
+            damage -= delayed;
+            if (AuraEffect const* pending = player->GetAuraEffect(SPELL_BRUSH_IT_OFF_DOT, EFFECT_0))
+                delayed += uint32(std::max(0, pending->GetAmount()))
+                    * uint32(std::max(0, pending->GetTotalTicks() - int32(pending->GetTickNumber())));
+
+            int32 tick = int32(delayed / BrushItOffTicks);
+            Defer(player, [player, tick]()
+            {
+                if (player->IsAlive() && tick > 0)
+                    player->CastCustomSpell(player, SPELL_BRUSH_IT_OFF_DOT, &tick, nullptr, nullptr, true);
+            });
+        }
 
         if (Knows(player, SPELL_EMERGENCY_FAILSAFE) && !player->HasSpellCooldown(SPELL_EMERGENCY_FAILSAFE) &&
             damage < player->GetHealth() && player->GetHealth() - damage < CalculatePct(player->GetMaxHealth(), FailsafeHealthPct))

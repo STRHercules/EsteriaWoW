@@ -24,13 +24,15 @@ namespace
     bool IsSlime(Unit const* unit)
     {
         Player const* player = unit->ToPlayer();
-        return player && player->getRace(true) == RACE_SLIME_GIANT_HORDE;
+        return player && (player->getRace(true) == RACE_SLIME_GIANT_ALLIANCE
+            || player->getRace(true) == RACE_SLIME_GIANT_HORDE);
     }
 
     bool IsCentaur(Unit const* unit)
     {
         Player const* player = unit->ToPlayer();
-        return player && player->getRace(true) == RACE_CENTAUR_ALLIANCE;
+        return player && (player->getRace(true) == RACE_CENTAUR_ALLIANCE
+            || player->getRace(true) == RACE_CENTAUR_HORDE);
     }
 
     bool Moving(Player const* player)

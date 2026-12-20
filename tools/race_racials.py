@@ -42,6 +42,7 @@ PANDAREN_H, DRACTHYR = 26, 28
 HIGHMOUNTAIN, MECHAGNOME, EARTHEN_A, EARTHEN_H, HARANIR_A, HARANIR_H = 46, 47, 48, 49, 50, 51
 SKYBORNE_A, SKYBORNE_H, NAGA, TUSKARR, VRYKUL_A, VRYKUL_H, FORGOTTEN_A, FORGOTTEN_H = 52, 53, 54, 55, 56, 57, 58, 59
 OGRE_H, OGRE_A, SETHRAK_A, GNOLL, SABERON, JINYU = 60, 61, 62, 63, 64, 65
+KULTIRAN, VENTHYR, ETHEREAL_A, ETHEREAL_H, ILLIDARI = 29, 76, 77, 78, 30
 
 # --- extra aura / effect numbers (SpellAuraDefines.h, SharedDefines.h) -----------------
 AURA_PERIODIC_DAMAGE, AURA_PERIODIC_HEAL, AURA_MOD_ROOT, AURA_MOD_SKILL = 3, 8, 26, 30
@@ -78,6 +79,10 @@ RADIUS_5_YD, RADIUS_10_YD, RADIUS_20_YD, RADIUS_30_YD = 8, 13, 9, 10
 DUR_1_MIN, DUR_90_SEC, DUR_2_MIN, DUR_10_MIN, DUR_1_HOUR = 3, 23, 4, 6, 42
 CAST_2_SEC, CAST_3_SEC, CAST_5_SEC, CAST_10_SEC = 5, 14, 6, 7
 AURA_PERIODIC_ENERGIZE, AURA_MOD_ATTACK_POWER, AURA_MOD_DAMAGE_DONE, AURA_MOD_INCREASE_HEALTH_PERCENT = 24, 99, 13, 133
+AURA_MOD_THREAT, AURA_MOD_INCREASE_ENERGY_PERCENT, AURA_MOD_ATTACKER_SPELL_HIT_CHANCE = 10, 132, 186
+AURA_MOD_INVISIBILITY_DETECT, AURA_MOD_DAMAGE_DONE_VERSUS = 19, 168
+CREATURE_TYPE_DEMON_MASK = 1 << (3 - 1)
+CAST_1_5_SEC = 16
 FOOD_DONOR = 433   # stock "Food": seated, interrupted by moving; Quiet Contemplation borrows its flags
 
 ICD = 1000
@@ -91,6 +96,8 @@ BLOCKS = {
     "EARTHEN": 110700, "HARANIR": 110720, "EREDAR": 110740, "SKYBORNE": 110760, "SETHRAK": 110800,
     "NAGA": 110820, "TUSKARR": 110840, "VRYKUL": 110860, "FORGOTTEN": 110880, "OGRE": 110900,
     "GNOLL": 110920, "SABERON": 110940, "JINYU": 110960, "SHARED": 110980,
+    # 111000-111113 belong to Centaur travel, Ethereal Two Forms, Slime Giant/Centaur and Kyrian.
+    "KULTIRAN": 111200, "VENTHYR": 111220, "ETHEREAL": 111240, "ILLIDARI": 111260,
 }
 
 SPELLS: list[Spell] = []
@@ -610,6 +617,88 @@ dodge("FLUID_FOOTWORK", B, 2, "Fluid Footwork", 1, 20582)
 swimmer("RIVERBORN", B, 3, "Riverborn", 20582)
 grant(JINYU, "TIDAL_MEND", "FLOW_OF_THE_RIVER", "FLUID_FOOTWORK", "RIVERBORN", "MASTER_ANGLER")
 
+# Kul Tiran (29)
+B = "KULTIRAN"
+active("HAYMAKER", B, 0, "Haymaker",
+       "Wind up a punch for 1.5 sec, then knock the target back and stun it for 3 sec.", 150 * ICD,
+       {"Effect_1": 98, "EffectDieSides_1": 1, "EffectBasePoints_1": 69, "EffectAura_1": 0, "EffectMiscValue_1": 150,
+        "ImplicitTargetA_1": TARGET_ENEMY},
+       aura(2, AURA_MOD_STUN, 1, 0, TARGET_ENEMY, EffectMechanic=MECHANIC_STUN),
+       icon=12809, range_index=RANGE_MELEE, duration=DUR_3_SEC, cast_time=CAST_1_5_SEC, aura_description="Stunned.")
+passive("BRUSH_IT_OFF", B, 1, "Brush It Off",
+        "When a single hit deals more than 5% of your maximum health, 10% of that damage is dealt to you over 6 sec "
+        "instead.", aura(1, AURA_DUMMY, 1), icon=20594)
+child("BRUSH_IT_OFF_DOT", B, 2, "Brush It Off", "Taking delayed damage every 2 sec.",
+      aura(1, AURA_PERIODIC_DAMAGE, 1, 0, EffectAuraPeriod=2000), duration=DUR_6_SEC, icon=20594, debuff=True,
+      extra={"RangeIndex": RANGE_SELF})
+swimmer("CHILD_OF_THE_SEA", B, 3, "Child of the Sea", 20582)
+JACK_SKILLS = (171, 164, 333, 202, 182, 773, 755, 165, 186, 393, 197, SKILL_COOKING, SKILL_FIRST_AID, SKILL_FISHING)
+passive("JACK_OF_ALL_TRADES", B, 4, "Jack of All Trades", "All profession skills increased by 10.",
+        *(skill(i + 1, s, 10) for i, s in enumerate(JACK_SKILLS[:3])), icon=20593)
+for part, start in enumerate(range(3, len(JACK_SKILLS), 3), 1):
+    child(f"JACK_OF_ALL_TRADES_{part}", B, 4 + part, "Jack of All Trades", "",
+          *(skill(i + 1, s, 10) for i, s in enumerate(JACK_SKILLS[start:start + 3])), icon=20593, hidden=True,
+          extra={"Attributes": ATTR_IS_ABILITY | ATTR_PASSIVE | 0x80, "RangeIndex": RANGE_SELF})
+grant(KULTIRAN, "HAYMAKER", "BRUSH_IT_OFF", "CHILD_OF_THE_SEA", "JACK_OF_ALL_TRADES",
+      *(f"JACK_OF_ALL_TRADES_{i}" for i in range(1, 5)))
+
+# Venthyr (76)
+B = "VENTHYR"
+active("DOOR_OF_SHADOWS", B, 0, "Door of Shadows",
+       "Step through the shadows to a location up to 30 yards away after 1.5 sec. Taking damage interrupts the cast.",
+       2 * MIN, {"Effect_1": 5, "EffectDieSides_1": 1, "EffectBasePoints_1": 0, "EffectAura_1": 0,
+                 "EffectMiscValue_1": 0, "ImplicitTargetA_1": SELF, "ImplicitTargetB_1": 87},
+       icon=1953, range_index=RANGE_30, cast_time=CAST_1_5_SEC, extra={"InterruptFlags": 0x1F})
+passive("ANIMA_THIRST", B, 1, "Anima Thirst",
+        "Killing an enemy that yields experience or honor restores 5% of your health and mana.",
+        aura(1, AURA_PROC_TRIGGER_SPELL, 1, 0, EffectTriggerSpell=BLOCKS[B] + 2),
+        extra={"ProcTypeMask": 0x2, "ProcChance": 100}, icon=20577)
+child("ANIMA_THIRST_RESTORE", B, 2, "Anima Thirst", "",
+      {"Effect_1": 136, "EffectDieSides_1": 1, "EffectBasePoints_1": 4, "EffectAura_1": 0, "EffectMiscValue_1": 0,
+       "ImplicitTargetA_1": SELF,
+       "Effect_2": 137, "EffectDieSides_2": 1, "EffectBasePoints_2": 4, "EffectAura_2": 0, "EffectMiscValue_2": 0,
+       "ImplicitTargetA_2": SELF}, icon=20577, hidden=True, extra={"RangeIndex": RANGE_SELF})
+passive("MASQUERADE", B, 3, "Masquerade", "Threat you cause is reduced by 2%.",
+        aura(1, AURA_MOD_THREAT, -2, 127), icon=1856)
+passive("SINSTONE_LEDGER", B, 4, "Sinstone Ledger", "Vendor, repair and training costs reduced by 5%.",
+        aura(1, AURA_DUMMY, 1), icon=921)
+grant(VENTHYR, "DOOR_OF_SHADOWS", "ANIMA_THIRST", "MASQUERADE", "SINSTONE_LEDGER")
+
+# Ethereal (77 / 78); Ethereal Two Forms stays granted by its own start spell.
+B = "ETHEREAL"
+active("PHASE_SHIFT", B, 0, "Phase Shift",
+       "Partially phase out of reality for 8 sec, increasing your dodge chance by 25% and reducing spell damage "
+       "taken by 25%.", 2 * MIN,
+       aura(1, AURA_MOD_DODGE_PERCENT, 25), aura(2, AURA_MOD_DAMAGE_PERCENT_TAKEN, -25, ALL_MAGIC_SCHOOLS),
+       icon=5277, duration=DUR_8_SEC, aura_description="Dodge chance increased by 25%. Spell damage taken reduced by 25%.")
+passive("ENERGY_BEING", B, 1, "Energy Being", "Maximum mana, rage, energy and runic power increased by 2%.",
+        aura(1, AURA_MOD_INCREASE_ENERGY_PERCENT, 2, 0), aura(2, AURA_MOD_INCREASE_ENERGY_PERCENT, 2, 1),
+        aura(3, AURA_MOD_INCREASE_ENERGY_PERCENT, 2, 3), icon=28730)
+child("ENERGY_BEING_RUNIC", B, 2, "Energy Being", "", aura(1, AURA_MOD_INCREASE_ENERGY_PERCENT, 2, 6),
+      icon=28730, hidden=True, extra={"Attributes": ATTR_IS_ABILITY | ATTR_PASSIVE | 0x80, "RangeIndex": RANGE_SELF})
+passive("ETHEREAL_ARCANE_RESISTANCE", B, 3, "Arcane Resistance",
+        "Arcane spells are 2% less likely to hit you.", aura(1, AURA_MOD_ATTACKER_SPELL_HIT_CHANCE, -2, SCHOOL_ARCANE),
+        icon=20583)
+passive("CONSORTIUM_BROKER", B, 4, "Consortium Broker", "Items sell to vendors for 10% more.",
+        aura(1, AURA_DUMMY, 1), icon=921)
+grant(ETHEREAL_A, "PHASE_SHIFT", "ENERGY_BEING", "ENERGY_BEING_RUNIC", "ETHEREAL_ARCANE_RESISTANCE", "CONSORTIUM_BROKER")
+grant(ETHEREAL_H, "PHASE_SHIFT", "ENERGY_BEING", "ENERGY_BEING_RUNIC", "ETHEREAL_ARCANE_RESISTANCE", "CONSORTIUM_BROKER")
+
+# Illidari (30): demon hunters who traded their sight for the fel.
+B = "ILLIDARI"
+active("SPECTRAL_SIGHT", B, 0, "Spectral Sight",
+       "See through the eyes of a demon hunter for 10 sec, greatly improving your detection of stealthed and "
+       "invisible enemies.", 2 * MIN,
+       aura(1, AURA_MOD_STEALTH_DETECT, 30), aura(2, AURA_MOD_INVISIBILITY_DETECT, 300),
+       icon=132, duration=DUR_10_SEC, aura_description="Detecting stealthed and invisible enemies.")
+active("FEL_GLIDE", B, 1, "Fel Glide", "Spread your fel wings, slowing your fall for 10 sec.", 1 * MIN,
+       aura(1, AURA_FEATHER_FALL, 1), icon=130, duration=DUR_10_SEC, aura_description="Falling slowly.")
+passive("DEMON_SLAYER", B, 2, "Demon Slayer", "Damage dealt to demons increased by 5%.",
+        aura(1, AURA_MOD_DAMAGE_DONE_VERSUS, 5, CREATURE_TYPE_DEMON_MASK), icon=5500)
+passive("FELBORNE", B, 3, "Felborne", "Fire and Shadow spells are 2% less likely to hit you.",
+        aura(1, AURA_MOD_ATTACKER_SPELL_HIT_CHANCE, -2, SCHOOL_FIRE | SCHOOL_SHADOW), icon=5784)
+grant(ILLIDARI, "SPECTRAL_SIGHT", "FEL_GLIDE", "DEMON_SLAYER", "FELBORNE")
+
 # Skills shared by multiple kits
 grant(SKYBORNE_A)
 grant(SKYBORNE_H)
@@ -867,6 +956,8 @@ VISUAL_DONORS: dict[str, int] = {
     "CANTRIPS": 587, "SPATIAL_RIFT": 1953, "SPATIAL_RIFT_OPEN": 1953, "FORGE_OF_LIGHT": 587, "MOLE_MACHINE": 8690,
     "HOLO": 1856, "MAKE_CAMP": 587, "RETURN_TO_CAMP": 8690, "RUMMAGE_YOUR_BAG": 587, "SOAR": 130,
     "VISAGE": 783, "ROOTWALKING": 8690,
+    "HAYMAKER": 12809, "DOOR_OF_SHADOWS": 1953, "ANIMA_THIRST_RESTORE": 20577, "PHASE_SHIFT": 5277,
+    "SPECTRAL_SIGHT": 132, "FEL_GLIDE": 130,
 }
 # Spells with a cast time must be interrupted by movement and pushback or the client keeps "casting" while walking.
 CAST_INTERRUPT_FLAGS = 0x0F

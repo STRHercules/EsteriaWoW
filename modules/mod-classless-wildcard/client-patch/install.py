@@ -525,11 +525,12 @@ def build_data_patch(files, name, report, theme=False):
     # client the same way the server was opened.
     raw, source = files.find(SKILLRACECLASSINFO)
     patched, opened, already = dbc.open_class_skill_lines(raw)
-    patched, language_rows = dbc.open_custom_race_languages(patched)
+    patched, language_rows = dbc.open_custom_race_languages(
+        patched, dbc.LANGUAGE_SKILL_LINES + dbc.PROFESSION_SKILL_LINES)
     payload[SKILLRACECLASSINFO] = patched
     report.append("  SkillRaceClassInfo.dbc  %d class skill lines opened to every class "
                   "(from %s)" % (len(opened), os.path.basename(source)))
-    report.append("  SkillRaceClassInfo.dbc  %d language rows widened for custom races"
+    report.append("  SkillRaceClassInfo.dbc  %d language/profession rows widened for custom races"
                   % language_rows)
 
     # This is the one that actually decides spellbook tabs. The client fixes a
