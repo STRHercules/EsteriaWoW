@@ -17,7 +17,9 @@
 #include "Channel.h"
 #include "Chat.h"
 #include "CommandScript.h"
+#include "DatabaseEnvFwd.h"
 #include "PlayerScript.h"
+#include "QueryCallback.h"
 #include "SharedDefines.h"
 #include "WorldScript.h"
 
@@ -82,6 +84,7 @@ namespace WC {
         bool loginState{};
         bool crossFaction{};
         bool announce{};
+        bool discord{};
 
         std::unordered_map<uint32, PlayerState> playerStates;
     };
@@ -109,6 +112,29 @@ namespace WC {
 
         [[nodiscard]] bool OnPlayerCanUseChat(Player* player, uint32 /*type*/, uint32 lang, std::string &msg,
                                               Channel* channel) override;
+    };
+
+    /// Passes World Chat to and from the Discord bot (apps/discord-bot) through the `world_chat_relay` table.
+    class WorldChat_Discord : public WorldScript {
+    public:
+        WorldChat_Discord() : WorldScript("WorldChat_Discord", {
+                                              WORLDHOOK_ON_STARTUP,
+                                              WORLDHOOK_ON_UPDATE
+                                          }) {
+        }
+
+        void OnStartup() override;
+
+        void OnUpdate(uint32 diff) override;
+
+    private:
+        void Deliver(QueryResult result);
+
+        QueryCallbackProcessor _queries;
+        uint32 _pollTimer{};
+        uint32 _pruneTimer{};
+        uint64 _lastId{};
+        bool _waiting{};
     };
 
     class WorldChat : public CommandScript {

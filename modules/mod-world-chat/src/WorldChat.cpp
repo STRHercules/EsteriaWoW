@@ -10,6 +10,7 @@
 
 #include "WorldChat.h"
 #include "Config.h"
+#include "DatabaseEnv.h"
 #include "StringFormat.h"
 #include "WorldSessionMgr.h"
 
@@ -33,6 +34,8 @@ void WC::WorldChat_Config::OnBeforeConfigLoad(const bool /*reload*/) {
     g_wcConfig.announce     = sConfigMgr->GetOption<bool>("WorldChat.Announce", true);
     g_wcConfig.channelName  = strToLower(sConfigMgr->GetOption<std::string>("WorldChat.ChannelName", "world"));
     g_wcConfig.loginState   = sConfigMgr->GetOption<bool>("WorldChat.OnLogin.State", true);
+
+    g_wcConfig.discord      = sConfigMgr->GetOption<bool>("WorldChat.Discord.Enable", false);
 
     std::string channelMessage;
     if (g_wcConfig.channelName != "") {
@@ -73,6 +76,14 @@ void WC::SendWorldMessage(Player const &sender, const std::string &msg, const in
             Acore::StringFormat("[WC] {}World Chat is hidden. (.chat off)|r", ChatColor::RED)
         );
         return;
+    }
+
+    // One-faction messages and playerbot chatter stay in the game
+    if (g_wcConfig.discord && team == -1 && !sender.GetSession()->IsBot()) {
+        std::string text = msg;
+        CharacterDatabase.EscapeString(text);
+        CharacterDatabase.Execute("INSERT INTO world_chat_relay (to_game, name, message) VALUES (0, '{}', '{}')",
+                                  sender.GetName(), text);
     }
 
     const AccountTypes senderSecurity = sender.GetSession()->GetSecurity();
@@ -139,6 +150,71 @@ void WC::SendWorldMessage(Player const &sender, const std::string &msg, const in
         }
         ChatHandler(target->GetSession()).PSendSysMessage(outMessage);
     }
+}
+
+void WC::WorldChat_Discord::OnStartup() {
+    if (g_wcConfig.discord) {
+        // Discord messages from before a restart are old news
+        CharacterDatabase.DirectExecute("DELETE FROM world_chat_relay WHERE to_game = 1");
+    }
+}
+
+void WC::WorldChat_Discord::OnUpdate(const uint32 diff) {
+    _queries.ProcessReadyCallbacks();
+
+    if (!g_wcConfig.enabled || !g_wcConfig.discord) {
+        return;
+    }
+
+    _pruneTimer += diff;
+    if (_pruneTimer >= HOUR * IN_MILLISECONDS) {
+        _pruneTimer = 0;
+        CharacterDatabase.Execute("DELETE FROM world_chat_relay WHERE created < NOW() - INTERVAL 1 HOUR");
+    }
+
+    _pollTimer += diff;
+    if (_waiting || _pollTimer < IN_MILLISECONDS) {
+        return;
+    }
+
+    _pollTimer = 0;
+    _waiting = true;
+    _queries.AddCallback(CharacterDatabase.AsyncQuery(Acore::StringFormat(
+        "SELECT id, name, message FROM world_chat_relay WHERE to_game = 1 AND id > {} ORDER BY id LIMIT 20", _lastId))
+        .WithCallback([this](QueryResult result) { Deliver(std::move(result)); }));
+}
+
+void WC::WorldChat_Discord::Deliver(QueryResult result) {
+    _waiting = false;
+    if (!result) {
+        return;
+    }
+
+    // A bare "|" would let Discord users inject fake links, colors and textures
+    auto const escape = [](std::string const& text) {
+        std::string out;
+        for (char const c: text) {
+            out.append(c == '|' ? 2 : 1, c);
+        }
+        return out;
+    };
+
+    do {
+        Field* fields = result->Fetch();
+        _lastId = fields[0].Get<uint64>();
+        std::string const line = Acore::StringFormat("[World][|cff5865F2Discord|r][{}]: {}",
+            escape(fields[1].Get<std::string>()), escape(fields[2].Get<std::string>()));
+
+        for (WorldSession* const session: sWorldSessionMgr->GetAllSessions() | std::views::values) {
+            Player const* target = session ? session->GetPlayer() : nullptr;
+            if (target && target->IsInWorld() && !session->IsBot()
+                && g_wcConfig.playerStates[target->GetGUID().GetCounter()].chatEnabled) {
+                ChatHandler(session).SendSysMessage(line);
+            }
+        }
+    } while (result->NextRow());
+
+    CharacterDatabase.Execute("DELETE FROM world_chat_relay WHERE to_game = 1 AND id <= {}", _lastId);
 }
 
 void WC::WorldChat_Announce::OnPlayerLogin(Player* player) {
@@ -253,5 +329,6 @@ Acore::ChatCommands::ChatCommandTable WC::WorldChat::GetCommands() const {
 void AddSC_WorldChatScripts() {
     new WC::WorldChat_Config();
     new WC::WorldChat_Announce();
+    new WC::WorldChat_Discord();
     new WC::WorldChat();
 }

@@ -49,4 +49,13 @@ WorldChat.OnLogin.State = true
 WorldChat.ChannelName = "world"
 
 #
+#    WorldChat.Discord.Enable
+#        Description: Relays world chat to and from Discord. Needs the bot in apps/discord-bot
+#        Default:     False - (Disabled)
+#                     True  - (Enabled)
+#
+
+WorldChat.Discord.Enable = false
+
+#
 ###################################################################################################
