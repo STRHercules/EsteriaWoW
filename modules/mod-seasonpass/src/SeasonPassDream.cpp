@@ -17,6 +17,8 @@
 #include "Random.h"
 #include "SpellAuras.h"
 #include "SpellMgr.h"
+#include <algorithm>
+#include <array>
 
 #include <limits>
 
@@ -58,6 +60,11 @@ namespace
         }
     };
 
+    // Staff signs among the spell emotes (The Architect, Zach, Closed, For Sale, ...): never handed to players.
+    // Keep in step with STAFF_EMOTES in the client's EsteriaSpellEmotes.lua.
+    constexpr std::array<uint32, 9> STAFF_EMOTES = {
+        9500157, 9500180, 9500190, 9500191, 9500192, 9500194, 9500200, 9500201, 9500202 };
+
     // Teaches a random spell in [first, last] the character does not know yet.
     class item_dream_spell_token : public ItemScript
     {
@@ -69,7 +76,8 @@ namespace
         {
             std::vector<uint32> open;
             for (uint32 spell = _first; spell <= _last; ++spell)
-                if (sSpellMgr->GetSpellInfo(spell) && !player->HasSpell(spell))
+                if (sSpellMgr->GetSpellInfo(spell) && !player->HasSpell(spell) &&
+                    std::find(STAFF_EMOTES.begin(), STAFF_EMOTES.end(), spell) == STAFF_EMOTES.end())
                     open.push_back(spell);
             if (open.empty())
             {

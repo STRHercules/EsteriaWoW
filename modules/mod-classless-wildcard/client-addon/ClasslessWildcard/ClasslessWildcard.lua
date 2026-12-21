@@ -280,6 +280,45 @@ frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
 frame:Hide()
 tinsert(UISpecialFrames, "ClasslessWildcardFrame")
 
+-- Resize: the layout is drawn at a fixed UI.W x UI.H, so dragging the corner
+-- grip scales the whole panel (kept in ClasslessWildcardDB.scale).
+function CW.UserScale() return ClasslessWildcardDB and ClasslessWildcardDB.scale or 1 end
+do
+    local grip = CreateFrame("Button", nil, frame)
+    grip:SetWidth(16); grip:SetHeight(16)
+    grip:SetPoint("BOTTOMRIGHT", -3, 3)
+    grip:SetFrameLevel(frame:GetFrameLevel() + 50)
+    grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+    grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+    local left, top
+    local function follow()
+        local x, y = GetCursorPosition()
+        local base = UIParent:GetEffectiveScale()
+        local scale = ((x - left) / UI.W + (top - y) / UI.H) / 2 / base
+        scale = math.min(math.max(scale, 0.6), 1.6)
+        frame:SetScale(scale)
+        frame:ClearAllPoints()
+        frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left / (base * scale), top / (base * scale))
+    end
+    grip:SetScript("OnMouseDown", function(self)
+        local s = frame:GetEffectiveScale()
+        left, top = frame:GetLeft() * s, frame:GetTop() * s           -- screen pixels; the corner stays put
+        self:SetScript("OnUpdate", follow)
+    end)
+    grip:SetScript("OnMouseUp", function(self)
+        self:SetScript("OnUpdate", nil)
+        ClasslessWildcardDB = ClasslessWildcardDB or {}
+        ClasslessWildcardDB.scale = frame:GetScale()
+    end)
+    grip:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Drag to resize")
+        GameTooltip:Show()
+    end)
+    grip:SetScript("OnLeave", GameTooltip_Hide)
+end
+
 -- header ------------------------------------------------------------------------
 local statusText, subStatusText
 do
@@ -1409,7 +1448,7 @@ function CW.PlayOpen()
     for _, c in pairs(CW.containers) do c.lastKey = nil end
     if CW.boardKey == nil then CW.SetBoard("ABIL", true) end
     CW.MoveTabLine(false)
-    ES.Tween("cw.open", 0.28, 0, function(p) frame:SetScale(0.96 + 0.04 * p); frame:SetAlpha(p) end)
+    ES.Tween("cw.open", 0.28, 0, function(p) frame:SetScale(CW.UserScale() * (0.96 + 0.04 * p)); frame:SetAlpha(p) end)
     ES.Tween("cw.rule", 0.5, 0.08, function(p) CW.topRule:SetWidth(math.max(0.01, UI.W * p)) end)
     for _, b in ipairs(CW.classButtons) do
         if b:IsShown() then
