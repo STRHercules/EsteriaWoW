@@ -4,9 +4,12 @@
 #include "DatabaseEnv.h"
 #include "Log.h"
 #include "Player.h"
+#include "Random.h"
 #include "StringConvert.h"
 #include "Tokenize.h"
 
+#include <map>
+#include <mutex>
 #include <set>
 #include <unordered_map>
 
@@ -22,7 +25,11 @@ namespace
     std::unordered_map<uint32, Category> s_categories;
     std::unordered_map<uint32, uint32> s_formCategory;
     std::unordered_map<uint32, uint32> s_creatureCategory;
-    std::set<std::pair<uint32, uint32>> s_looks;
+    std::map<std::pair<uint32, uint32>, std::string> s_looks; // (category, display) -> name
+
+    // account -> unlocked looks; loaded on the first list request of a session, then kept in step with unlocks.
+    std::mutex s_ownedLock;
+    std::unordered_map<uint32, std::set<std::pair<uint32, uint32>>> s_owned;
 
     void Reply(Player* player, std::string const& body)
     {
@@ -31,6 +38,41 @@ namespace
         ChatHandler::BuildChatPacket(data, CHAT_MSG_WHISPER, LANG_ADDON, player, player,
             std::string(Incarnations::AddonPrefix) + "\t" + body);
         player->GetSession()->SendPacket(&data);
+    }
+
+    std::set<std::pair<uint32, uint32>>& Owned(uint32 account) // caller holds s_ownedLock
+    {
+        auto found = s_owned.find(account);
+        if (found != s_owned.end())
+            return found->second;
+        auto& owned = s_owned[account];
+        if (QueryResult result = CharacterDatabase.Query(
+            "SELECT `category`, `display` FROM `account_incarnation` WHERE `account` = {}", account))
+        {
+            do
+                owned.emplace((*result)[0].Get<uint32>(), (*result)[1].Get<uint32>());
+            while (result->NextRow());
+        }
+        return owned;
+    }
+
+    void SendOwned(Player* player)
+    {
+        std::vector<std::string> chunks(1);
+        {
+            std::lock_guard<std::mutex> guard(s_ownedLock);
+            for (auto const& [category, display] : Owned(player->GetSession()->GetAccountId()))
+            {
+                std::string entry = std::to_string(category) + ":" + std::to_string(display) + ",";
+                if (chunks.back().size() + entry.size() > 180) // stays inside the client's 255 byte addon message
+                    chunks.emplace_back();
+                chunks.back() += entry;
+            }
+        }
+        Reply(player, "ownreset");
+        for (std::string const& chunk : chunks)
+            if (!chunk.empty())
+                Reply(player, "own\t" + chunk);
     }
 }
 
@@ -69,13 +111,14 @@ void Incarnations::LoadFromDB()
         } while (result->NextRow());
     }
 
-    if (QueryResult result = WorldDatabase.Query("SELECT `category`, `display` FROM `esteria_incarnation`"))
+    if (QueryResult result = WorldDatabase.Query("SELECT `category`, `display`, `name` FROM `esteria_incarnation`"))
     {
         do
         {
             Field* fields = result->Fetch();
             if (s_categories.count(fields[0].Get<uint32>()))
-                s_looks.emplace(fields[0].Get<uint32>(), fields[1].Get<uint32>());
+                s_looks.emplace(std::make_pair(fields[0].Get<uint32>(), fields[1].Get<uint32>()),
+                    fields[2].Get<std::string>());
         } while (result->NextRow());
     }
 
@@ -102,6 +145,31 @@ bool Incarnations::IsLook(uint32 category, uint32 display, uint8 playerClass)
     return !display || s_looks.count({category, display});
 }
 
+std::string Incarnations::UnlockRandom(Player* player)
+{
+    uint32 const account = player->GetSession()->GetAccountId();
+    std::pair<uint32, uint32> look;
+    std::string name;
+    {
+        std::lock_guard<std::mutex> guard(s_ownedLock);
+        auto& owned = Owned(account);
+        std::vector<std::map<std::pair<uint32, uint32>, std::string>::const_iterator> open;
+        for (auto itr = s_looks.begin(); itr != s_looks.end(); ++itr)
+            if (!owned.count(itr->first))
+                open.push_back(itr);
+        if (open.empty())
+            return "";
+        auto const picked = open[urand(0, open.size() - 1)];
+        look = picked->first;
+        name = picked->second;
+        owned.insert(look);
+    }
+    CharacterDatabase.Execute("INSERT IGNORE INTO `account_incarnation` (`account`, `category`, `display`) "
+        "VALUES ({}, {}, {})", account, look.first, look.second);
+    SendOwned(player);
+    return name;
+}
+
 bool Incarnations::HandleAddonMessage(Player* player, std::string const& msg)
 {
     std::string const prefix = std::string(AddonPrefix) + "\t";
@@ -118,6 +186,7 @@ bool Incarnations::HandleAddonMessage(Player* player, std::string const& msg)
         for (auto const& [category, display] : player->GetIncarnations())
             body += std::to_string(category) + ":" + std::to_string(display) + ",";
         Reply(player, body);
+        SendOwned(player);
         return true;
     }
 
@@ -125,7 +194,13 @@ bool Incarnations::HandleAddonMessage(Player* player, std::string const& msg)
     {
         Optional<uint32> category = Acore::StringTo<uint32>(args[1]);
         Optional<uint32> display = Acore::StringTo<uint32>(args[2]);
-        if (category && display && IsLook(*category, *display, player->getClass()) && player->SetIncarnation(*category, *display))
+        bool owned = category && display && !*display;
+        if (category && display && *display)
+        {
+            std::lock_guard<std::mutex> guard(s_ownedLock);
+            owned = Owned(player->GetSession()->GetAccountId()).count({*category, *display}) > 0;
+        }
+        if (owned && IsLook(*category, *display, player->getClass()) && player->SetIncarnation(*category, *display))
             Reply(player, "ok\t" + std::to_string(*category) + "\t" + std::to_string(*display));
         else
             Reply(player, "err\t" + std::string(args[1]));

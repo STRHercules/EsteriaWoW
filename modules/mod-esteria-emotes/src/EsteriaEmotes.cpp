@@ -14,7 +14,10 @@
 #include "Chat.h"
 #include "CommandScript.h"
 #include "DatabaseEnv.h"
+#include "Item.h"
+#include "ItemScript.h"
 #include "Player.h"
+#include "Random.h"
 #include "ScriptMgr.h"
 #include "StringConvert.h"
 #include "Tokenize.h"
@@ -290,8 +293,36 @@ public:
     }
 };
 
+// Dream Dance Token (Dream Crate prize): teaches the account a random dance it does not know yet.
+class item_dream_dance_token : public ItemScript
+{
+public:
+    item_dream_dance_token() : ItemScript("item_dream_dance_token") { }
+
+    bool OnUse(Player* player, Item* item, SpellCastTargets const& /*targets*/) override
+    {
+        std::vector<uint32> open;
+        for (uint32 emote : SHIPPED_EMOTES)
+            if (!Knows(player, emote))
+                open.push_back(emote);
+        ChatHandler chat(player->GetSession());
+        if (open.empty())
+        {
+            chat.SendSysMessage("|cffFFD700[Dream Crate]|r You already know every dance. Keep the token for a friend.");
+            return true;
+        }
+        uint32 count = 1;
+        player->DestroyItemCount(item, count, true);
+        Change(player, std::to_string(open[urand(0, open.size() - 1)]), true);
+        chat.SendSysMessage("|cffFFD700[Dream Crate]|r |cff00FF00A new dance joined your collection!|r "
+            "Find it on your emote wheel.");
+        return true;
+    }
+};
+
 void AddSC_esteria_emotes()
 {
     new esteria_emotes_playerscript();
     new esteria_emotes_commandscript();
+    new item_dream_dance_token();
 }

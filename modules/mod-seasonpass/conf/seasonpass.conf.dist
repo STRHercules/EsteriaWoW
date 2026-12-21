@@ -49,11 +49,10 @@ SeasonPass.Weekend.PointsPercent = 200
 SeasonPass.Weekend.XPPercent = 150
 
 ########################################
-# Levelkisten (alle 10 Level: Gold, ab 20 zusaetzlich Tasche per Post)
+# Levelkisten (alle 10 Level: Gold)
 ########################################
 SeasonPass.LevelChest.Enable = 1
 SeasonPass.LevelChest.GoldPer10Levels = 50000
-SeasonPass.LevelChest.BagItem = 21841
 
 ########################################
 # Wochenziele (3 rotierende Aufgaben pro Woche, aus 40 Definitionen)
@@ -64,13 +63,6 @@ SeasonPass.Weekly.Enable = 1
 # Database-defined dungeon weekly objectives
 ########################################
 SeasonPass.DungeonObjectives.Enable = 1
-
-########################################
-# Runen (12 Dauerbuffs + 12 NEUE Faehigkeiten, Kauf bei Runenmeisterin Sela)
-########################################
-SeasonPass.Runes.Enable = 1
-# Basis-Slots; Extra-Slots kommen automatisch ab BP-Stufe 25/50/75
-SeasonPass.Runes.BaseSlots = 3
 
 ########################################
 # Weltboss-Rotation (Alptraumdrachen & Co, siehe seasonpass_worldboss)
@@ -102,18 +94,13 @@ SeasonPass.Achievements.Enable = 1
 SeasonPass.Weekly.RerollEnable = 1
 
 ########################################
-# Zufallskisten (Pool: seasonpass_chest_loot, 800+ Items aus deiner DB)
-# Nach Erreichen der Maximalstufe droppen Kisten von Gegnern — Endlos-Endgame!
+# Dream Crates (mod-esteria-crates item 3450102, opened with Dream Keys bought for Dreamshards)
+# After the last tier (or in prestige) enemies drop Dream Crates.
 ########################################
 SeasonPass.Chest.Enable = 1
 SeasonPass.Chest.DropChanceKillPct = 2
 SeasonPass.Chest.DropChanceElitePct = 10
 SeasonPass.Chest.DropChanceBossPct = 100
-# Chance, dass ein Boss eine legendaere statt epische Kiste gibt
-SeasonPass.Chest.LegendaryFromBossPct = 10
-# Kistenfieber (Pity): Basis-Epicchance pro Item und Steigerung pro Kiste ohne Episches
-SeasonPass.Chest.EpicChanceBasePct = 15
-SeasonPass.Chest.PityStepPct = 5
 
 ########################################
 # Traumsturm (zufaellige 15-Minuten-Stunde: dreifache Punkte)

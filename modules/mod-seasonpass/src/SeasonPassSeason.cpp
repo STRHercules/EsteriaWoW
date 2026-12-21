@@ -1,6 +1,6 @@
 /*
  * mod-seasonpass v4 — Saison-Erweiterung (zweisprachig DE/EN):
- *   Wochenziele (40, mit Traumtausch-Reroll), Runen (12 Buffs + 12 Fähigkeiten),
+ *   Wochenziele (40, mit Traumtausch-Reroll),
  *   Saison-Erfolge (20), Entdeckungen (18), Zonen-Events, Kopfgeld des Tages,
  *   Dungeon der Woche, Weltboss-Rotation mit Weltbuff, Teleporter-NPC.
  */
@@ -63,7 +63,6 @@ namespace
         bool enabled = true;
     };
     struct WeeklySlot { uint32 defId = 0; uint32 progress = 0; bool done = false; };
-    struct RuneDef    { uint32 id = 0; uint32 classmask = 0; uint8 kind = 0; uint32 spell = 0; uint32 cost = 0; std::string name; std::string nameEn; };
     struct BossDef    { uint32 entry = 0; uint32 map = 0; float x = 0, y = 0, z = 0, o = 0; std::string name; std::string zone; std::string zoneEn; };
     struct ZoneDef    { uint32 zone = 0; std::string name; std::string nameEn; };
     struct BountyDef  { uint32 entry = 0; uint32 points = 150; std::string name; std::string nameEn; std::string zone; std::string zoneEn; };
@@ -114,8 +113,6 @@ namespace
         bool   weeklyLoaded = false;
         bool   dungeonDone  = false;
         bool   rerollUsed   = false;
-        std::vector<uint32> runes;
-        bool   runesLoaded = false;
         std::unordered_map<uint32, AchState> ach;
         bool   achLoaded = false;
         std::set<uint32> discovered;
@@ -125,8 +122,6 @@ namespace
     bool   g_weeklyEnable    = true;
     bool   g_dungeonObjectivesEnable = true;
     bool   g_rerollEnable    = true;
-    bool   g_runesEnable     = true;
-    uint32 g_runeBaseSlots   = 3;
     bool   g_bossEnable      = true;
     uint32 g_bossIntervalH   = 6;
     uint32 g_bossDespawnMin  = 120;
@@ -141,7 +136,6 @@ namespace
 
     std::vector<WeeklyDef> g_weeklyDefs;
     std::unordered_map<uint32, WeeklyDef const*> g_weeklyById;
-    std::vector<RuneDef>    g_runeDefs;
     std::vector<BossDef>    g_bossDefs;
     std::vector<ZoneDef>    g_zoneDefs;
     std::vector<BountyDef>  g_bountyDefs;
@@ -275,16 +269,6 @@ namespace
                 g_weeklyById[d.id] = &d;
         LoadWeeklyRotation(SeasonPass::GetSeason(), CurrentWeek());
 
-        g_runeDefs.clear();
-        loadAll("SELECT id, classmask, kind, spell, cost, name, name_en FROM seasonpass_runes ORDER BY id", [](Field* f)
-        {
-            RuneDef d;
-            d.id = f[0].Get<uint32>(); d.classmask = f[1].Get<uint32>(); d.kind = f[2].Get<uint8>();
-            d.spell = f[3].Get<uint32>(); d.cost = f[4].Get<uint32>();
-            d.name = f[5].Get<std::string>(); d.nameEn = f[6].Get<std::string>();
-            g_runeDefs.push_back(std::move(d));
-        });
-
         g_bossDefs.clear();
         loadAll("SELECT entry, map, x, y, z, o, name, zone, zone_en FROM seasonpass_worldboss ORDER BY id", [](Field* f)
         {
@@ -340,8 +324,8 @@ namespace
             g_teleDefs.push_back(std::move(d));
         });
 
-        LOG_INFO("module", "[SeasonPass] Saison-Content: {} Wochenziele, {} Runen, {} Weltbosse, {} Zonen, {} Kopfgelder, {} Dungeons, {} Orte, {} Erfolge.",
-            g_weeklyDefs.size(), g_runeDefs.size(), g_bossDefs.size(), g_zoneDefs.size(),
+        LOG_INFO("module", "[SeasonPass] Saison-Content: {} Wochenziele, {} Weltbosse, {} Zonen, {} Kopfgelder, {} Dungeons, {} Orte, {} Erfolge.",
+            g_weeklyDefs.size(), g_bossDefs.size(), g_zoneDefs.size(),
             g_bountyDefs.size(), g_dungeonDefs.size(), g_discDefs.size(), g_achDefs.size());
     }
 
@@ -555,68 +539,6 @@ namespace
         sd.discLoaded = true;
     }
 
-    // --------------------------- Runen ---------------------------
-    uint32 MaxRuneSlots(Player* player)
-    {
-        uint32 slots = g_runeBaseSlots;
-        uint32 tier = SeasonPass::GetTier(player);
-        if (tier >= 25) ++slots;
-        if (tier >= 50) ++slots;
-        if (tier >= 75) ++slots;
-        return slots;
-    }
-
-    RuneDef const* FindRune(uint32 id)
-    {
-        for (RuneDef const& r : g_runeDefs)
-            if (r.id == id)
-                return &r;
-        return nullptr;
-    }
-
-    void ApplyRunes(Player* player)
-    {
-        SeasonPlayerData& sd = g_season[player->GetGUID().GetCounter()];
-        for (uint32 runeId : sd.runes)
-            if (RuneDef const* r = FindRune(runeId))
-            {
-                if (r->kind == 0)
-                {
-                    if (!player->HasAura(r->spell))
-                        if (Aura* a = player->AddAura(r->spell, player))
-                        {
-                            a->SetMaxDuration(-1); // Dauerbuff: läuft nie ab
-                            a->SetDuration(-1);
-                        }
-                }
-                else if (!player->HasSpell(r->spell))
-                    player->learnSpell(r->spell);
-            }
-    }
-
-    void LoadRunes(Player* player)
-    {
-        SeasonPlayerData& sd = g_season[player->GetGUID().GetCounter()];
-        if (sd.runesLoaded || !g_runesEnable)
-            return;
-        sd.runes.clear();
-        if (QueryResult result = CharacterDatabase.Query(
-                "SELECT rune FROM character_seasonpass_runes WHERE guid = {}",
-                player->GetGUID().GetCounter()))
-        {
-            do
-                sd.runes.push_back((*result)[0].Get<uint32>());
-            while (result->NextRow());
-        }
-        sd.runesLoaded = true;
-        ApplyRunes(player);
-    }
-
-    bool HasRune(Player* player, uint32 runeId)
-    {
-        SeasonPlayerData& sd = g_season[player->GetGUID().GetCounter()];
-        return std::find(sd.runes.begin(), sd.runes.end(), runeId) != sd.runes.end();
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -735,71 +657,6 @@ namespace SeasonPass
         return false;
     }
 
-    bool ToggleRune(Player* player, uint32 runeId)
-    {
-        if (!g_runesEnable || !IsTracked(player))
-            return false;
-
-        LoadRunes(player);
-        SeasonPlayerData& sd = g_season[player->GetGUID().GetCounter()];
-        ChatHandler ch(player->GetSession());
-        RuneDef const* r = FindRune(runeId);
-        if (!r)
-            return false;
-        if (r->classmask && !(r->classmask & player->getClassMask()))
-            return false;
-
-        if (HasRune(player, runeId))
-        {
-            CharacterDatabase.Execute("DELETE FROM character_seasonpass_runes WHERE guid = {} AND rune = {}",
-                player->GetGUID().GetCounter(), runeId);
-            sd.runes.erase(std::remove(sd.runes.begin(), sd.runes.end(), runeId), sd.runes.end());
-            if (r->kind == 0)
-                player->RemoveAura(r->spell);
-            else
-                player->removeSpell(r->spell, SPEC_MASK_ALL, false);
-            ch.PSendSysMessage(T(player, "|cffFFD700[Traumpfad]|r Rune entfernt: {}",
-                                         "|cffFFD700[Dream Path]|r Rune removed: {}"),
-                NM(player, r->name, r->nameEn));
-            SendRuneSync(player);
-            return true;
-        }
-
-        if (sd.runes.size() >= MaxRuneSlots(player))
-        {
-            ch.SendSysMessage(T(player,
-                "|cffFFD700[Traumpfad]|r Alle Runenslots belegt — erst eine Rune entfernen (Extra-Slots ab Stufe 25/50/75).",
-                "|cffFFD700[Dream Path]|r All rune slots used — remove a rune first (extra slots at tier 25/50/75)."));
-            return false;
-        }
-        if (player->GetMoney() < r->cost)
-        {
-            ch.PSendSysMessage(T(player, "|cffFF0000[Traumpfad]|r Nicht genug Gold ({} Gold nötig).",
-                                         "|cffFF0000[Dream Path]|r Not enough gold ({} gold needed)."),
-                r->cost / 10000);
-            return false;
-        }
-
-        player->ModifyMoney(-static_cast<int32>(r->cost));
-        CharacterDatabase.Execute("REPLACE INTO character_seasonpass_runes (guid, rune) VALUES ({}, {})",
-            player->GetGUID().GetCounter(), runeId);
-        sd.runes.push_back(runeId);
-        ApplyRunes(player);
-        if (r->kind == 1)
-            ch.PSendSysMessage(T(player,
-                "|cffFFD700[Traumpfad]|r |cffA335EENeue Fähigkeit erlernt:|r {} — schau ins Zauberbuch!",
-                "|cffFFD700[Dream Path]|r |cffA335EENew ability learned:|r {} — check your spellbook!"),
-                NM(player, r->name, r->nameEn));
-        else
-            ch.PSendSysMessage(T(player,
-                "|cffFFD700[Traumpfad]|r Rune graviert: |cff00FF00{}|r — wirkt dauerhaft, auch nach dem Tod.",
-                "|cffFFD700[Dream Path]|r Rune engraved: |cff00FF00{}|r — permanent, survives death."),
-                NM(player, r->name, r->nameEn));
-        AchProgress(player, ACH_RUNE, 1);
-        SendRuneSync(player);
-        return true;
-    }
-
     bool RerollWeekly(Player* player, uint32 slot)
     {
         if (!g_weeklyEnable || !g_rerollEnable || slot >= WEEKLY_SLOTS || !IsTracked(player))
@@ -904,52 +761,6 @@ namespace SeasonPass
             ch.PSendSysMessage(T(player, "Aktive Eventzone: |cff00CCFF{}|r (doppelte Punkte!)",
                                          "Active event zone: |cff00CCFF{}|r (double points!)"),
                 NM(player, z->name, z->nameEn));
-    }
-
-    uint32 AbilityRuneSpell(uint32 runeId)
-    {
-        RuneDef const* r = FindRune(runeId);
-        return (r && r->kind == 1) ? r->spell : 0;
-    }
-
-    uint32 RandomUnknownRuneSpell(Player* player)
-    {
-        std::vector<uint32> pool;
-        for (RuneDef const& r : g_runeDefs)
-            if (r.kind == 1 && r.spell && !player->HasSpell(r.spell))
-                pool.push_back(r.spell);
-        return pool.empty() ? 0 : pool[urand(0, pool.size() - 1)];
-    }
-
-    uint32 EngravedBuffRunes(Player* player)
-    {
-        if (!g_runesEnable)
-            return 0;
-        LoadRunes(player);
-        SeasonPlayerData& sd = g_season[player->GetGUID().GetCounter()];
-        uint32 n = 0;
-        for (uint32 id : sd.runes)
-            if (RuneDef const* r = FindRune(id))
-                if (r->kind == 0)
-                    ++n;
-        return n;
-    }
-
-    void SendRuneSync(Player* player)
-    {
-        if (!g_runesEnable)
-            return;
-        SeasonPlayerData& sd = g_season[player->GetGUID().GetCounter()];
-        std::ostringstream list;
-        for (size_t i = 0; i < sd.runes.size(); ++i)
-        {
-            if (i)
-                list << ",";
-            list << sd.runes[i];
-        }
-        // BPRN:aktiveRunen:maxSlots:startFaehigkeit
-        ChatHandler(player->GetSession()).PSendSysMessage("BPRN:{}:{}:{}",
-            list.str().c_str(), MaxRuneSlots(player), GetStartRune(player));
     }
 
     void SendEventSync(Player* player)
@@ -1085,7 +896,7 @@ namespace SeasonPass
             NM(player, def.name, def.nameEn), points);
         AddPoints(player, points, reason);
         if (def.chestTier > 0)
-            OpenChest(player, def.chestTier);
+            GiveDreamCrate(player);
         AchProgress(player, ACH_WEEKLY, 1);
         SendWeeklySync(player);
     }
@@ -1104,8 +915,6 @@ public:
         g_weeklyEnable    = sConfigMgr->GetOption<bool>("SeasonPass.Weekly.Enable", true);
         g_dungeonObjectivesEnable = sConfigMgr->GetOption<bool>("SeasonPass.DungeonObjectives.Enable", true);
         g_rerollEnable    = sConfigMgr->GetOption<bool>("SeasonPass.Weekly.RerollEnable", true);
-        g_runesEnable     = sConfigMgr->GetOption<bool>("SeasonPass.Runes.Enable", true);
-        g_runeBaseSlots   = sConfigMgr->GetOption<uint32>("SeasonPass.Runes.BaseSlots", 3);
         g_bossEnable      = sConfigMgr->GetOption<bool>("SeasonPass.WorldBoss.Enable", true);
         g_bossIntervalH   = std::max<uint32>(1, sConfigMgr->GetOption<uint32>("SeasonPass.WorldBoss.IntervalHours", 6));
         g_bossDespawnMin  = std::max<uint32>(10, sConfigMgr->GetOption<uint32>("SeasonPass.WorldBoss.DespawnMinutes", 120));
@@ -1182,7 +991,6 @@ public:
                 ++it;
         EnsureAch(player);
         EnsureDiscoveries(player);
-        LoadRunes(player);
 
         if (ZoneDef const* z = ActiveZone())
             ChatHandler(player->GetSession()).PSendSysMessage(
@@ -1200,12 +1008,6 @@ public:
     {
         if (player)
             g_season.erase(player->GetGUID().GetCounter());
-    }
-
-    void OnPlayerResurrect(Player* player, float /*restore_percent*/, bool& /*applySickness*/) override
-    {
-        if (g_runesEnable && SeasonPass::IsTracked(player))
-            ApplyRunes(player);
     }
 
     void OnPlayerUpdateZone(Player* player, uint32 newZone, uint32 /*newArea*/) override
@@ -1293,118 +1095,6 @@ public:
 };
 
 // ---------------------------------------------------------------------------
-//  Gossip-NPC: Runenmeisterin Sela
-// ---------------------------------------------------------------------------
-class npc_seasonpass_runes : public CreatureScript
-{
-public:
-    npc_seasonpass_runes() : CreatureScript("npc_seasonpass_runes") { }
-
-    bool OnGossipHello(Player* player, Creature* creature) override
-    {
-        if (!g_runesEnable)
-            return false;
-
-        LoadRunes(player);
-        SeasonPlayerData& sd = g_season[player->GetGUID().GetCounter()];
-        uint32 maxSlots = MaxRuneSlots(player);
-        bool en = SeasonPass::GetLang(player) == 1;
-
-        std::ostringstream head;
-        head << (en ? "|cffFFD700Seasonal Runes|r — " : "|cffFFD700Saisonale Runen|r — ")
-             << sd.runes.size() << " / " << maxSlots << (en ? " slots used" : " Slots belegt");
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, head.str(), GOSSIP_SENDER_MAIN, 1);
-
-        for (RuneDef const& r : g_runeDefs)
-        {
-            if (r.classmask && !(r.classmask & player->getClassMask()))
-                continue;
-
-            if (HasRune(player, r.id))
-            {
-                std::ostringstream line;
-                line << (en ? "|cff00FF00[active]|r " : "|cff00FF00[aktiv]|r ")
-                     << NM(player, r.name, r.nameEn) << (en ? " — remove" : " entfernen");
-                AddGossipItemFor(player, GOSSIP_ICON_BATTLE, line.str(), GOSSIP_SENDER_MAIN, 2000 + r.id);
-            }
-            else if (sd.runes.size() < maxSlots)
-            {
-                std::ostringstream line;
-                if (r.kind == 1)
-                    line << (en ? "|cffA335EE[Ability]|r " : "|cffA335EE[Fähigkeit]|r ");
-                line << NM(player, r.name, r.nameEn) << (en ? " — engrave (" : " gravieren (")
-                     << (r.cost / 10000) << (en ? " gold)" : " Gold)");
-                AddGossipItemFor(player, GOSSIP_ICON_VENDOR, line.str(), GOSSIP_SENDER_MAIN, 1000 + r.id);
-            }
-        }
-
-        SendGossipMenuFor(player, DEFAULT_GOSSIP_MESSAGE, creature->GetGUID());
-        return true;
-    }
-
-    bool OnGossipSelect(Player* player, Creature* creature, uint32 /*sender*/, uint32 action) override
-    {
-        ClearGossipMenuFor(player);
-        ChatHandler ch(player->GetSession());
-        SeasonPlayerData& sd = g_season[player->GetGUID().GetCounter()];
-
-        if (action >= 2000)
-        {
-            uint32 runeId = action - 2000;
-            if (RuneDef const* r = FindRune(runeId))
-            {
-                CharacterDatabase.Execute("DELETE FROM character_seasonpass_runes WHERE guid = {} AND rune = {}",
-                    player->GetGUID().GetCounter(), runeId);
-                sd.runes.erase(std::remove(sd.runes.begin(), sd.runes.end(), runeId), sd.runes.end());
-                if (r->kind == 0)
-                    player->RemoveAura(r->spell);
-                else
-                    player->removeSpell(r->spell, SPEC_MASK_ALL, false);
-                ch.PSendSysMessage(T(player, "|cffFFD700[Traumpfad]|r Rune entfernt: {}",
-                                             "|cffFFD700[Dream Path]|r Rune removed: {}"),
-                    NM(player, r->name, r->nameEn));
-                SeasonPass::SendRuneSync(player);
-            }
-        }
-        else if (action >= 1000)
-        {
-            uint32 runeId = action - 1000;
-            RuneDef const* r = FindRune(runeId);
-            if (r && !HasRune(player, runeId) && sd.runes.size() < MaxRuneSlots(player))
-            {
-                if (player->GetMoney() < r->cost)
-                    ch.PSendSysMessage(T(player, "|cffFF0000[Traumpfad]|r Nicht genug Gold ({} Gold nötig).",
-                                                 "|cffFF0000[Dream Path]|r Not enough gold ({} gold needed)."),
-                        r->cost / 10000);
-                else
-                {
-                    player->ModifyMoney(-static_cast<int32>(r->cost));
-                    CharacterDatabase.Execute("REPLACE INTO character_seasonpass_runes (guid, rune) VALUES ({}, {})",
-                        player->GetGUID().GetCounter(), runeId);
-                    sd.runes.push_back(runeId);
-                    ApplyRunes(player);
-                    if (r->kind == 1)
-                        ch.PSendSysMessage(T(player,
-                            "|cffFFD700[Traumpfad]|r |cffA335EENeue Fähigkeit erlernt:|r {} — schau ins Zauberbuch!",
-                            "|cffFFD700[Dream Path]|r |cffA335EENew ability learned:|r {} — check your spellbook!"),
-                            NM(player, r->name, r->nameEn));
-                    else
-                        ch.PSendSysMessage(T(player,
-                            "|cffFFD700[Traumpfad]|r Rune graviert: |cff00FF00{}|r — wirkt dauerhaft, auch nach dem Tod.",
-                            "|cffFFD700[Dream Path]|r Rune engraved: |cff00FF00{}|r — permanent, survives death."),
-                            NM(player, r->name, r->nameEn));
-                    SeasonPass::AchProgress(player, SeasonPass::ACH_RUNE, 1);
-                    SeasonPass::SendRuneSync(player);
-                }
-            }
-        }
-
-        OnGossipHello(player, creature);
-        return true;
-    }
-};
-
-// ---------------------------------------------------------------------------
 //  Gossip-NPC: Traumpfadhüterin (Teleporter)
 // ---------------------------------------------------------------------------
 class npc_seasonpass_teleport : public CreatureScript
@@ -1448,6 +1138,5 @@ void AddSC_SeasonPassSeason()
 {
     new SeasonPassSeasonWorld();
     new SeasonPassSeasonPlayer();
-    new npc_seasonpass_runes();
-    new npc_seasonpass_teleport();
+        new npc_seasonpass_teleport();
 }

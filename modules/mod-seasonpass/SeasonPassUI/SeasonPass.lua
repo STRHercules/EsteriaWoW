@@ -11,7 +11,6 @@ local BP = {
     renown = 0, renownPoints = 0, renownPer = 100,
     supply = nil,
     weekly = {}, rerollFree = 0,
-    runes = {}, runeSlots = 3,
     ach = {},
     events = nil,
 }
@@ -24,7 +23,7 @@ local NUM_PAGES = math.ceil(BP.maxTier / CELLS_PER_PAGE)
 
 local ICON_GOLD    = "Interface\\Icons\\INV_Misc_Coin_02"
 local ICON_TITLE   = "Interface\\Icons\\INV_Scroll_11"
-local ICON_CHEST   = "Interface\\Icons\\INV_Box_02"
+local ICON_CHEST   = "Interface\\Icons\\EsteriaCrate-3450102" -- type 3: a Dream Crate
 local ICON_UNKNOWN = "Interface\\Icons\\INV_Misc_QuestionMark"
 
 local WEEKLY_ICONS = {
@@ -67,16 +66,7 @@ end
 
 local function EpicRewardFor(tier)
     local r = BP_REWARDS[tier]
-    if not r or not r.epic then return nil end
-    if r.epic.set then
-        local set = BP_CLASS_SET[PlayerClassToken()]
-        local piece = set and set[tier]
-        if piece then
-            return { type = 0, id = piece.id, count = 1, name = piece.name, en = piece.en, set = true }
-        end
-        return { type = 0, id = 0, count = 1, name = r.epic.name, en = r.epic.en, set = true }
-    end
-    return r.epic
+    return r and r.epic
 end
 
 -- ---------------------------------------------------------------------------
@@ -220,18 +210,6 @@ local closeBtn = SK.Button(frame, 26, 22, "X")
 closeBtn:SetPoint("TOPRIGHT", -12, -12)
 closeBtn:SetScript("OnClick", function() frame:Hide() end)
 
--- Sprachknopf DE/EN (persistent, meldet die Wahl auch dem Server)
-local langBtn = SK.Button(frame, 44, 22)
-langBtn:SetPoint("RIGHT", closeBtn, "LEFT", -6, 0)
-langBtn:SetScript("OnClick", function()
-    local newLang = BP_Lang() == "de" and "en" or "de"
-    if not SeasonPassDB then SeasonPassDB = {} end
-    SeasonPassDB.lang = newLang
-    SendChatMessage(".bp lang " .. newLang, "SAY")
-    DEFAULT_CHAT_FRAME:AddMessage("|cffFFD700[Season Pass]|r " .. (BP_LOCALE[newLang].lang_note))
-    ReloadUI()
-end)
-
 -- progress: a flat bar across the header's foot, its numbers above its right end, the season's facts under it
 local bar = CreateFrame("StatusBar", nil, frame)
 bar:SetHeight(8)
@@ -264,10 +242,8 @@ for i = 1, 11 do
     if i > 1 then c:Hide() end
     contents[i] = c
 end
-local cRewards, cWeekly, cRunes, cSet, cEvents, cAch, cChar, cColl, cShop =
-    contents[1], contents[2], contents[3], contents[4], contents[5],
-    contents[6], contents[7], contents[8], contents[9]
-local cChest = contents[10]
+local cRewards, cWeekly, cSet, cEvents, cAch, cChar, cShop =
+    contents[1], contents[2], contents[4], contents[5], contents[6], contents[7], contents[9]
 local cPara = contents[11]
 
 -- ===========================================================================
@@ -789,211 +765,79 @@ local function RefreshWeekly()
 end
 
 -- ===========================================================================
---  TAB 3: Runen
--- ===========================================================================
-local runesHead = cRunes:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-runesHead:SetPoint("TOP", 0, -114)
-
-local runesSub = cRunes:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-runesSub:SetPoint("TOP", runesHead, "BOTTOM", 0, -2)
-
--- Startfähigkeit: einmalige Gratis-Wahl einer Fähigkeit, die die Klasse nicht hat
-StaticPopupDialogs["BP_STARTRUNE_CONFIRM"] = {
-    text = "?",
-    button1 = YES,
-    button2 = NO,
-    OnAccept = function()
-        if BP._pickRune then
-            SendChatMessage(".bp startrune " .. BP._pickRune, "SAY")
-        end
-    end,
-    timeout = 0,
-    whileDead = 1,
-    hideOnEscape = 1,
-}
-
-local startLabel = cRunes:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-startLabel:SetPoint("TOP", runesSub, "BOTTOM", 0, -6)
-
-local startBtns = {}
-do
-    local abilityIds = {}
-    for id, def in pairs(BP_RUNES or {}) do
-        if def.kind == 1 then table.insert(abilityIds, id) end
-    end
-    table.sort(abilityIds)
-    for idx, id in ipairs(abilityIds) do
-        local b = CreateFrame("Button", nil, cRunes)
-        b:SetWidth(28)
-        b:SetHeight(28)
-        b:SetPoint("TOPLEFT", 178 + (idx - 1) * 34, -168)
-        local tex = b:CreateTexture(nil, "BACKGROUND")
-        tex:SetAllPoints()
-        tex:SetTexture(BP_RUNES[id].icon)
-        tex:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-        b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-        b.runeId = id
-        b:SetScript("OnClick", function(self)
-            BP._pickRune = self.runeId
-            StaticPopupDialogs["BP_STARTRUNE_CONFIRM"].text =
-                string.format(BPL("start_confirm"), BPName(BP_RUNES[self.runeId]))
-            StaticPopup_Show("BP_STARTRUNE_CONFIRM")
-        end)
-        b:SetScript("OnEnter", function(self)
-            local def = BP_RUNES[self.runeId]
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:AddLine(BPName(def), 1, 0.82, 0)
-            GameTooltip:AddLine((BP_Lang() == "en" and def.desc_en) or def.desc, 1, 1, 1, true)
-            GameTooltip:Show()
-        end)
-        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        table.insert(startBtns, b)
-    end
-end
-
-local runeRows = {}
-local runeIds = {}
-for id in pairs(BP_RUNES or {}) do table.insert(runeIds, id) end
-table.sort(runeIds)
-
-for idx, id in ipairs(runeIds) do
-    local col = (idx - 1) % 2
-    local row = math.floor((idx - 1) / 2)
-    local r = CreateFrame("Button", nil, cRunes)
-    r:SetWidth(330)
-    r:SetHeight(26)
-    r:SetPoint("TOPLEFT", 45 + col * 345, -204 - row * 27)
-    r:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
-    local runeId = id
-    r:SetScript("OnClick", function()
-        PlaySound("igMainMenuOptionCheckBoxOn")
-        SendChatMessage(".bp rune " .. runeId, "SAY")
-    end)
-    r:SetScript("OnEnter", function(self)
-        local def = BP_RUNES[runeId]
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(BPName(def), 1, 0.82, 0)
-        local d = (BP_Lang() == "en" and def.desc_en) or def.desc
-        GameTooltip:AddLine(d, 1, 1, 1, true)
-        GameTooltip:AddLine(math.floor(def.cost / 10000) .. " Gold", 0.8, 0.8, 0.8)
-        GameTooltip:Show()
-    end)
-    r:SetScript("OnLeave", function() GameTooltip:Hide() end)
-
-    r.icon = r:CreateTexture(nil, "ARTWORK")
-    r.icon:SetWidth(22)
-    r.icon:SetHeight(22)
-    r.icon:SetPoint("LEFT", 0, 0)
-
-    r.name = r:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    r.name:SetPoint("LEFT", 30, 0)
-    r.name:SetJustifyH("LEFT")
-    r.name:SetWidth(300)
-
-    runeRows[idx] = { frame = r, runeId = id }
-end
-
-local runesFoot = cRunes:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-runesFoot:SetPoint("BOTTOM", 0, 38)
-
-local function RefreshRunes()
-    local active = {}
-    for _, id in ipairs(BP.runes) do active[id] = true end
-    runesSub:SetText(string.format(BPL("runes_sub"), #BP.runes, BP.runeSlots))
-
-    if BP.startRune == nil then
-        startLabel:SetText("")
-        for _, b in ipairs(startBtns) do b:Hide() end
-    elseif BP.startRune == 0 then
-        startLabel:SetText("|cffA335EE" .. BPL("start_head") .. "|r")
-        for _, b in ipairs(startBtns) do
-            if IsSpellKnown and IsSpellKnown(BP_RUNES[b.runeId].spell) then
-                b:Hide()
-            else
-                b:Show()
-            end
-        end
-    else
-        local sdef = BP_RUNES[BP.startRune]
-        startLabel:SetText("|cffA335EE" .. string.format(BPL("start_done"), sdef and BPName(sdef) or "?") .. "|r")
-        for _, b in ipairs(startBtns) do b:Hide() end
-    end
-    for _, entry in ipairs(runeRows) do
-        local def = BP_RUNES[entry.runeId]
-        local f = entry.frame
-        f.icon:SetTexture(def.icon)
-        local prefix = def.kind == 1 and "|cffA335EE[F]|r " or ""
-        if active[entry.runeId] then
-            f.name:SetText(prefix .. "|cff33FF33" .. BPName(def) .. " " .. BPL("active_tag") .. "|r")
-            f.icon:SetDesaturated(false)
-        else
-            f.name:SetText(prefix .. BPName(def) .. " |cff888888(" .. math.floor(def.cost / 10000) .. " G)|r")
-            f.icon:SetDesaturated(true)
-        end
-    end
-end
-
--- ===========================================================================
---  TAB 4: Klassenset
+--  TAB 4: Hero Sets — any piece of any set for one Dreamforged Sigil (.bp set <item>)
 -- ===========================================================================
 local setHead = cSet:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-setHead:SetPoint("TOP", 0, -118)
+setHead:SetPoint("TOP", 0, -114)
 
 local setSub = cSet:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 setSub:SetPoint("TOP", setHead, "BOTTOM", 0, -4)
+setSub:SetWidth(640)
 
-local setRows = {}
-for i = 1, 4 do
-    local name = "BPSetCell" .. i
-    local btn = CreateFrame("Button", name, cSet, "ItemButtonTemplate")
-    btn:SetPoint("TOPLEFT", 200, -166 - (i - 1) * 72)
-    btn.iconTex = _G[name .. "IconTexture"]
+local setSigils = cSet:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+setSigils:SetPoint("TOP", setSub, "BOTTOM", 0, -8)
 
-    btn.label = cSet:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    btn.label:SetPoint("TOPLEFT", btn, "TOPRIGHT", 14, -4)
-    btn.label:SetJustifyH("LEFT")
+local function OwnsItem(id)
+    return GetItemCount(id, true) > 0 or IsEquippedItem(id)
+end
 
-    btn.status = cSet:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    btn.status:SetPoint("TOPLEFT", btn, "TOPRIGHT", 14, -22)
-    btn.status:SetJustifyH("LEFT")
-
-    btn:SetScript("OnEnter", function(self)
-        if self.itemId and self.itemId > 0 then
+local setCells = {}
+for s, def in ipairs(BP_HERO_SETS or {}) do
+    local x = 24 + (s - 1) * 182
+    local head = cSet:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    head:SetPoint("TOPLEFT", x, -198)
+    head:SetText(def.name)
+    local kind = cSet:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    kind:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -2)
+    kind:SetText("|cff888888" .. def.armor .. " — " .. def.role .. "|r")
+    for i, piece in ipairs(def.pieces) do
+        local bname = "BPSetCell" .. s .. "_" .. i
+        local b = CreateFrame("Button", bname, cSet, "ItemButtonTemplate")
+        b:SetPoint("TOPLEFT", x, -238 - (i - 1) * 56)
+        b.iconTex = _G[bname .. "IconTexture"]
+        b.itemId = piece.id
+        b.slotName = piece.slot
+        b.label = cSet:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        b.label:SetPoint("TOPLEFT", b, "TOPRIGHT", 8, -2)
+        b.label:SetWidth(128)
+        b.label:SetJustifyH("LEFT")
+        b.label:SetText(piece.name)
+        b.status = cSet:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        b.status:SetPoint("TOPLEFT", b.label, "BOTTOMLEFT", 0, -3)
+        b.status:SetWidth(128)
+        b.status:SetJustifyH("LEFT")
+        b:SetScript("OnClick", function(self)
+            if not OwnsItem(self.itemId) and GetItemCount(BP_SIGIL) > 0 then
+                PlaySound("LOOTWINDOWCOINSOUND")
+                SendChatMessage(".bp set " .. self.itemId, "SAY")
+            end
+        end)
+        b:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:SetHyperlink("item:" .. self.itemId)
             GameTooltip:Show()
-        end
-    end)
-    btn:SetScript("OnLeave", CellOnLeave)
-    setRows[i] = btn
+        end)
+        b:SetScript("OnLeave", CellOnLeave)
+        table.insert(setCells, b)
+    end
 end
 
 local function RefreshSet()
-    local className = UnitClass("player")
-    setHead:SetText(string.format(BPL("set_head"), className or "?"))
-    local set = BP_CLASS_SET[PlayerClassToken()]
-    if not set then return end
-    local tiers = {}
-    for tier in pairs(set) do table.insert(tiers, tier) end
-    table.sort(tiers)
-    for i, tier in ipairs(tiers) do
-        local piece = set[tier]
-        local btn = setRows[i]
-        if btn and piece then
-            btn.itemId = piece.id
-            btn.iconTex:SetTexture(GetItemIcon and GetItemIcon(piece.id) or ICON_UNKNOWN)
-            btn.label:SetText("|cffA335EE" .. BPName(piece) .. "|r  |cff888888(" .. piece.slot .. ")|r")
-            if tier <= BP.claimedEpic then
-                btn.status:SetText("|cff33FF33" .. BPL("st_claimed") .. "|r — " .. tier)
-                btn.iconTex:SetDesaturated(false)
-            elseif tier <= BP.tier then
-                btn.status:SetText("|cffFFD700" .. BPL("st_claimable") .. "|r — " .. tier)
-                btn.iconTex:SetDesaturated(false)
-            else
-                btn.status:SetText("|cff888888" .. string.format(BPL("st_hero"), tier) .. "|r")
-                btn.iconTex:SetDesaturated(true)
-            end
+    local sigils = GetItemCount(BP_SIGIL) or 0
+    setSigils:SetText(string.format(BPL("set_sigils"), sigils))
+    for _, b in ipairs(setCells) do
+        b.iconTex:SetTexture(GetItemIcon(b.itemId) or ICON_UNKNOWN)
+        local owned = OwnsItem(b.itemId)
+        b.iconTex:SetDesaturated(not owned)
+        local state
+        if owned then
+            state = "|cff33FF33" .. BPL("set_owned") .. "|r"
+        elseif sigils > 0 then
+            state = "|cffFFD700" .. BPL("set_claim") .. "|r"
+        else
+            state = "|cff888888" .. BPL("set_need") .. "|r"
         end
+        b.status:SetText("|cff888888" .. b.slotName .. ":|r " .. state)
     end
 end
 
@@ -1046,7 +890,7 @@ local function BuildEventInfo()
     local t = {}
     table.insert(t, "|cffFFD700" .. BPL("info_rotation") .. "|r")
     for _, b in ipairs(BP_BOSSES or {}) do
-        local zone = BP_Lang() == "en" and (b.zone_en or b.zone) or b.zone
+        local zone = b.zone_en or b.zone
         table.insert(t, "   |cffFF8800" .. b.name .. "|r — " .. zone)
     end
     table.insert(t, " ")
@@ -1106,7 +950,7 @@ for idx, id in ipairs(achIds) do
     local r = CreateFrame("Frame", nil, cAch)
     r:SetWidth(335)
     r:SetHeight(34)
-    r:SetPoint("TOPLEFT", 42 + col * 352, -146 - row * 36)
+    r:SetPoint("TOPLEFT", 42 + col * 352, -142 - row * 35)
 
     r.icon = r:CreateTexture(nil, "ARTWORK")
     r.icon:SetWidth(28)
@@ -1278,7 +1122,7 @@ function BP_RefreshChar()
     set(2, "cs_tier", BP.tier .. " / " .. BP.maxTier)
     set(3, "cs_prestige", BP.prestige)
     set(4, "cs_streak", BP.streak)
-    set(5, "cs_pity", "+" .. BP.pity .. "%")
+    set(5, "cs_crates", ach(23))
     set(6, "cs_boss", ach(8))
     set(7, "cs_bounty", ach(10))
     set(8, "cs_rare", ach(16))
@@ -1287,7 +1131,6 @@ function BP_RefreshChar()
     set(11, "cs_dungeon", ach(17))
     set(12, "cs_disc", ach(20) .. " / 18")
     set(13, "cs_supply", ach(22))
-    set(14, "cs_rune", ach(12))
 end
 
 local playedFrame = CreateFrame("Frame")
@@ -1300,77 +1143,6 @@ playedFrame:SetScript("OnEvent", function(_, _, total)
     end
     if frame:IsShown() then BP_RefreshChar() end
 end)
-
--- ===========================================================================
---  TAB 8: Sammlung — das Saison-Journal (Pets, Cosmetics)
--- ===========================================================================
-local collSub = cColl:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-collSub:SetPoint("TOP", 0, -122)
-
-local collHeaders = {}
-local collBtns = {}
-do
-    local cats = { {}, {} }
-    for _, e in ipairs(BP_COLLECTION or {}) do
-        table.insert(cats[e.cat] or cats[2], e)
-    end
-    local y = -148
-    for c = 1, 2 do
-        local h = cColl:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        h:SetPoint("TOPLEFT", 70, y)
-        collHeaders[c] = h
-        y = y - 22
-        for idx, e in ipairs(cats[c]) do
-            local b = CreateFrame("Button", nil, cColl)
-            b:SetWidth(34)
-            b:SetHeight(34)
-            b:SetPoint("TOPLEFT", 70 + (idx - 1) % 15 * 42, y - math.floor((idx - 1) / 15) * 42)
-            local tex = b:CreateTexture(nil, "BACKGROUND")
-            tex:SetAllPoints()
-            tex:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-            b.icon = tex
-            local check = b:CreateTexture(nil, "OVERLAY")
-            check:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
-            check:SetWidth(14)
-            check:SetHeight(14)
-            check:SetPoint("BOTTOMRIGHT", 2, -2)
-            check:Hide()
-            b.check = check
-            b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-            b.entry = e
-            b:SetScript("OnEnter", function(self)
-                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-                GameTooltip:SetHyperlink("item:" .. self.entry.id)
-                if GetItemCount(self.entry.id, true) > 0 then
-                    GameTooltip:AddLine(BPL("coll_owned"), 0, 1, 0)
-                else
-                    GameTooltip:AddLine(BPL("coll_missing"), 0.7, 0.7, 0.7)
-                end
-                GameTooltip:Show()
-            end)
-            b:SetScript("OnLeave", CellOnLeave)
-            table.insert(collBtns, b)
-        end
-        y = y - 42 * math.max(1, math.ceil(#cats[c] / 15)) - 26
-    end
-end
-
-local function RefreshColl()
-    collSub:SetText(BPL("coll_sub"))
-    for c = 1, 2 do
-        collHeaders[c]:SetText("|cffFFD700" .. BPL("coll_cat" .. c) .. "|r")
-    end
-    for _, b in ipairs(collBtns) do
-        b.icon:SetTexture(GetItemIcon and GetItemIcon(b.entry.id) or ICON_UNKNOWN)
-        if GetItemCount(b.entry.id, true) > 0 then
-            b.icon:SetDesaturated(false)
-            b.check:Show()
-        else
-            b.icon:SetDesaturated(true)
-            b.check:Hide()
-        end
-    end
-end
 
 -- ===========================================================================
 --  TAB 9: Shop der Saisonhändlerin — Traumkiste + Items, eine Seite je Kategorie
@@ -1388,13 +1160,6 @@ do
     end
     for _, list in pairs(shopCatSlots) do table.sort(list) end
 end
-
-local BOX_ICONS = {
-    [0] = "Interface\\Icons\\INV_Misc_Gift_05",
-    [1] = "Interface\\Icons\\INV_Misc_Gift_01",
-    [2] = "Interface\\Icons\\INV_Misc_Gift_03",
-    [3] = "Interface\\Icons\\INV_Misc_Gift_05",
-}
 
 local shopLabel = cShop:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 shopLabel:SetPoint("TOP", 0, -118)
@@ -1418,17 +1183,6 @@ shopNext:SetNormalTexture("Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up")
 shopNext:SetPushedTexture("Interface\\Buttons\\UI-SpellbookIcon-NextPage-Down")
 shopNext:SetDisabledTexture("Interface\\Buttons\\UI-SpellbookIcon-NextPage-Disabled")
 
-local function MoneyStr(c)
-    local g = math.floor(c / 10000)
-    local s = math.floor((c % 10000) / 100)
-    local k = c % 100
-    local parts = {}
-    if g > 0 then table.insert(parts, g .. " |cffFFD700G|r") end
-    if s > 0 then table.insert(parts, s .. " |cffC0C0C0S|r") end
-    if k > 0 or #parts == 0 then table.insert(parts, k .. " |cffB87333K|r") end
-    return table.concat(parts, " ")
-end
-
 local shopBtns = {}
 for i = 1, SHOP_PER_PAGE do
     local col = (i - 1) % 10
@@ -1447,16 +1201,11 @@ for i = 1, SHOP_PER_PAGE do
         local e = self.shopSlot and BP_SHOP[self.shopSlot]
         if not e then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        if e.kind == 1 then
-            GameTooltip:AddLine(BPName(BP_CHESTS[e.id] or {}), 0.64, 0.21, 0.93)
-            GameTooltip:AddLine(BPL("box_desc"), 1, 1, 1, true)
-            GameTooltip:AddLine(BPL("kt_see"), 0, 1, 0)
-        else
-            GameTooltip:SetHyperlink("item:" .. e.id)
-            GameTooltip:AddLine(" ")
-            GameTooltip:AddLine(string.format(BPL("shop_count"), e.count), 1, 1, 1)
-        end
-        GameTooltip:AddLine(string.format(BPL("shop_price"), MoneyStr(e.price)), 1, 0.82, 0)
+        GameTooltip:SetHyperlink("item:" .. e.id)
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(string.format(BPL("shop_count"), e.count), 1, 1, 1)
+        GameTooltip:AddLine(string.format(BPL("shop_price"), e.price), 1, 0.82, 0)
+        GameTooltip:AddLine(string.format(BPL("shop_have"), GetItemCount(BP_CURRENCY) or 0), 0.7, 0.7, 0.7)
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", CellOnLeave)
@@ -1477,11 +1226,7 @@ local function RefreshExtras()
         if e then
             b:Show()
             b.shopSlot = slot
-            if e.kind == 1 then
-                b.iconTex:SetTexture(BOX_ICONS[e.id] or ICON_CHEST)
-            else
-                b.iconTex:SetTexture(GetItemIcon and GetItemIcon(e.id) or ICON_UNKNOWN)
-            end
+            b.iconTex:SetTexture(GetItemIcon and GetItemIcon(e.id) or ICON_UNKNOWN)
         else
             b:Hide()
             b.shopSlot = nil
@@ -1500,180 +1245,6 @@ shopNext:SetScript("OnClick", function()
     if shopPage < SHOP_PAGES then shopPage = shopPage + 1 end
     RefreshExtras()
 end)
-
--- ===========================================================================
---  TAB 10: Kisten — Beutevorschau mit Drop-Chancen
--- ===========================================================================
-local RAR_HEX = { "ffffff", "0070dd", "a335ee", "ff8000" }
-local RAR_RGB = { {1, 1, 1}, {0, 0.44, 0.87}, {0.64, 0.21, 0.93}, {1, 0.5, 0} }
-
-local ktHead = cChest:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-ktHead:SetPoint("TOP", 0, -118)
-local ktInfo = cChest:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-ktInfo:SetPoint("TOP", 0, -166)
-local ktFever = cChest:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-ktFever:SetPoint("BOTTOM", 0, 48)
-
-local ktSel = 1
-local ktSelBtns = {}
-local RefreshChestTab
-for i = 1, 3 do
-    local b = CreateFrame("Button", nil, cChest, "UIPanelButtonTemplate")
-    b:SetWidth(190)
-    b:SetHeight(22)
-    b:SetPoint("TOP", (i - 2) * 200, -142)
-    b:SetScript("OnClick", function()
-        PlaySound("igAbiliityPageTurn")
-        ktSel = i
-        RefreshChestTab()
-    end)
-    ktSelBtns[i] = b
-end
-
-local ktHeaders = {}
-local ktBtns = {}
-local function KtButton(idx)
-    if ktBtns[idx] then return ktBtns[idx] end
-    local b = CreateFrame("Button", nil, cChest)
-    b:SetWidth(22)
-    b:SetHeight(22)
-    local tex = b:CreateTexture(nil, "BACKGROUND")
-    tex:SetAllPoints()
-    tex:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-    b.icon = tex
-    b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-    b:SetScript("OnEnter", function(self)
-        local e = self.entry
-        if not e then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        if e.kind == 0 then
-            GameTooltip:SetHyperlink("item:" .. e.id)
-            if e.count > 1 then
-                GameTooltip:AddLine(string.format(BPL("shop_count"), e.count), 1, 1, 1)
-            end
-        else
-            local c = RAR_RGB[e.rar]
-            GameTooltip:SetText(BPName(e), c[1], c[2], c[3])
-            if e.kind == 2 then
-                GameTooltip:AddLine(BPL("kt_rune_desc"), 1, 1, 1, 1)
-            end
-        end
-        GameTooltip:AddLine(string.format(BPL("kt_chance"), self.pct), 0, 1, 0)
-        GameTooltip:Show()
-    end)
-    b:SetScript("OnLeave", CellOnLeave)
-    ktBtns[idx] = b
-    return b
-end
-local function KtHeader(idx)
-    if ktHeaders[idx] then return ktHeaders[idx] end
-    local h = cChest:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    ktHeaders[idx] = h
-    return h
-end
-
-RefreshChestTab = function()
-    ktHead:SetText(BPL("kt_head"))
-    ktFever:SetText("|cffFF6600" .. string.format(BPL("kt_fever"), BP.pity or 0) .. "|r")
-    local up = BP_CHEST_RARITY and BP_CHEST_RARITY[0] or { 500, 350, 150 }
-    ktInfo:SetText(string.format(BPL("kt_odds"), up[1] / 10, up[2] / 10, up[3] / 10))
-    for i = 1, 3 do
-        ktSelBtns[i]:SetText(BPName(BP_CHESTS[i]))
-        if i == ktSel then ktSelBtns[i]:LockHighlight() else ktSelBtns[i]:UnlockHighlight() end
-    end
-
-    local rc = BP_CHEST_RARITY[ktSel] or { 0, 0, 0, 0 }
-    local tot = { 0, 0, 0, 0 }
-    for _, e in ipairs(BP_CHEST_LOOT or {}) do
-        local w = e.w[ktSel]
-        if w > 0 then tot[e.rar] = tot[e.rar] + w end
-    end
-
-    local used, usedH = 0, 0
-    local y = -188
-    for rar = 1, 4 do
-        usedH = usedH + 1
-        local h = KtHeader(usedH)
-        h:ClearAllPoints()
-        h:SetPoint("TOPLEFT", 80, y)
-        h:SetText("|cff" .. RAR_HEX[rar] .. BPL("kt_rar" .. rar)
-            .. string.format("  —  %.1f%%", rc[rar] / 10) .. "|r")
-        h:Show()
-        y = y - 17
-        local col = 0
-        for _, e in ipairs(BP_CHEST_LOOT or {}) do
-            local w = e.w[ktSel]
-            if e.rar == rar and w > 0 then
-                if col == 24 then
-                    col = 0
-                    y = y - 25
-                end
-                used = used + 1
-                local b = KtButton(used)
-                b.entry = e
-                b.pct = (rc[rar] / 10) * w / tot[rar]
-                b.icon:SetTexture(e.kind == 1 and "Interface\\Icons\\INV_Misc_Coin_01"
-                    or e.kind == 2 and "Interface\\Icons\\INV_Misc_Rune_01"
-                    or (GetItemIcon and GetItemIcon(e.id)) or ICON_UNKNOWN)
-                b:ClearAllPoints()
-                b:SetPoint("TOPLEFT", 80 + col * 25, y)
-                b:Show()
-                col = col + 1
-            end
-        end
-        y = y - 25 - 8
-    end
-    for i = used + 1, #ktBtns do ktBtns[i]:Hide() end
-    for i = usedH + 1, #ktHeaders do ktHeaders[i]:Hide() end
-end
-
--- ===========================================================================
---  Traumkisten-Aufwertung: Animation in der Bildschirmmitte (BPCHEST-Sync)
--- ===========================================================================
-local chestFx = CreateFrame("Frame", nil, UIParent)
-chestFx:SetWidth(240)
-chestFx:SetHeight(130)
-chestFx:SetPoint("CENTER", 0, 170)
-chestFx:SetFrameStrata("HIGH")
-chestFx:Hide()
-chestFx.icon = chestFx:CreateTexture(nil, "ARTWORK")
-chestFx.icon:SetWidth(64)
-chestFx.icon:SetHeight(64)
-chestFx.icon:SetPoint("TOP", 0, 0)
-chestFx.icon:SetTexture("Interface\\Icons\\INV_Box_02")
-chestFx.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-chestFx.text = chestFx:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
-chestFx.text:SetPoint("TOP", chestFx.icon, "BOTTOM", 0, -10)
-local CHEST_COLS = { { 0.2, 0.55, 1 }, { 0.64, 0.21, 0.93 }, { 1, 0.65, 0 } }
-chestFx:SetScript("OnUpdate", function(self, elapsed)
-    self.t = (self.t or 0) + elapsed
-    if self.t < 1.5 then
-        -- Spannung: Farben rotieren, Kiste pulsiert
-        local c = CHEST_COLS[math.floor(self.t * 6) % 3 + 1]
-        self.text:SetTextColor(c[1], c[2], c[3])
-        self.text:SetText(BPL("chest_roll"))
-        local s = 64 * (1 + 0.18 * math.sin(self.t * 14))
-        self.icon:SetWidth(s)
-        self.icon:SetHeight(s)
-    elseif not self.done then
-        self.done = true
-        local c = CHEST_COLS[self.tier] or CHEST_COLS[1]
-        self.text:SetTextColor(c[1], c[2], c[3])
-        self.text:SetText(BPName(BP_CHESTS[self.tier] or {}) .. "!")
-        self.icon:SetWidth(80)
-        self.icon:SetHeight(80)
-        PlaySound(self.tier == 3 and "LEVELUPSOUND" or "LOOTWINDOWCOINSOUND")
-    elseif self.t > 4 then
-        self:Hide()
-    end
-end)
-function BP_ChestReveal(tier)
-    chestFx.t = 0
-    chestFx.done = nil
-    chestFx.tier = tier
-    chestFx:Show()
-    PlaySound("igBackPackOpen")
-end
 
 -- ===========================================================================
 --  TAB 11: Traumschmiede (Prestige-Pfad) — Punkte frei verteilen
@@ -1771,11 +1342,13 @@ end
 --  Tabs + Texte
 -- ===========================================================================
 local tabs = {}
-for i = 1, 11 do
+-- content 3 (runes) and 8 (collection) are gone; the rest keep their numbers
+local TAB_ORDER = { 1, 2, 4, 5, 6, 7, 9, 11 }
+for pos, i in ipairs(TAB_ORDER) do
     local tab = CreateFrame("Button", "SeasonPassFrameTab" .. i, frame)
     tab:SetID(i)
     tab:SetWidth(SK.RAIL - 24); tab:SetHeight(32)
-    tab:SetPoint("TOPLEFT", 12, -SK.HEAD - 14 - (i - 1) * 36)
+    tab:SetPoint("TOPLEFT", 12, -SK.HEAD - 14 - (pos - 1) * 36)
     tab.wash = ES.Solid(tab, "BACKGROUND", ES.GOLD, 0.10)
     tab.wash:SetAllPoints(tab)
     tab.mark = ES.Solid(tab, "ARTWORK", ES.GOLD, 1)
@@ -1799,16 +1372,14 @@ local RefreshAll
 function SeasonPass_ApplyTexts()
     title:SetText(string.format(BPL("title"), BP_SEASON or 1))
     subtitle:SetText("|cffB48CFF" .. BPSeasonName() .. "|r")
-    langBtn:SetText(BP_Lang() == "de" and "EN?" or "DE?")
-    for i = 1, 11 do
-        tabs[i]:SetText(BPL("tab" .. i))
+    for i, tab in pairs(tabs) do
+        tab:SetText(BPL("tab" .. i))
     end
     prestigeBtn:SetText(BPL("prestige_btn"))
     shopLabel:SetText(BPL("shop_head"))
     weeklyHead:SetText(BPL("weekly_head"))
     weeklySub:SetText(BPL("weekly_sub"))
-    runesHead:SetText(BPL("runes_head"))
-    runesFoot:SetText(BPL("runes_foot"))
+    setHead:SetText(BPL("set_head"))
     setSub:SetText(BPL("set_sub"))
     evHead:SetText(BPL("ev_head"))
     for _, def in ipairs(EV_DEFS) do
@@ -1821,14 +1392,9 @@ function SeasonPass_ApplyTexts()
 end
 
 local function SelectTab(idx)
-    for i, tab in ipairs(tabs) do
-        if i == idx then
-            SK.SelectTab(tab, true)
-            contents[i]:Show()
-        else
-            SK.SelectTab(tab, false)
-            contents[i]:Hide()
-        end
+    for i, c in ipairs(contents) do
+        if i == idx then c:Show() else c:Hide() end
+        if tabs[i] then SK.SelectTab(tabs[i], i == idx) end
     end
     PlaySound("igCharacterInfoTab")
     if idx == 7 then
@@ -1837,11 +1403,10 @@ local function SelectTab(idx)
     RefreshAll()
 end
 
-for i, tab in ipairs(tabs) do
+for i, tab in pairs(tabs) do
     tab:SetScript("OnClick", function() SelectTab(i) end)
+    SK.SelectTab(tab, i == 1)
 end
-SK.SelectTab(tabs[1], true)
-for i = 2, 11 do SK.SelectTab(tabs[i], false) end
 
 -- ===========================================================================
 --  Gesamt-Refresh
@@ -1882,6 +1447,7 @@ RefreshAll = function()
 
     local bits = {}
     table.insert(bits, "|cffFFD700" .. string.format(BPL("info_points"), BP.points) .. "|r")
+    table.insert(bits, "|cff66CCFF" .. string.format(BPL("info_shards"), GetItemCount(BP_CURRENCY) or 0) .. "|r")
     if BP.prestige > 0 then
         table.insert(bits, "|cffFF8800" .. string.format(BPL("info_prestige"), BP.prestige) .. "|r")
     end
@@ -1899,14 +1465,11 @@ RefreshAll = function()
 
     RefreshRewards()
     RefreshWeekly()
-    RefreshRunes()
     RefreshSet()
     RefreshEvents()
     RefreshAch()
     RefreshExtras()
     BP_RefreshChar()
-    RefreshColl()
-    RefreshChestTab()
     RefreshParaTab()
 
     if SeasonPassHUD_Update then
@@ -1967,10 +1530,22 @@ end)
 --  Server-Sync
 --  BPSYNC:points:tier:claimedA:claimedH:perTier:maxTier:weekend:prestige:streak
 --  BPWK:slot:defId:progress:goal:done:rerollFrei   (3 Zeilen)
---  BPRN:<id,id,...>:<maxSlots>
 --  BPEV:zone:kopfgeld:dungeon:dungeonErledigt:boss:mutator:sturm
 --  BPACH:<id.progress,...>
 -- ===========================================================================
+-- Dreamshards, Sigils and owned set pieces live in the bags
+local bagWatch = CreateFrame("Frame")
+bagWatch:RegisterEvent("BAG_UPDATE")
+bagWatch:SetScript("OnEvent", function(self)
+    if frame:IsShown() then self.dirty = true end
+end)
+bagWatch:SetScript("OnUpdate", function(self)
+    if self.dirty then
+        self.dirty = nil
+        RefreshAll()
+    end
+end)
+
 local listener = CreateFrame("Frame")
 listener:RegisterEvent("CHAT_MSG_SYSTEM")
 listener:SetScript("OnEvent", function(_, _, msg)
@@ -2034,18 +1609,6 @@ listener:SetScript("OnEvent", function(_, _, msg)
         return
     end
 
-    local list, slots, srune = string.match(msg, "^BPRN:([%d,]*):(%d+):(%d+)")
-    if list then
-        BP.runes = {}
-        for rid in string.gmatch(list, "%d+") do
-            table.insert(BP.runes, tonumber(rid))
-        end
-        BP.runeSlots = tonumber(slots)
-        BP.startRune = tonumber(srune)
-        if frame:IsShown() then RefreshRunes() end
-        return
-    end
-
     local zone, bounty, dungeon, ddone, boss, mutator, storm =
         string.match(msg, "^BPEV~([^~]*)~([^~]*)~([^~]*)~(%d+)~([^~]*)~([^~]*)~(%d+)")
     if zone then
@@ -2076,12 +1639,6 @@ listener:SetScript("OnEvent", function(_, _, msg)
             BPScanTip:SetHyperlink("item:" .. BP.fish.id)
         end
         if frame:IsShown() then RefreshWeekly() end
-        return
-    end
-
-    local chestTier = string.match(msg, "^BPCHEST:(%d+)")
-    if chestTier then
-        BP_ChestReveal(tonumber(chestTier))
         return
     end
 
@@ -2170,15 +1727,14 @@ do
         if rw.free and rw.free.type == 0 then add(rw.free.id) end
         if rw.epic and rw.epic.type == 0 then add(rw.epic.id) end
     end
-    for _, set in pairs(BP_CLASS_SET or {}) do
-        for _, piece in pairs(set) do add(piece.id) end
+    for _, set in ipairs(BP_HERO_SETS or {}) do
+        for _, piece in ipairs(set.pieces) do add(piece.id) end
     end
+    add(BP_CURRENCY)
+    add(BP_SIGIL)
     for _, e in pairs(BP_SHOP or {}) do add(e.id) end
     for _, w in ipairs(BP_WELCOME or {}) do
         if w.type == 0 then add(w.id) end
-    end
-    for _, e in ipairs(BP_CHEST_LOOT or {}) do
-        if e.kind == 0 then add(e.id) end
     end
 end
 

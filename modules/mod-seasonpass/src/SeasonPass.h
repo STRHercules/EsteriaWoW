@@ -22,12 +22,21 @@ namespace SeasonPass
     uint32 GetTier(Player* player);
     void   SendSync(Player* player);
 
-    // Sprache: 0 = Deutsch, 1 = Englisch (pro Charakter, persistent)
+    // The Dream Path speaks English only; GetLang always answers 1 (the old German texts are never chosen).
     uint8  GetLang(Player* player);
-    void   SetLang(Player* player, uint8 lang);
+
+    // Season currency and the Hero set token (tools/dream_path.py)
+    uint32 const ITEM_DREAMSHARD = 900200;
+    uint32 const ITEM_SIGIL      = 900201;
+uint32 const ITEM_DREAM_CRATE = 3450102; // keep in step with tools/dream_path.py
+    // Hero set pieces: 9002S0 + slot, set S 1-4, slot 0-3 (weapon, head, shoulders, chest)
+    inline bool IsHeroSetPiece(uint32 entry)
+    {
+        return entry >= 900210 && entry <= 900243 && entry % 10 <= 3;
+    }
 
     // Zufallskisten (tier 1-3), Kistenfieber-Pity inklusive
-    void   OpenChest(Player* player, uint8 chestTier);
+    void   GiveDreamCrate(Player* player); // one Dream Crate item (mod-esteria-crates opens it)
 
     // Wochen-Mutator (Open-World-Affix): kind 0=Quest 1=Elite 2=Rare 3=PvP/Duell
     // 4=XP 5=Kistenchance 6=Wochenziel-Punkte 7=Entdeckungen; value in Prozent
@@ -60,7 +69,7 @@ namespace SeasonPass
     {
         ACH_BOSS     = 0,
         ACH_BOUNTY   = 1,
-        ACH_RUNE     = 2,
+        ACH_RUNE     = 2,  // the runes are gone; kept so the kinds keep their numbers
         ACH_WEEKLY   = 3,
         ACH_DUEL     = 4,
         ACH_RARE     = 5,
@@ -78,16 +87,10 @@ namespace SeasonPass
     void HandleDungeonEvent(Progression::DungeonEvent const& event);
     void AchProgress(Player* player, AchKind kind, uint32 value);
     bool RerollWeekly(Player* player, uint32 slot); // Traumtausch: 1x pro Woche
-    bool ToggleRune(Player* player, uint32 runeId); // Gravieren/Entfernen ohne NPC
     bool TeleportTo(Player* player, uint32 destId); // 999 = aktiver Weltboss
-    uint32 AbilityRuneSpell(uint32 runeId);         // Zauber einer Fähigkeits-Rune (0 = keine)
-    uint32 GetStartRune(Player* player);            // gewählte Startfähigkeit (Kern)
-    uint32 RandomUnknownRuneSpell(Player* player);  // Verlorene Rune aus Kisten (0 = alle bekannt)
-    uint32 EngravedBuffRunes(Player* player);       // Anzahl gravierter Dauerbuff-Runen (Runenresonanz)
 
     void SendWeeklySync(Player* player);
     void SendWeeklyStatus(Player* player);
-    void SendRuneSync(Player* player);
     void SendEventSync(Player* player);
     void SendAchSync(Player* player);
 

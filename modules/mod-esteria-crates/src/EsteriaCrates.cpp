@@ -17,9 +17,10 @@
  *
  * server -> client
  *   OPEN:<crate>
- *   LC:<crate>:<key>:<keyPrice>:<cratePrice>:<crates>:<keys>:<pool>
+ *   LC:<crate>:<key>:<keyPrice>:<cratePrice>:<crates>:<keys>:<pool>:<keyCurrency>
  *   LE
- *   H:<crate>:<key>:<price>:<crates>:<keys>:<pool>:<total>:<rewards>:<maxBuy>:<cratePrice>
+ *   H:<crate>:<key>:<price>:<crates>:<keys>:<pool>:<total>:<rewards>:<maxBuy>:<cratePrice>:<keyCurrency>
+ *                                                     keyCurrency: 0 when keys cost copper, else the item they cost
  *   R:<crate>:<idx>:<item>:<count>:<weight>:<rarity>:<known>
  *   RE:<crate>
  *   W:<req>:<crate>:<idx>:<item>:<count>:<where>      the committed result; where 0 bags, 1 mail, 2 storage,
@@ -95,6 +96,7 @@ namespace
     {
         uint32 price;
         uint32 maxPerPurchase;
+        uint32 currency; // 0: price is copper; else price is a count of this item
     };
 
     // Filled once in OnStartup, read-only afterwards.
@@ -164,9 +166,9 @@ namespace
         for (Reward const& reward : edition.rewards)
             items.push_back(reward.item);
         PushItems(player, items);
-        Send(player, Acore::StringFormat("H:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}", edition.crate, edition.key, key.price,
+        Send(player, Acore::StringFormat("H:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}", edition.crate, edition.key, key.price,
             player->GetItemCount(edition.crate), player->GetItemCount(edition.key), edition.pool, edition.total,
-            edition.rewards.size(), key.maxPerPurchase, edition.price));
+            edition.rewards.size(), key.maxPerPurchase, edition.price, key.currency));
         for (size_t i = 0; i < edition.rewards.size(); ++i)
         {
             Reward const& reward = edition.rewards[i];
@@ -181,9 +183,9 @@ namespace
         for (auto const& [crate, edition] : editions)
         {
             PushItems(player, { crate, edition.key });
-            Send(player, Acore::StringFormat("LC:{}:{}:{}:{}:{}:{}:{}", crate, edition.key,
+            Send(player, Acore::StringFormat("LC:{}:{}:{}:{}:{}:{}:{}:{}", crate, edition.key,
                 keys.at(edition.key).price, edition.price, player->GetItemCount(crate),
-                player->GetItemCount(edition.key), edition.pool));
+                player->GetItemCount(edition.key), edition.pool, keys.at(edition.key).currency));
         }
         Send(player, "LE");
     }
@@ -305,7 +307,7 @@ namespace
         SendDetails(player, edition);
     }
 
-    // Buys keys (crate = false) or the crate itself. The gold leaves the economy.
+    // Buys keys (crate = false) or the crate itself. The gold, or the key's currency item, leaves the economy.
     void Buy(Player* player, Edition const& edition, bool crate, uint32 quantity, uint32 shownPrice,
         std::string const& req)
     {
@@ -324,15 +326,20 @@ namespace
             return SendDetails(player, edition);
         }
 
+        uint32 const currency = crate ? 0 : key.currency;
         uint64 const total = uint64(price) * quantity;
-        if (total > uint64(std::numeric_limits<int32>::max()) || !player->HasEnoughMoney(uint32(total)))
+        if (total > uint64(std::numeric_limits<int32>::max()) ||
+            (currency ? !player->HasItemCount(currency, uint32(total)) : !player->HasEnoughMoney(uint32(total))))
             return Refuse(player, req, "money");
 
         // Purchases go to the bags or storage, never the mail: with both full nothing is charged.
         CharacterDatabaseTransaction trans = CharacterDatabase.BeginTransaction();
         if (Deliver(player, entry, quantity, false, trans) == Delivered::Nowhere)
             return Refuse(player, req, "bags");
-        player->ModifyMoney(-int32(total));
+        if (currency)
+            player->DestroyItemCount(currency, uint32(total), true);
+        else
+            player->ModifyMoney(-int32(total));
         trans->Append(Acore::StringFormat(
             "INSERT INTO `esteria_crate_purchase` (`guid`, `account`, `request`, `item`, `quantity`, `unit_price`, "
             "`total`) VALUES ({}, {}, '{}', {}, {}, {}, {})",
@@ -340,8 +347,8 @@ namespace
         player->SaveInventoryAndGoldToDB(trans);
         CharacterDatabase.CommitTransaction(trans);
 
-        LOG_INFO("module.crates", "{} bought {} x item {} for {} copper (destroyed)", player->GetName(), quantity,
-            entry, total);
+        LOG_INFO("module.crates", "{} bought {} x item {} for {} {} (destroyed)", player->GetName(), quantity,
+            entry, total, currency ? "x item " + std::to_string(currency) : std::string("copper"));
         Answer(player, req, Acore::StringFormat("{}:{}:{}:{}:{}", crate ? "P" : "K", req, edition.crate, quantity,
             total));
         SendDetails(player, edition);
@@ -403,7 +410,7 @@ namespace
         void OnStartup() override
         {
             if (QueryResult result = WorldDatabase.Query(
-                "SELECT `item`, `price`, `max_per_purchase` FROM `esteria_crate_key`"))
+                "SELECT `item`, `price`, `max_per_purchase`, `currency` FROM `esteria_crate_key`"))
             {
                 do
                 {
@@ -412,13 +419,15 @@ namespace
                     ItemTemplate const* proto = sObjectMgr->GetItemTemplate(item);
                     uint32 const price = fields[1].Get<uint32>();
                     uint32 const max = fields[2].Get<uint32>();
-                    if (!proto || !price || !max || proto->Bonding != NO_BIND || max > proto->GetMaxStackSize())
+                    uint32 const currency = fields[3].Get<uint32>();
+                    if (!proto || !price || !max || proto->Bonding != NO_BIND || max > proto->GetMaxStackSize() ||
+                        (currency && !sObjectMgr->GetItemTemplate(currency)))
                     {
                         LOG_ERROR("module.crates", "Key {} rejected: missing template, zero price or limit, bound, "
-                            "or limit above stack size", item);
+                            "limit above stack size, or unknown currency item", item);
                         continue;
                     }
-                    keys[item] = { price, max };
+                    keys[item] = { price, max, currency };
                 } while (result->NextRow());
             }
 

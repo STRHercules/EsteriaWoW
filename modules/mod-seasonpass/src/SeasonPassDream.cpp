@@ -1,0 +1,118 @@
+/*
+ * Dream Crate prizes that need code (the crate itself is mod-esteria-crates; dances are mod-esteria-emotes):
+ *
+ *   Experience Potion   the item casts a one-hour aura (+100% kill and quest experience). Drinking another while it
+ *                       runs adds an hour instead of resetting it. The aura is positive, so it keeps its time while
+ *                       the player is offline (Player::_LoadAuras).
+ *   Unlock tokens       teach a random wing or spell emote the character does not know yet, or unlock a random
+ *                       Incarnation look for the account. With nothing left to unlock the token stays in the bags.
+ */
+#include "SeasonPass.h"
+
+#include "Chat.h"
+#include "Incarnations.h"
+#include "Item.h"
+#include "ItemScript.h"
+#include "Player.h"
+#include "Random.h"
+#include "SpellAuras.h"
+#include "SpellMgr.h"
+
+#include <limits>
+
+namespace
+{
+    constexpr uint32 SPELL_DREAM_XP = 900250;
+    constexpr int32 POTION_MS = HOUR * IN_MILLISECONDS;
+
+    void Tell(Player* player, std::string const& text)
+    {
+        ChatHandler(player->GetSession()).SendSysMessage("|cffFFD700[Dream Crate]|r " + text);
+    }
+
+    void UseUp(Player* player, Item* item)
+    {
+        uint32 count = 1;
+        player->DestroyItemCount(item, count, true);
+    }
+
+    class item_dream_xp_potion : public ItemScript
+    {
+    public:
+        item_dream_xp_potion() : ItemScript("item_dream_xp_potion") { }
+
+        bool OnUse(Player* player, Item* item, SpellCastTargets const& /*targets*/) override
+        {
+            Aura* aura = player->GetAura(SPELL_DREAM_XP);
+            if (!aura)
+                return false; // the item's own spell applies the first hour
+            int32 const duration = int32(std::min<int64>(int64(aura->GetDuration()) + POTION_MS,
+                std::numeric_limits<int32>::max()));
+            aura->SetMaxDuration(duration);
+            aura->SetDuration(duration);
+            UseUp(player, item);
+            ChatHandler(player->GetSession()).PSendSysMessage(
+                "|cffFFD700[Dream Path]|r Double experience extended: |cff00FF00{} minutes|r left.",
+                duration / MINUTE / IN_MILLISECONDS);
+            return true;
+        }
+    };
+
+    // Teaches a random spell in [first, last] the character does not know yet.
+    class item_dream_spell_token : public ItemScript
+    {
+    public:
+        item_dream_spell_token(char const* name, uint32 first, uint32 last, char const* what)
+            : ItemScript(name), _first(first), _last(last), _what(what) { }
+
+        bool OnUse(Player* player, Item* item, SpellCastTargets const& /*targets*/) override
+        {
+            std::vector<uint32> open;
+            for (uint32 spell = _first; spell <= _last; ++spell)
+                if (sSpellMgr->GetSpellInfo(spell) && !player->HasSpell(spell))
+                    open.push_back(spell);
+            if (open.empty())
+            {
+                Tell(player, std::string("You already know every ") + _what + ". Keep the token for a friend.");
+                return true;
+            }
+            uint32 const spell = open[urand(0, open.size() - 1)];
+            UseUp(player, item);
+            player->learnSpell(spell);
+            Tell(player, std::string("|cff00FF00New ") + _what + " unlocked:|r " +
+                sSpellMgr->GetSpellInfo(spell)->SpellName[0]);
+            return true;
+        }
+
+    private:
+        uint32 _first, _last;
+        char const* _what;
+    };
+
+    class item_dream_incarnation_token : public ItemScript
+    {
+    public:
+        item_dream_incarnation_token() : ItemScript("item_dream_incarnation_token") { }
+
+        bool OnUse(Player* player, Item* item, SpellCastTargets const& /*targets*/) override
+        {
+            std::string const name = Incarnations::UnlockRandom(player);
+            if (name.empty())
+            {
+                Tell(player, "Your account owns every Incarnation look. Keep the token for a friend.");
+                return true;
+            }
+            UseUp(player, item);
+            Tell(player, "|cff00FF00New Incarnation look unlocked:|r " + name + " (Collections, Incarnations).");
+            return true;
+        }
+    };
+}
+
+void AddSC_SeasonPassDream()
+{
+    new item_dream_xp_potion();
+    new item_dream_spell_token("item_dream_wing_token", 970200, 970576, "wing");
+    new item_dream_spell_token("item_dream_emote_token", 9500103, 9500210, "spell emote");
+    new item_dream_incarnation_token();
+}

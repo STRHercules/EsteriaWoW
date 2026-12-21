@@ -1,9 +1,10 @@
 /*
  * mod-seasonpass v4 — Kern: Punkte, zwei KOSTENLOSE Belohnungspfade,
- * Zufallskisten (kuratierter 100er-Beutepool mit Raritäten und Kistenfieber-Pity),
+ * Dream Crates (items opened in mod-esteria-crates; they replaced the old random chests),
  * Wochen-Mutatoren, Traumsturm, Saison-Erbe (Prestige-Bonus), Login-Serien,
- * wählbares XP-Tempo, Levelkisten, Bonus-Wochenende, Sprache DE/EN pro
- * Charakter, NPC, Befehle.
+ * wählbares XP-Tempo, Levelkisten, Bonus-Wochenende, NPC, Befehle.
+ * Season 1 redesign (tools/dream_path.py): English only, Dreamshard shop, Hero sets claimed with Dreamforged
+ * Sigils; the seasonal runes are gone.
  */
 
 #include "SeasonPass.h"
@@ -143,16 +144,13 @@ namespace
     uint32 g_chestKillPct     = 2;
     uint32 g_chestElitePct    = 10;
     uint32 g_chestBossPct     = 100;
-    uint32 g_chestLegPct      = 10;   // Chance auf legendaere statt epische Kiste beim Boss
-    uint32 g_chestEpicBase    = 15;   // Basis-Epicchance pro Kistenitem (Stufe 1)
-    uint32 g_chestPityStep    = 5;    // +X% Epicchance pro Kiste ohne Episches
     bool   g_stormEnable      = true;
     uint32 g_stormPoints      = 300;
     uint32 g_legacyPct        = 2;    // +X% Punkte pro Prestige (Saison-Erbe)
     bool   g_mutatorEnable    = true;
     bool   g_lvlChestEnable   = true;
     uint32 g_chestGoldPer10   = 50000;
-    uint32 g_chestBagItem     = 21841;
+    uint32 const RENOWN_SHARDS = 25;   // Dreamshards per Dream Renown level
     bool   g_internalPrestigeEnable = false;
     bool   g_internalParagonEnable = false;
     bool   g_prestigeMobScalingEnable = false;
@@ -172,7 +170,6 @@ namespace
     uint32 g_paragonCap       = 75;       // maximale Punkte je Wert
     uint32 g_paragonPtsPer    = 2;        // Traumschmiede-Punkte je Prestige
     uint32 g_mobScalePct      = 1;        // Gegner: +1% Schaden und eff. Leben je Prestige
-    uint32 g_runeResonance    = 2;        // Runenresonanz: +2% Schaden/Leben/Heilung je Dauerbuff-Rune
 
     uint32 const PG_STATS = 8;
     uint32 const PG_PER[9] = { 0, 1, 1, 2, 2, 1, 1, 1, 1 }; // +% je Punkt
@@ -184,20 +181,7 @@ namespace
     };
     std::unordered_map<ObjectGuid::LowType, BPParagon> g_paragon;
 
-    // Kuratierter Kisten-Beutepool (v5): pro Kiste 1-3 gewichtete Eintraege in 4 Raritaeten
-    struct BPChestLoot
-    {
-        uint8  rarity = 1;   // 1=Haeufig 2=Selten 3=Episch 4=Legendaer
-        uint8  kind   = 0;   // 0=Item, 1=Gold (id=Kupfer), 2=Verlorene Rune
-        uint32 id     = 0;
-        uint32 count  = 1;
-        uint32 weight = 10;
-        std::string name, nameEn;
-    };
-
     std::unordered_map<uint32, std::vector<BPReward>> g_rewards;
-    std::vector<BPChestLoot> g_chestLoot[4]; // Index = Kistenstufe 1-3
-    uint32 g_chestRarity[4][5] = {};         // [Kiste][Raritaet] = Promille
     std::vector<BPShopEntry> g_shop; // Sortiment der Saisonhändlerin (.bp buy)
     std::vector<BPSupply>    g_supplies; // Versorgungsauftraege (SoD Waylaid Supplies)
     std::vector<BPFish>      g_fish;     // Angelauftraege (taeglich rotierender Fisch)
@@ -265,42 +249,6 @@ namespace
             } while (result->NextRow());
         }
 
-        for (auto& v : g_chestLoot)
-            v.clear();
-        uint32 nLoot = 0;
-        if (QueryResult result = WorldDatabase.Query(
-            "SELECT `chest`, `rarity`, `kind`, `id`, `count`, `weight`, `name`, `name_en` FROM seasonpass_chest_loot"))
-        {
-            do
-            {
-                Field* f = result->Fetch();
-                uint8 chest = f[0].Get<uint8>();
-                if (chest < 1 || chest > 3)
-                    continue;
-                BPChestLoot e;
-                e.rarity = f[1].Get<uint8>();
-                e.kind   = f[2].Get<uint8>();
-                e.id     = f[3].Get<uint32>();
-                e.count  = std::max<uint32>(1, f[4].Get<uint32>());
-                e.weight = std::max<uint32>(1, f[5].Get<uint32>());
-                e.name   = f[6].Get<std::string>();
-                e.nameEn = f[7].Get<std::string>();
-                g_chestLoot[chest].push_back(std::move(e));
-                ++nLoot;
-            } while (result->NextRow());
-        }
-        if (QueryResult result = WorldDatabase.Query("SELECT `chest`, `rarity`, `chance` FROM seasonpass_chest_rarity"))
-        {
-            do
-            {
-                Field* f = result->Fetch();
-                uint8 c = f[0].Get<uint8>();
-                uint8 r = f[1].Get<uint8>();
-                if (c <= 3 && r >= 1 && r <= 4) // Zeile 0 = Aufwertungs-Chancen der Traumkiste
-                    g_chestRarity[c][r] = f[2].Get<uint32>();
-            } while (result->NextRow());
-        }
-
         g_shop.clear();
         if (QueryResult result = WorldDatabase.Query("SELECT kind, item, count, price FROM seasonpass_shop ORDER BY slot"))
         {
@@ -361,8 +309,7 @@ namespace
             } while (result->NextRow());
         }
 
-        LOG_INFO("module", "[SeasonPass] {} Belohnungen, {} Kisten-Eintraege, {} Mutatoren geladen (Saison {}).",
-            n, nLoot, g_mutators.size(), g_season);
+        LOG_INFO("module", "[SeasonPass] {} rewards, {} mutators loaded (season {}).", n, g_mutators.size(), g_season);
     }
 
     void SaveData(Player* player, BPData const& d)
@@ -426,57 +373,12 @@ namespace
         return classmask == 0 || (classmask & player->getClassMask()) != 0;
     }
 
-    char const* RewardName(Player* player, BPReward const& r)
+    char const* RewardName(Player* /*player*/, BPReward const& r)
     {
-        return (SeasonPass::GetLang(player) == 1 && !r.nameEn.empty()) ? r.nameEn.c_str() : r.name.c_str();
+        return !r.nameEn.empty() ? r.nameEn.c_str() : r.name.c_str();
     }
 
     // ------------------------- Zufallskisten (kuratierter Pool) -------------------------
-
-    // Raritätswurf (Promille) — Kistenfieber verstärkt Episch + Legendär,
-    // dann gewichtete Auswahl innerhalb der Rarität (Fallback: nächstniedrigere).
-    BPChestLoot const* RollChestLoot(uint8 chest, uint32 pityPct, uint8 minRarity)
-    {
-        uint32 w[5] = {};
-        uint32 total = 0;
-        for (uint8 r = 1; r <= 4; ++r)
-        {
-            w[r] = g_chestRarity[chest][r];
-            if (r >= 3)
-                w[r] = w[r] * (100 + pityPct) / 100;
-            if (r < minRarity)
-                w[r] = 0;
-            total += w[r];
-        }
-        if (!total)
-            return nullptr;
-        uint32 roll = urand(0, total - 1);
-        uint8 rarity = 4;
-        for (uint8 r = 1; r <= 4; ++r)
-        {
-            if (roll < w[r]) { rarity = r; break; }
-            roll -= w[r];
-        }
-        for (int r = rarity; r >= 1; --r)
-        {
-            uint32 sum = 0;
-            for (BPChestLoot const& e : g_chestLoot[chest])
-                if (e.rarity == r && (e.kind != 0 || sObjectMgr->GetItemTemplate(e.id)))
-                    sum += e.weight;
-            if (!sum)
-                continue;
-            uint32 pick = urand(0, sum - 1);
-            for (BPChestLoot const& e : g_chestLoot[chest])
-            {
-                if (e.rarity != r || (e.kind == 0 && !sObjectMgr->GetItemTemplate(e.id)))
-                    continue;
-                if (pick < e.weight)
-                    return &e;
-                pick -= e.weight;
-            }
-        }
-        return nullptr;
-    }
 
     void GrantItemOrMail(Player* player, uint32 entry, uint32 count)
     {
@@ -656,28 +558,9 @@ namespace SeasonPass
         return TierFromPoints(GetData(player).points);
     }
 
-    uint32 GetStartRune(Player* player)
+    uint8 GetLang(Player* /*player*/)
     {
-        if (!player)
-            return 0;
-        return GetData(player).startRune;
-    }
-
-    uint8 GetLang(Player* player)
-    {
-        if (!player)
-            return 1;
-        return GetData(player).lang;
-    }
-
-    void SetLang(Player* player, uint8 lang)
-    {
-        BPData& d = GetData(player);
-        d.lang = lang > 1 ? 0 : lang;
-        SaveData(player, d);
-        ChatHandler(player->GetSession()).SendSysMessage(d.lang == 1
-            ? "|cffFFD700[Dream Path]|r Language set to English."
-            : "|cffFFD700[Traumpfad]|r Sprache auf Deutsch gestellt.");
+        return 1;
     }
 
     uint8 ActiveMutatorKind()
@@ -716,7 +599,7 @@ namespace SeasonPass
         ChatHandler(player->GetSession()).PSendSysMessage("BPSYNC:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
             d.points, TierFromPoints(d.points), d.claimedTier, d.claimedEpic,
             g_pointsPerTier, g_maxTier, IsWeekend() ? 1 : 0, g_prestigeEnable ? d.prestige : 0, d.streak,
-            d.chestPity * g_chestPityStep, d.welcomed ? 1 : 0);
+            0, d.welcomed ? 1 : 0); // 0: the old chest pity field
         ChatHandler(player->GetSession()).PSendSysMessage("BPPRESTIGE:{}", g_prestigeEnable ? 1 : 0);
         SendRenownSync(player);
     }
@@ -817,122 +700,30 @@ namespace SeasonPass
                     newTier, reason);
         }
         if (completedRenown > 0)
+        {
+            // Every Dream Renown level past tier 100 pays Dreamshards.
+            GrantItemOrMail(player, SeasonPass::ITEM_DREAMSHARD,
+                static_cast<uint32>(std::min<uint64>(completedRenown, 1000)) * RENOWN_SHARDS);
             ChatHandler(player->GetSession()).PSendSysMessage(
                 T(player, "|cffFFD700[Traumpfad]|r Traumruhm |cff00FF00{}|r erreicht! ({})",
                           "|cffFFD700[Dream Path]|r Dream Renown |cff00FF00{}|r reached! ({})"),
                 d.renown, reason);
+        }
         if (newTier != oldTier || completedRenown > 0 || d.renownPoints != oldRenownPoints)
             SendSync(player);
     }
 
-    void OpenChest(Player* player, uint8 chestTier)
+    // The Dream Path's chests are Dream Crates now: an item opened with a Dream Key in the Crates window.
+    void GiveDreamCrate(Player* player)
     {
         if (!g_chestEnable || !IsTracked(player))
             return;
-
-        BPData& d = GetData(player);
-        uint32 pityPct = d.chestPity * g_chestPityStep;
-
-        if (chestTier == 0) // Traumkiste: Qualität wird beim Öffnen ausgewürfelt
-        {
-            uint32 w1 = g_chestRarity[0][1], w2 = g_chestRarity[0][2], w3 = g_chestRarity[0][3];
-            if (!w1 && !w2 && !w3) { w1 = 500; w2 = 350; w3 = 150; }
-            w2 = w2 * (100 + pityPct) / 100; // Kistenfieber verbessert die Aufwertung
-            w3 = w3 * (100 + pityPct) / 100;
-            uint32 roll = urand(0, w1 + w2 + w3 - 1);
-            chestTier = roll < w1 ? 1 : roll < w1 + w2 ? 2 : 3;
-        }
-        chestTier = std::max<uint8>(1, std::min<uint8>(3, chestTier));
-
-        ChatHandler ch(player->GetSession());
-        ch.PSendSysMessage("BPCHEST:{}", uint32(chestTier)); // Client: Aufwertungs-Animation
-
-        uint32 pulls = 1 + chestTier;                        // 2 / 3 / 4 Ziehungen
-
-        char const* chestName = chestTier == 3
-            ? T(player, "Goldene Traumkiste", "Golden Dream Chest")
-            : chestTier == 2 ? T(player, "Mythische Traumkiste", "Mythic Dream Chest")
-                             : T(player, "Blaue Traumkiste", "Blue Dream Chest");
-
-        ch.PSendSysMessage(T(player,
-            "|cffFFD700[Traumpfad]|r {} geöffnet! (Kistenfieber: +{}% Aufwertungs-Chance)",
-            "|cffFFD700[Dream Path]|r {} opened! (Chest Fever: +{}% upgrade chance)"),
-            chestName, pityPct);
-
-        static char const* const rarColor[5] = { "ffffffff", "ffffffff", "ff0070dd", "ffa335ee", "ffff8000" };
-
-        bool gotEpic = false;
-        for (uint32 i = 0; i < pulls; ++i)
-        {
-            // Kiste 2/3: erste Ziehung garantiert mindestens Selten/Episch
-            uint8 minRarity = i == 0 ? chestTier : 1;
-            BPChestLoot const* e = RollChestLoot(chestTier, pityPct, minRarity);
-            if (!e)
-            {
-                player->ModifyMoney(50000); // Notgroschen statt leerer Hand
-                ch.SendSysMessage(T(player, "  ... 5 Gold", "  ... 5 gold"));
-                continue;
-            }
-            if (e->rarity >= 3)
-                gotEpic = true;
-
-            char const* nm = (d.lang == 1 && !e->nameEn.empty()) ? e->nameEn.c_str() : e->name.c_str();
-            switch (e->kind)
-            {
-                case 1: // Gold
-                    player->ModifyMoney(static_cast<int32>(e->id));
-                    ch.PSendSysMessage("  |c{}+{} Gold|r", rarColor[e->rarity], e->id / 10000);
-                    break;
-                case 2: // Verlorene Rune: lehrt eine zufällige unbekannte Runen-Fähigkeit
-                {
-                    uint32 spell = SeasonPass::RandomUnknownRuneSpell(player);
-                    if (spell)
-                    {
-                        player->learnSpell(spell);
-                        ch.SendSysMessage(T(player,
-                            "  |cffa335ee[Verlorene Rune]|r Neue Fähigkeit erlernt — schau ins Zauberbuch!",
-                            "  |cffa335ee[Lost Rune]|r New ability learned — check your spellbook!"));
-                    }
-                    else
-                    {
-                        player->ModifyMoney(250000);
-                        ch.SendSysMessage(T(player,
-                            "  |cffa335ee[Verlorene Rune]|r Du kennst schon alle Fähigkeiten — 25 Gold!",
-                            "  |cffa335ee[Lost Rune]|r You already know every ability — 25 gold!"));
-                    }
-                    break;
-                }
-                default: // Item
-                    GrantItemOrMail(player, e->id, e->count);
-                    if (e->count > 1)
-                        ch.PSendSysMessage("  |c{}|Hitem:{}:0:0:0:0:0:0:0:0|h[{}]|h|r x{}",
-                            rarColor[e->rarity], e->id, nm, e->count);
-                    else
-                        ch.PSendSysMessage("  |c{}|Hitem:{}:0:0:0:0:0:0:0:0|h[{}]|h|r",
-                            rarColor[e->rarity], e->id, nm);
-                    break;
-            }
-
-            if (e->rarity == 4) // Legendär: serverweite Ansage!
-            {
-                std::ostringstream ann;
-                ann << "|cffFF8000[Dream Path]|r " << player->GetName() << " drew |cffFF8000"
-                    << (e->nameEn.empty() ? e->name : e->nameEn) << "|r from a chest! Congratulations!";
-                auto const& sessions = sWorldSessionMgr->GetAllSessions();
-                for (auto const& itr : sessions)
-                    if (Player* p = itr.second ? itr.second->GetPlayer() : nullptr)
-                        if (p->IsInWorld())
-                            ChatHandler(p->GetSession()).SendSysMessage(ann.str().c_str());
-            }
-        }
-
-        // Kistenfieber (Pity): ohne Episches steigt die Chance der naechsten Kiste
-        d.chestPity = gotEpic ? 0 : std::min<uint32>(d.chestPity + 1, 50);
-        SaveData(player, d);
-
-        // Kisten lohnen sich: Bonuspunkte + Kisten-Erfolge
-        AddPoints(player, 10, T(player, "Traumkiste", "Dream Chest"));
-        SeasonPass::AchProgress(player, SeasonPass::ACH_CHEST, 1);
+        GrantItemOrMail(player, ITEM_DREAM_CRATE, 1);
+        ChatHandler(player->GetSession()).PSendSysMessage(
+            "|cffFFD700[Dream Path]|r You received a |cff0070dd|Hitem:{}:0:0:0:0:0:0:0:0|h[Dream Crate: Season One]|h|r! "
+            "Open it with a Dream Key in Collections, Crates.", ITEM_DREAM_CRATE);
+        AddPoints(player, 10, "Dream Crate");
+        AchProgress(player, ACH_CHEST, 1);
     }
 }
 
@@ -977,16 +768,12 @@ public:
         g_chestKillPct   = sConfigMgr->GetOption<uint32>("SeasonPass.Chest.DropChanceKillPct", 2);
         g_chestElitePct  = sConfigMgr->GetOption<uint32>("SeasonPass.Chest.DropChanceElitePct", 10);
         g_chestBossPct   = sConfigMgr->GetOption<uint32>("SeasonPass.Chest.DropChanceBossPct", 100);
-        g_chestLegPct    = sConfigMgr->GetOption<uint32>("SeasonPass.Chest.LegendaryFromBossPct", 10);
-        g_chestEpicBase  = sConfigMgr->GetOption<uint32>("SeasonPass.Chest.EpicChanceBasePct", 15);
-        g_chestPityStep  = sConfigMgr->GetOption<uint32>("SeasonPass.Chest.PityStepPct", 5);
         g_stormEnable    = sConfigMgr->GetOption<bool>("SeasonPass.Storm.Enable", true);
         g_stormPoints    = sConfigMgr->GetOption<uint32>("SeasonPass.Storm.PointsPercent", 300);
         g_legacyPct      = sConfigMgr->GetOption<uint32>("SeasonPass.Legacy.PointsPercentPerPrestige", 2);
         g_mutatorEnable  = sConfigMgr->GetOption<bool>("SeasonPass.Mutators.Enable", true);
         g_lvlChestEnable = sConfigMgr->GetOption<bool>("SeasonPass.LevelChest.Enable", true);
         g_chestGoldPer10 = sConfigMgr->GetOption<uint32>("SeasonPass.LevelChest.GoldPer10Levels", 50000);
-        g_chestBagItem   = sConfigMgr->GetOption<uint32>("SeasonPass.LevelChest.BagItem", 21841);
         g_internalPrestigeEnable = sConfigMgr->GetOption<bool>("SeasonPass.InternalPrestige.Enable", false);
         g_internalParagonEnable = sConfigMgr->GetOption<bool>("SeasonPass.InternalParagon.Enable", false);
         g_prestigeMobScalingEnable = sConfigMgr->GetOption<bool>("SeasonPass.PrestigeMobScaling.Enable", false);
@@ -999,7 +786,6 @@ public:
         g_paragonCap       = std::max<uint32>(1, sConfigMgr->GetOption<uint32>("SeasonPass.Paragon.CapPerStat", 75));
         g_paragonPtsPer    = std::max<uint32>(1, sConfigMgr->GetOption<uint32>("SeasonPass.Paragon.PointsPerPrestige", 2));
         g_mobScalePct      = sConfigMgr->GetOption<uint32>("SeasonPass.Paragon.MobScalePctPerPrestige", 1);
-        g_runeResonance    = sConfigMgr->GetOption<uint32>("SeasonPass.Runes.ResonancePct", 2);
 
         g_botPrefixes.clear();
         std::string prefixes = sConfigMgr->GetOption<std::string>("SeasonPass.BotAccountPrefixes", "RNDBOT,ADDCLASS");
@@ -1109,12 +895,6 @@ public:
             SeasonPass::AchProgress(player, SeasonPass::ACH_STREAK, data.streak);
         }
 
-        // Startfähigkeit zur Sicherheit nachlernen (falls z. B. Zauber entfernt wurde)
-        if (data.startRune)
-            if (uint32 spell = SeasonPass::AbilityRuneSpell(data.startRune))
-                if (!player->HasSpell(spell))
-                    player->learnSpell(spell);
-
         if (IsWeekend())
             ChatHandler(player->GetSession()).PSendSysMessage(
                 T(player, "|cffFFD700[Traumpfad]|r |cff00FF00Bonus-Wochenende:|r {}% Punkte und {}% XP!",
@@ -1156,13 +936,8 @@ public:
         {
             uint32 gold = g_chestGoldPer10 * (level / 10);
             player->ModifyMoney(static_cast<int32>(gold));
-            if (level >= 20 && g_chestBagItem && sObjectMgr->GetItemTemplate(g_chestBagItem))
-                player->SendItemRetrievalMail(g_chestBagItem, 1);
             ChatHandler(player->GetSession()).PSendSysMessage(
-                T(player, "|cffFFD700[Traumpfad]|r Levelkiste für Stufe {}: |cff00FF00{} Gold|r{}",
-                          "|cffFFD700[Dream Path]|r Level chest for level {}: |cff00FF00{} gold|r{}"),
-                level, gold / 10000,
-                level >= 20 ? T(player, " + Tasche per Post!", " + bag by mail!") : "!");
+                "|cffFFD700[Dream Path]|r Level chest for level {}: |cff00FF00{} gold|r!", level, gold / 10000);
         }
 
     }
@@ -1223,7 +998,7 @@ public:
             uint32 chance = isBoss ? g_chestBossPct : isElite ? g_chestElitePct : g_chestKillPct;
             chance = chance * MutatorMult(5) / 100; // Kistenwoche
             if (roll_chance_i(std::min<uint32>(100, chance)))
-                SeasonPass::OpenChest(player, 0); // Traumkiste — Qualität wird ausgewürfelt
+                SeasonPass::GiveDreamCrate(player);
         }
     }
 
@@ -1283,9 +1058,9 @@ public:
             SeasonPass::AddPoints(player, f->points, T(player, "Angelauftrag", "Fishing contract"));
             ChatHandler(player->GetSession()).PSendSysMessage(
                 T(player, "|cffFFD700[Traumpfad]|r |cff00FF00Angelauftrag erfüllt!|r +{} Punkte, {} Gold und eine Traumkiste!",
-                          "|cffFFD700[Dream Path]|r |cff00FF00Fishing contract complete!|r +{} points, {} gold and a dream chest!"),
+                          "|cffFFD700[Dream Path]|r |cff00FF00Fishing contract complete!|r +{} points, {} gold and a Dream Crate!"),
                 f->points, f->gold / 10000);
-            SeasonPass::OpenChest(player, 0); // Bonus: tägliche Angel-Traumkiste
+            SeasonPass::GiveDreamCrate(player); // Bonus: a daily fishing crate
         }
         else
             ChatHandler(player->GetSession()).PSendSysMessage(
@@ -1317,7 +1092,7 @@ public:
     {
         if (!SeasonPass::IsTracked(player))
             return;
-        uint32 pct = SeasonPass::EngravedBuffRunes(player) * g_runeResonance; // Runenresonanz
+        uint32 pct = 0;
         if (g_internalParagonEnable)
             pct += GetParagon(player).pts[5] * PG_PER[5];
         if (pct)
@@ -1370,8 +1145,8 @@ namespace
                 break;
             case BP_REWARD_CHEST:
                 for (uint32 i = 0; i < std::max<uint32>(1, r.count); ++i)
-                    SeasonPass::OpenChest(player, static_cast<uint8>(r.id));
-                return; // Kiste meldet sich selbst
+                    SeasonPass::GiveDreamCrate(player);
+                return; // the crate announces itself
             default:
                 break;
         }
@@ -1501,9 +1276,7 @@ namespace
             ch.PSendSysMessage(T(player, "|cffFF8800Prestige {}|r (Saison-Erbe: +{}% Punkte)",
                                          "|cffFF8800Prestige {}|r (Season Legacy: +{}% points)"),
                 d.prestige, d.prestige * g_legacyPct);
-        ch.PSendSysMessage(T(player, "Login-Serie: {} Tag(e)   Kistenfieber: +{}%",
-                                     "Streak: {} day(s)   Chest Fever: +{}%"),
-            d.streak, d.chestPity * g_chestPityStep);
+        ch.PSendSysMessage(T(player, "Login-Serie: {} Tag(e)", "Streak: {} day(s)"), d.streak);
         if (Mutator())
             ch.PSendSysMessage(T(player, "Wochen-Mutator: |cffFF8800{}|r", "Weekly mutator: |cffFF8800{}|r"),
                 SeasonPass::ActiveMutatorName(player).c_str());
@@ -1546,7 +1319,7 @@ public:
         bool en = SeasonPass::GetLang(player) == 1;
 
         std::ostringstream head;
-        head << "|cffFFD700Traumpfad — " << (en ? "Season " : "Saison ") << g_season << "|r\n"
+        head << "|cffFFD700Dream Path — " << (en ? "Season " : "Saison ") << g_season << "|r\n"
              << (en ? "Tier " : "Stufe ") << tier << " / " << g_maxTier << "  (" << d.points << (en ? " points)" : " Punkte)");
         AddGossipItemFor(player, GOSSIP_ICON_CHAT, head.str(), GOSSIP_SENDER_MAIN, 1);
 
@@ -1559,8 +1332,6 @@ public:
         }
 
         AddGossipItemFor(player, GOSSIP_ICON_CHAT, en ? "Show weekly goals" : "Wochenziele anzeigen", GOSSIP_SENDER_MAIN, 4);
-
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, en ? "Sprache: Deutsch" : "Language: English", GOSSIP_SENDER_MAIN, 8);
 
         if (g_prestigeEnable && tier >= g_maxTier)
             AddGossipItemFor(player, GOSSIP_ICON_BATTLE,
@@ -1600,10 +1371,6 @@ public:
             case 7:
                 DoPrestige(player);
                 break;
-            case 8:
-                SeasonPass::SetLang(player, en ? 0 : 1);
-                SeasonPass::SendSync(player);
-                break;
             default:
                 SendStatus(player);
                 break;
@@ -1630,13 +1397,11 @@ public:
             { "claim",     HandleClaim,     SEC_PLAYER,     Console::No },
             { "sync",      HandleSync,      SEC_PLAYER,     Console::No },
             { "weekly",    HandleWeekly,    SEC_PLAYER,     Console::No },
-            { "lang",      HandleLang,      SEC_PLAYER,     Console::No },
             { "reroll",    HandleReroll,    SEC_PLAYER,     Console::No },
-            { "rune",      HandleRune,      SEC_PLAYER,     Console::No },
+            { "set",       HandleSet,       SEC_PLAYER,     Console::No },
             { "buy",       HandleBuy,       SEC_PLAYER,     Console::No },
             { "welcome",   HandleWelcome,   SEC_PLAYER,     Console::No },
             { "deliver",   HandleDeliver,   SEC_PLAYER,     Console::No },
-            { "startrune", HandleStartRune, SEC_PLAYER,     Console::No },
             { "prestige",  HandlePrestige,  SEC_PLAYER,     Console::No },
             { "paragon",   HandleParagon,   SEC_PLAYER,     Console::No },
             { "addpoints", HandleAddPoints, SEC_GAMEMASTER, Console::No },
@@ -1677,7 +1442,6 @@ public:
             return true;
         SeasonPass::SendSync(player);
         SeasonPass::SendWeeklySync(player);
-        SeasonPass::SendRuneSync(player);
         SeasonPass::SendEventSync(player);
         SeasonPass::SendAchSync(player);
         SendSupplySync(player);
@@ -1694,34 +1458,12 @@ public:
         return true;
     }
 
-    static bool HandleLang(ChatHandler* handler, std::string lang)
-    {
-        Player* player = handler->GetPlayer();
-        if (!player || !g_enabled)
-            return true;
-        if (lang == "en" || lang == "english" || lang == "englisch")
-            SeasonPass::SetLang(player, 1);
-        else if (lang == "de" || lang == "deutsch" || lang == "german")
-            SeasonPass::SetLang(player, 0);
-        else
-            handler->SendSysMessage("|cffFFD700[Traumpfad]|r .bp lang de | en");
-        return true;
-    }
-
     static bool HandleReroll(ChatHandler* handler, uint32 slot)
     {
         Player* player = handler->GetPlayer();
         if (!player || !g_enabled || slot < 1 || slot > 3)
             return true;
         SeasonPass::RerollWeekly(player, slot - 1);
-        return true;
-    }
-
-    static bool HandleRune(ChatHandler* handler, uint32 runeId)
-    {
-        Player* player = handler->GetPlayer();
-        if (player && g_enabled)
-            SeasonPass::ToggleRune(player, runeId);
         return true;
     }
 
@@ -1733,39 +1475,29 @@ public:
         return true;
     }
 
-    static bool HandleStartRune(ChatHandler* handler, uint32 runeId)
+    // Claim one Hero set piece for a Dreamforged Sigil (the Hero Sets tab sends this).
+    static bool HandleSet(ChatHandler* handler, uint32 entry)
     {
         Player* player = handler->GetPlayer();
-        if (!player || !g_enabled)
+        if (!player || !g_enabled || !SeasonPass::IsHeroSetPiece(entry))
             return true;
-
-        BPData& d = GetData(player);
-        if (d.startRune != 0)
+        ItemTemplate const* t = sObjectMgr->GetItemTemplate(entry);
+        if (!t)
+            return true;
+        if (player->HasItemCount(entry, 1, true))
         {
-            handler->SendSysMessage(T(player,
-                "|cffFFD700[Traumpfad]|r Du hast deine Startfähigkeit bereits gewählt — die Wahl ist einmalig.",
-                "|cffFFD700[Dream Path]|r You already chose your starting ability — the choice is one-time."));
+            handler->PSendSysMessage("|cffFFD700[Dream Path]|r You already have {}.", t->Name1);
             return true;
         }
-
-        uint32 spell = SeasonPass::AbilityRuneSpell(runeId);
-        if (!spell)
-            return true;
-        if (player->HasSpell(spell))
+        if (!player->HasItemCount(SeasonPass::ITEM_SIGIL, 1))
         {
-            handler->SendSysMessage(T(player,
-                "|cffFF0000[Traumpfad]|r Diese Fähigkeit kennt deine Klasse schon — wähl etwas Neues!",
-                "|cffFF0000[Dream Path]|r Your class already knows that ability — pick something new!"));
+            handler->SendSysMessage("|cffFF0000[Dream Path]|r You need a Dreamforged Sigil. Every fifth tier of the "
+                                    "Hero track gives one.");
             return true;
         }
-
-        d.startRune = runeId;
-        SaveData(player, d);
-        player->learnSpell(spell);
-        handler->SendSysMessage(T(player,
-            "|cffFFD700[Traumpfad]|r |cffA335EEStartfähigkeit erlernt — schau ins Zauberbuch!|r Sie gehört dir dauerhaft und belegt keinen Runenslot.",
-            "|cffFFD700[Dream Path]|r |cffA335EEStarting ability learned — check your spellbook!|r It is permanent and does not use a rune slot."));
-        SeasonPass::SendRuneSync(player);
+        player->DestroyItemCount(SeasonPass::ITEM_SIGIL, 1, true);
+        GrantItemOrMail(player, entry, 1);
+        handler->PSendSysMessage("|cffFFD700[Dream Path]|r Hero set piece claimed: |cff00FF00{}|r", t->Name1);
         return true;
     }
 
@@ -1823,20 +1555,10 @@ public:
 
         BPShopEntry const& e = g_shop[slot - 1];
 
-        if (player->GetMoney() < e.price)
+        // Prices are in Dreamshards.
+        if (!player->HasItemCount(SeasonPass::ITEM_DREAMSHARD, e.price))
         {
-            handler->SendSysMessage(T(player, "|cffFF0000[Traumpfad]|r Nicht genug Gold.",
-                                              "|cffFF0000[Dream Path]|r Not enough gold."));
-            return true;
-        }
-
-        if (e.kind == 1) // Mystery-Box: öffnet direkt eine Zufallskiste
-        {
-            player->ModifyMoney(-static_cast<int32>(e.price));
-            handler->SendSysMessage(T(player,
-                "|cffFFD700[Traumpfad]|r |cffA335EEMystery-Box gekauft — mal sehen, was drin ist ...|r",
-                "|cffFFD700[Dream Path]|r |cffA335EEMystery box purchased — let's see what's inside ...|r"));
-            SeasonPass::OpenChest(player, static_cast<uint8>(e.item));
+            handler->PSendSysMessage("|cffFF0000[Dream Path]|r Not enough Dreamshards ({} needed).", e.price);
             return true;
         }
 
@@ -1844,7 +1566,7 @@ public:
         if (!t)
             return true;
 
-        player->ModifyMoney(-static_cast<int32>(e.price));
+        player->DestroyItemCount(SeasonPass::ITEM_DREAMSHARD, e.price, true);
         GrantItemOrMail(player, e.item, e.count);
         handler->PSendSysMessage(T(player, "|cffFFD700[Traumpfad]|r Gekauft: |cff00FF00{}x {}|r",
                                            "|cffFFD700[Dream Path]|r Purchased: |cff00FF00{}x {}|r"),
@@ -1900,12 +1622,12 @@ public:
         return true;
     }
 
-    static bool HandleChest(ChatHandler* handler, uint32 tier)
+    static bool HandleChest(ChatHandler* handler)
     {
         Player* player = handler->GetPlayer();
         if (!player || !g_enabled)
             return true;
-        SeasonPass::OpenChest(player, static_cast<uint8>(tier));
+        SeasonPass::GiveDreamCrate(player);
         return true;
     }
 };
@@ -1929,7 +1651,7 @@ public:
         {
             if (!SeasonPass::IsTracked(pAtt))
                 return;
-            uint32 bonus = SeasonPass::EngravedBuffRunes(pAtt) * g_runeResonance; // Runenresonanz
+            uint32 bonus = 0;
             if (g_internalParagonEnable)
             {
                 BPParagon& pg = GetParagon(pAtt);
@@ -1982,7 +1704,7 @@ public:
         Player* p = healer ? healer->GetCharmerOrOwnerPlayerOrPlayerItself() : nullptr;
         if (!p || !SeasonPass::IsTracked(p))
             return;
-        uint32 pct = SeasonPass::EngravedBuffRunes(p) * g_runeResonance; // Runenresonanz
+        uint32 pct = 0;
         if (g_internalParagonEnable)
             pct += GetParagon(p).pts[7] * PG_PER[7];                    // Heilkunst
         if (pct)

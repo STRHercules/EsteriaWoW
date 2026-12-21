@@ -1,10 +1,11 @@
 ## Interface: 30300
 ## Title: Season Pass UI
-## Notes: Community-Season-Pass: Saisonleiste, Minimap-Knopf, 6 Tabs, DE/EN (mod-seasonpass v4, AzerothCore)
+## Notes: Dream Path: season bar, minimap button and the Dream Path window (mod-seasonpass)
 ## Version: 4.0
 ## SavedVariables: SeasonPassDB
 
 esteria_style.lua
 SeasonPassData.lua
+SeasonPassRewards.lua
 SeasonPassHUD.lua
 SeasonPass.lua
