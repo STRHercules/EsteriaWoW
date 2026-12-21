@@ -82,4 +82,76 @@ do
             end);
         end
     end
+
+    -- Corner grip that scales a fixed-layout window between 0.6x and 1.6x; its top-left corner stays put and a
+    -- right-click resets it. The scale is kept in store[key] (EsteriaWindowScales unless a store is given) and
+    -- applied again at login, since a window built while its file loads comes before the saved variables. Secure
+    -- windows keep their scale in combat. frame.EsteriaUserScale() returns the saved scale, for open animations that
+    -- set the scale themselves.
+    local scaled, loginDriver = {}, nil;
+    function ES.ScaleGrip(frame, key, store)
+        local function saved()
+            local s = store or EsteriaWindowScales;
+            return s and s[key] or 1;
+        end
+        local function save(value)
+            if not store then EsteriaWindowScales = EsteriaWindowScales or {}; end
+            local s = store or EsteriaWindowScales;
+            s[key] = value;
+        end
+        local function blocked() return frame:IsProtected() and InCombatLockdown and InCombatLockdown(); end
+        local function apply() if not blocked() then frame:SetScale(saved()); end end
+        frame.EsteriaUserScale = saved;
+        apply();
+        if not IsLoggedIn or not IsLoggedIn() then
+            scaled[#scaled + 1] = apply;
+            if not loginDriver and CreateFrame then
+                loginDriver = CreateFrame("Frame");
+                loginDriver:RegisterEvent("PLAYER_LOGIN");
+                loginDriver:SetScript("OnEvent", function() for _, each in ipairs(scaled) do each(); end end);
+            end
+        end
+
+        local grip = CreateFrame("Button", nil, frame);
+        grip:SetWidth(16); grip:SetHeight(16);
+        grip:SetPoint("BOTTOMRIGHT", -3, 3);
+        grip:SetFrameLevel((frame:GetFrameLevel() or 0) + 50);
+        grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up");
+        grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight");
+        grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down");
+        grip:RegisterForClicks("RightButtonUp");
+        local left, top;
+        local function follow(self)
+            if blocked() then self:SetScript("OnUpdate", nil); return; end
+            local x, y = GetCursorPosition();
+            local parent = frame:GetParent();
+            local base = parent:GetEffectiveScale();
+            local scale = ((x - left) / frame:GetWidth() + (top - y) / frame:GetHeight()) / 2 / base;
+            scale = math.min(math.max(scale, 0.6), 1.6);
+            frame:SetScale(scale);
+            frame:ClearAllPoints();
+            frame:SetPoint("TOPLEFT", parent, "BOTTOMLEFT", left / (base * scale), top / (base * scale));
+        end
+        grip:SetScript("OnMouseDown", function(self, button)
+            if button ~= "LeftButton" or blocked() then return; end
+            local s = frame:GetEffectiveScale();
+            left, top = frame:GetLeft() * s, frame:GetTop() * s;   -- screen pixels
+            self:SetScript("OnUpdate", follow);
+        end);
+        grip:SetScript("OnMouseUp", function(self)
+            if not self:GetScript("OnUpdate") then return; end
+            self:SetScript("OnUpdate", nil);
+            save(frame:GetScale());
+        end);
+        grip:SetScript("OnClick", function() if not blocked() then save(nil); frame:SetScale(1); end end);
+        grip:SetScript("OnEnter", function(self)
+            if not GameTooltip then return; end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT");
+            GameTooltip:SetText("Drag to resize");
+            GameTooltip:AddLine("Right-click to reset the size.", 0.6, 0.59, 0.55);
+            GameTooltip:Show();
+        end);
+        grip:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide(); end end);
+        return grip;
+    end
 end

@@ -190,6 +190,7 @@ frame:SetScript("OnDragStart", function(self) self:StartMoving() end)
 frame:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
 frame:Hide()
 tinsert(UISpecialFrames, "SeasonPassFrame")
+EsteriaStyle.ScaleGrip(frame, "seasonpass")
 
 -- header: a kicker, the season in gold, its name under it; the tier as a big counter on the right
 SK.kicker = SK.Label(frame, 10, ES.MUTED, "DREAM PATH")

@@ -2,7 +2,7 @@
 ## Title: Season Pass UI
 ## Notes: Dream Path: season bar, minimap button and the Dream Path window (mod-seasonpass)
 ## Version: 4.0
-## SavedVariables: SeasonPassDB
+## SavedVariables: SeasonPassDB, EsteriaWindowScales
 
 esteria_style.lua
 SeasonPassData.lua
