@@ -793,6 +793,7 @@ local function build()
     f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
     f:Hide()
     Battlemon.EscClose("BattlemonFrame", true)
+    Battlemon.AddScaleGrip(f)
 
     local bg = tex(f, "BACKGROUND")
     bg:SetPoint("TOPLEFT")

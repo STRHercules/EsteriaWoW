@@ -59,7 +59,7 @@ classic=0
 """)
 lua.execute(net)
 # The house style the raid screens are drawn with (the real client loads these with the Battlemon addon).
-for core in ('Core/UI.lua', 'Core/Style.lua', 'Core/Sprites.lua'):
+for core in ('esteria_style.lua', 'Core/UI.lua', 'Core/Style.lua', 'Core/Sprites.lua'):
     lua.execute((CLIENT/core).read_text(encoding='utf-8'))
 lua.execute("Battlemon.OnNet('WILD',function() classic=classic+1 end)")
 lua.execute(addon)

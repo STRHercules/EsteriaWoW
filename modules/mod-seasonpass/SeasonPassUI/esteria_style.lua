@@ -84,23 +84,29 @@ do
     end
 
     -- Corner grip that scales a fixed-layout window between 0.6x and 1.6x; its top-left corner stays put and a
-    -- right-click resets it. The scale is kept in store[key] (EsteriaWindowScales unless a store is given) and
-    -- applied again at login, since a window built while its file loads comes before the saved variables. Secure
+    -- right-click resets it. The scale is kept in store[key] (EsteriaWindowScales unless a store, or a function
+    -- returning one, is given) and applied again at login, since a window built while its file loads comes before
+    -- the saved variables. A window with no saved scale keeps its own. onSave(scale) runs after each change. Secure
     -- windows keep their scale in combat. frame.EsteriaUserScale() returns the saved scale, for open animations that
     -- set the scale themselves.
     local scaled, loginDriver = {}, nil;
-    function ES.ScaleGrip(frame, key, store)
-        local function saved()
-            local s = store or EsteriaWindowScales;
-            return s and s[key] or 1;
-        end
-        local function save(value)
+    function ES.ScaleGrip(frame, key, store, onSave)
+        local function target()
+            if type(store) == "function" then return store(); end
             if not store then EsteriaWindowScales = EsteriaWindowScales or {}; end
-            local s = store or EsteriaWindowScales;
-            s[key] = value;
+            return store or EsteriaWindowScales;
+        end
+        local function stored() return target()[key]; end
+        local function saved() return stored() or 1; end
+        local function save(value)
+            target()[key] = value;
+            if onSave then onSave(value); end
         end
         local function blocked() return frame:IsProtected() and InCombatLockdown and InCombatLockdown(); end
-        local function apply() if not blocked() then frame:SetScale(saved()); end end
+        local function apply()
+            local scale = stored();
+            if scale and not blocked() then frame:SetScale(scale); end
+        end
         frame.EsteriaUserScale = saved;
         apply();
         if not IsLoggedIn or not IsLoggedIn() then
@@ -143,7 +149,7 @@ do
             self:SetScript("OnUpdate", nil);
             save(frame:GetScale());
         end);
-        grip:SetScript("OnClick", function() if not blocked() then save(nil); frame:SetScale(1); end end);
+        grip:SetScript("OnClick", function() if not blocked() then frame:SetScale(1); save(nil); end end);
         grip:SetScript("OnEnter", function(self)
             if not GameTooltip then return; end
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT");

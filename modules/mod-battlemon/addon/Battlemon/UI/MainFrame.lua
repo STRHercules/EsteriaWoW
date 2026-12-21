@@ -133,6 +133,7 @@ local function embed(frame, host)
     if frame.bmEdge then frame.bmEdge:Hide() end
     if frame.bmBg then frame.bmBg:Hide() end
     if frame.bmClose then frame.bmClose:Hide() end
+    if frame.bmGrip then frame.bmGrip:Hide() end
     Battlemon.EscClose(frame.bmName, false)
     frame.bmEmbedded = true
 end
@@ -153,6 +154,7 @@ local function detach(frame)
     if frame.bmEdge then frame.bmEdge:Show() end
     if frame.bmBg then frame.bmBg:Show() end
     if frame.bmClose then frame.bmClose:Show() end
+    if frame.bmGrip then frame.bmGrip:Show() end
     Battlemon.EscClose(frame.bmName, true)
     frame.bmEmbedded = nil
 end

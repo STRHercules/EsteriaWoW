@@ -32,6 +32,7 @@ Data\Wild.lua
 # Core
 Core\Util.lua
 Core\UI.lua
+esteria_style.lua
 Core\Style.lua
 Core\CSV.lua
 Core\Data.lua

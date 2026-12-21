@@ -93,7 +93,19 @@ function Battlemon.MakeWindow(globalName, w, h)
     Battlemon.SkinPanel(f)
     f.bmClose = CreateFrame("Button", nil, f, "UIPanelCloseButton")
     f.bmClose:SetPoint("TOPRIGHT", 4, 4)
+    Battlemon.AddScaleGrip(f)
     return f
+end
+
+-- The Esteria corner grip. Every Battlemon window shares the uiScale option, so a drag rescales them all; the main
+-- window hides the grip of a page it adopts.
+function Battlemon.AddScaleGrip(f)
+    f.bmGrip = EsteriaStyle.ScaleGrip(f, "uiScale",
+        function()
+            if Battlemon.EnsureProfileDB then Battlemon.EnsureProfileDB() end
+            return BattlemonDB and BattlemonDB.options or {}
+        end,
+        function() if Battlemon.ApplyUIScale then Battlemon.ApplyUIScale() end end)
 end
 
 -- UICheckButtonTemplate finds its label by global name, so the button needs one.

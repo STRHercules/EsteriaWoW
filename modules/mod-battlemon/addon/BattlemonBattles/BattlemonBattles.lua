@@ -1291,6 +1291,7 @@ local function buildRaidLobby()
     f:SetScript("OnDragStart", function(self) self:StartMoving() end)
     f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
     owned[f] = true
+    BM.AddScaleGrip(f)
     f.bg = ES.Solid(f, "BACKGROUND", ES.INK, 0.97); f.bg:SetAllPoints()
     f.lines = ES.Border(f, ES.GOLD)
 
