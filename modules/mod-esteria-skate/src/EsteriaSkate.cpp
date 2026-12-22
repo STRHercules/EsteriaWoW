@@ -9,6 +9,9 @@
  *
  * Collections talks to it over addon whispers with prefix ESK8 (client -> server "ESK8\tstate" / "ESK8\tbuy\t<price>",
  * server -> client "ESK8S\t..."). A purchase takes the gold out of the economy, like crate keys.
+ *
+ * Skaters see each other through this module: a riding client whispers itself its board (WRSP5) and rider pose
+ * (WRRP5) ten times a second, and they are passed on unread to the players around it, grouped or not.
  */
 
 #include "Chat.h"
@@ -37,6 +40,7 @@ namespace
     constexpr char const* PREFIX_IN = "ESK8\t";
     constexpr size_t PREFIX_LEN = 5;
     constexpr char const* PREFIX_OUT = "ESK8S\t";
+    constexpr float RELAY_RANGE = 100.0f; // the client draws no board further away
     constexpr uint32 SAMPLE_MS = 1000;
     constexpr float MAX_YARDS_PER_SECOND = 40.0f; // teleports and zoning never count
     constexpr uint32 HANG_TIME_MS = 3000;
@@ -222,6 +226,21 @@ namespace
         SendState(player);
     }
 
+    // A board or pose message by its exact size. The short board message only says the ride ended, so it also passes
+    // after the aura is gone.
+    // shortcut: every player in range gets every skater, give each viewer only the nearest ones if crowds of skaters lag.
+    void Relay(Player* player, std::string const& msg)
+    {
+        bool const board = msg.compare(0, 6, "WRSP5\t") == 0;
+        bool const ended = board && msg.size() == 6 + 70;
+        bool const riding = (board && msg.size() == 6 + 104) || (msg.compare(0, 6, "WRRP5\t") == 0 && msg.size() == 6 + 244);
+        if (!ended && !(riding && player->HasAura(SKATE_AURA)))
+            return;
+        WorldPacket data;
+        ChatHandler::BuildChatPacket(data, CHAT_MSG_WHISPER, LANG_ADDON, player, player, msg);
+        player->SendMessageToSetInRange(&data, RELAY_RANGE, false);
+    }
+
     // Skating alongside group members who are skating too.
     uint32 CrewNearby(Player* player)
     {
@@ -315,9 +334,13 @@ namespace
             stats.erase(player->GetGUID().GetCounter());
         }
 
-        void OnPlayerBeforeSendChatMessage(Player* player, uint32& /*type*/, uint32& lang, std::string& msg) override
+        void OnPlayerBeforeSendChatMessage(Player* player, uint32& type, uint32& lang, std::string& msg) override
         {
-            if (!player || lang != LANG_ADDON || msg.size() <= PREFIX_LEN || msg.compare(0, PREFIX_LEN, PREFIX_IN) != 0)
+            if (!player || lang != LANG_ADDON)
+                return;
+            if (type == CHAT_MSG_WHISPER)
+                Relay(player, msg);
+            if (msg.size() <= PREFIX_LEN || msg.compare(0, PREFIX_LEN, PREFIX_IN) != 0)
                 return;
             std::vector<std::string_view> args = Acore::Tokenize(std::string_view(msg).substr(PREFIX_LEN), '\t', true);
             if (args.empty())
