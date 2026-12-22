@@ -1,26 +1,38 @@
 # Esteria — Client & Gameplay Idea Backlog
 
 
-
+# Random Ideas
+- Ambient fireflies at night
+  - Increase on-screen light source limit
 
 
 
 # Things to add to Ocean
 - NEW Fish (Future xpacs)
 - Visible Trade Routes to and from major ports/cities
+  - Visible ships that travel on a patrol-style route
 - Doodads to Ocean Floor (Grass, Kelp, Coral, etc)
-- Remove Invisible Wall between Pandaria and unnamed island
+- Remove Invisible Wall between Pandaria and 'unnamed island'
   - Address back of the building missing textures
 - Restrict flying mounts over open ocean
+  - If players want to travel the ocean they need a ship
+- Add simulated waves/rough seas
 
 
-
-
-
-
-
-
-
+# Breaking & Entering
+- Players that are tresspassing are automatically hostile to the owner of the home they broke into and can be murdered with no consqeuence 
+- After breaking into a another players' home, the thief can perform a 'use' function on the furniture which will perform the 'Use' animation while taking X seconds to 'loot' that item - which will generate loot for the thief. (PVP based loot)
+  - Shows a visible cast bar
+  - Can be cancelled by moving 
+  - Generated loot is largely shopfood, as well as pvp-unique items that fences buy for increased amounts
+- If Homeowner is Online, they are notified someone has broken into their home (Anonymous)
+  - The homeowner can return home and murder the thief to retrieve the loot they generated looting the home if they are fast enough to catch them
+- If Offline, the homeowner is given a rundown of any break ins if at all during their time offline 
+- Fences will purchase stolen property (The generated loot) from the thief for silver/gold
+- Move Fence NPC Vendors out of capital cities into towns so guards do not hunt criminals when they try to sell stolen goods
+- Thieves do not actually *steal* anything from the player directly unless;
+  - The homeowner has chests/containers in their home - the thief can lockpick these to retrieve the actual items inside.
+  - If a thief steals an actual item from a player, the victim is given the thiefs name as well as what was stolen
 
 
 
