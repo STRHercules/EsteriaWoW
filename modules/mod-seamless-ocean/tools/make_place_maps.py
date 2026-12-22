@@ -67,6 +67,32 @@ FOREVER_MAPS = Path(r"G:\RetroportWork\great-sea\zephras\maps")  # place_server.
 KARMA = next(i for i in mi.ISLANDS if i.map_id == 1412)
 
 
+def locale_areas(at: lib.Dbc) -> int:
+    """Adds the AreaTable rows only Data/enUS archives have (Cataclysm-era city areas such as 5390 The Canals).
+
+    lib.ClientFiles ranks those archives below the root patches, so `at` came from a root patch without them and this
+    patch, which the client reads last, dropped them: terrain on those areas then had no zone, so no zone text and no
+    General/Trade/LFG channels. Rows this table already has win.
+    """
+    have, added = at.ids(), 0
+    for mpq in sorted((CLIENT_DATA / "enUS").glob("*.[mM][pP][qQ]"), key=lambda p: p.name.lower()):
+        handle = lib.open_ro(mpq)
+        data = lib.read_member(handle, "DBFilesClient\\AreaTable.dbc")
+        lib.storm().dll.SFileCloseArchive(handle)
+        if not data:
+            continue
+        src = lib.Dbc(data)
+        assert src.fields == at.fields, (mpq.name, src.fields)
+        for row in src.rows:
+            if row[0] not in have:
+                row = list(row)
+                row[11:27] = [at.add_str(src.text(v)) for v in row[11:27]]  # AreaName_lang, 16 locales
+                at.rows.append(row)
+                have.add(row[0])
+                added += 1
+    return added
+
+
 def table(name: str) -> list[dict]:
     with open(REF / f"wago_{name}.csv", encoding="utf-8") as f:
         return list(csv.DictReader(f))
@@ -382,6 +408,7 @@ def main() -> None:
 
     # Areas
     at = lib.Dbc(cf.read("DBFilesClient\\AreaTable.dbc"))
+    print(f"areas: {locale_areas(at)} locale-only AreaTable rows kept")
     retail_areas = {r["ID"]: r for r in table("AreaTable")}
     areas_of_tile = tile_areas()
     zephras_tiles = {tuple(map(int, k.split(","))): v for k, v in zephras["tiles"].items()}
