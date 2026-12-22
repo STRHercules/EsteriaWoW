@@ -6486,8 +6486,7 @@ void Player::RewardReputation(Unit* victim)
                     ChampioningFaction = GetChampioningFaction();
     }
 
-    TeamId teamId = GetTeamId(true); // Always check player original reputation when rewarding
-
+    // Esteria is faction-free: a TeamDependent kill pays both sides' factions to every race (Freeborn too).
     auto const applyWildernessBonus = [wilderness = IsInActiveWilderness() &&
         Acore::WorldPvp::IsWildernessLocation(*victim)](float& reputation)
     {
@@ -6495,7 +6494,7 @@ void Player::RewardReputation(Unit* victim)
             AddPct(reputation, Acore::WorldPvp::WildernessPveBonusPct);
     };
 
-    if (Rep->RepFaction1 && (!Rep->TeamDependent || teamId == TEAM_ALLIANCE))
+    if (Rep->RepFaction1)
     {
         float donerep1 = CalculateReputationGain(REPUTATION_SOURCE_KILL, victim->GetLevel(), static_cast<float>(Rep->RepValue1), ChampioningFaction ? ChampioningFaction : Rep->RepFaction1);
         applyWildernessBonus(donerep1);
@@ -6508,7 +6507,7 @@ void Player::RewardReputation(Unit* victim)
         }
     }
 
-    if (Rep->RepFaction2 && (!Rep->TeamDependent || teamId == TEAM_HORDE))
+    if (Rep->RepFaction2)
     {
         float donerep2 = CalculateReputationGain(REPUTATION_SOURCE_KILL, victim->GetLevel(), static_cast<float>(Rep->RepValue2), ChampioningFaction ? ChampioningFaction : Rep->RepFaction2);
         applyWildernessBonus(donerep2);
@@ -6520,19 +6519,6 @@ void Player::RewardReputation(Unit* victim)
             GetReputationMgr().ModifyReputation(factionEntry2, donerep2, false, static_cast<ReputationRank>(Rep->ReputationMaxCap2));
         }
     }
-}
-
-FactionTemplateEntry const* GetAnyFactionTemplateForFaction(uint32 factionId)
-{
-    for (uint32 i = 0; i < sFactionTemplateStore.GetNumRows(); ++i)
-    {
-        if (FactionTemplateEntry const* factionTemplate = sFactionTemplateStore.LookupEntry(i))
-        {
-            if (factionTemplate->faction == factionId)
-                return factionTemplate;
-        }
-    }
-    return nullptr;
 }
 
 // Calculate how many reputation points player gain with the quest
@@ -6588,22 +6574,10 @@ void Player::RewardReputation(Quest const* quest)
             sScriptMgr->OnPlayerGiveReputation(this, quest->RewardFactionId[i], rep, REPUTATION_SOURCE_QUEST);
         }
 
+        // Esteria is faction-free: no side check, every race earns every faction's quest reputation.
         FactionEntry const* factionEntry = sFactionStore.LookupEntry(quest->RewardFactionId[i]);
         if (!factionEntry)
             continue;
-
-        FactionTemplateEntry const* templateEntry = GetAnyFactionTemplateForFaction(factionEntry->ID);
-        if (templateEntry)
-        {
-            bool hostile = (GetTeamId() == TEAM_ALLIANCE) ? templateEntry->IsHostileToAlliancePlayers()
-                                                          : templateEntry->IsHostileToHordePlayers();
-
-            if (hostile)
-            {
-                LOG_DEBUG("sql.sql", "RewardReputation: {} is hostile with player ({}), skipping!", templateEntry->ID, GetGUID().ToString());
-                continue;
-            }
-        }
 
         GetReputationMgr().ModifyReputation(factionEntry, rep, quest->HasSpecialFlag(QUEST_SPECIAL_FLAGS_NO_REP_SPILLOVER));
     }

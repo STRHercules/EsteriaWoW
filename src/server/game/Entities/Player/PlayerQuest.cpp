@@ -1147,26 +1147,9 @@ bool Player::SatisfyQuestClass(Quest const* qInfo, bool msg) const
 
 // Any race can pick any starting zone in the creator (StartZoneWire.h), so a starting zone's quests are never masked to
 // the races that normally begin there. QuestSortID is a zone or one of its areas.
-static bool IsStartingZoneQuest(Quest const* quest)
+// Esteria is faction-free: every race takes every quest, whatever its `AllowableRaces` mask says.
+bool Player::SatisfyQuestRace(Quest const* /*qInfo*/, bool /*msg*/) const
 {
-    static constexpr uint32 startZones[] = { 1, 12, 14, 85, 141, 215, 3430, 3524 }; // Dun Morogh, Elwynn, Durotar, Tirisfal, Teldrassil, Mulgore, Eversong, Azuremyst
-    int32 const sort = quest->GetZoneOrSort();
-    if (sort <= 0)
-        return false;
-
-    AreaTableEntry const* area = sAreaTableStore.LookupEntry(sort);
-    uint32 const zone = area && area->zone ? area->zone : uint32(sort);
-    return std::find(std::begin(startZones), std::end(startZones), zone) != std::end(startZones);
-}
-
-bool Player::SatisfyQuestRace(Quest const* qInfo, bool msg) const
-{
-    if (!SatisfiesQuestRaceMask(GetTeamId(), qInfo->GetAllowableRaces(), getRaceMask()) && !IsStartingZoneQuest(qInfo))
-    {
-        if (msg)
-            SendCanTakeQuestResponse(INVALIDREASON_QUEST_FAILED_WRONG_RACE);
-        return false;
-    }
     return true;
 }
 

@@ -55,42 +55,14 @@ TEST(FreebornTeamTest, CooperationIsLimitedToMatchingFreebornState)
     EXPECT_FALSE(IsFreebornCooperativeTeamPair(TEAM_NEUTRAL, TEAM_FREEBORN));
 }
 
-// Quest availability: `AllowableRaces` masks team-side content (Alliance mask 1101, Horde 690), so
-// a Freeborn must not be blocked by them, while natives keep matching with their own race.
-TEST(FreebornTeamTest, QuestRaceMaskDoesNotBlockFreeborn)
+// Faction-availability conditions: Esteria is faction-free, so every character satisfies either side.
+TEST(FreebornTeamTest, TeamConditionsAreSatisfiedByBothSides)
 {
-    constexpr uint32 ALLIANCE_RACES = 1101;
-    constexpr uint32 HORDE_RACES = 690;
-    constexpr uint32 NIGHT_ELF = 8;
-    constexpr uint32 TAUREN = 32;
+    EXPECT_TRUE(SatisfiesTeamCondition(ALLIANCE));
+    EXPECT_TRUE(SatisfiesTeamCondition(HORDE));
 
-    EXPECT_TRUE(SatisfiesQuestRaceMask(TEAM_FREEBORN, HORDE_RACES, NIGHT_ELF));
-    EXPECT_TRUE(SatisfiesQuestRaceMask(TEAM_FREEBORN, TAUREN, NIGHT_ELF));
-    EXPECT_TRUE(SatisfiesQuestRaceMask(TEAM_FREEBORN, ALLIANCE_RACES, NIGHT_ELF));
-
-    EXPECT_TRUE(SatisfiesQuestRaceMask(TEAM_ALLIANCE, ALLIANCE_RACES, NIGHT_ELF));
-    EXPECT_FALSE(SatisfiesQuestRaceMask(TEAM_ALLIANCE, HORDE_RACES, NIGHT_ELF));
-    EXPECT_TRUE(SatisfiesQuestRaceMask(TEAM_HORDE, TAUREN, TAUREN));
-    EXPECT_FALSE(SatisfiesQuestRaceMask(TEAM_HORDE, NIGHT_ELF, TAUREN));
-
-    // An unrestricted quest stays unrestricted for everyone.
-    EXPECT_TRUE(SatisfiesQuestRaceMask(TEAM_HORDE, 0, TAUREN));
-}
-
-// Faction-availability conditions: a Freeborn satisfies either side, and is never treated as Horde
-// just because its persistent team is not Alliance.
-TEST(FreebornTeamTest, TeamConditionsAreSatisfiedByBothSidesForFreeborn)
-{
-    EXPECT_TRUE(SatisfiesTeamCondition(TEAM_FREEBORN, ALLIANCE));
-    EXPECT_TRUE(SatisfiesTeamCondition(TEAM_FREEBORN, HORDE));
-
-    EXPECT_TRUE(SatisfiesTeamCondition(TEAM_ALLIANCE, ALLIANCE));
-    EXPECT_FALSE(SatisfiesTeamCondition(TEAM_ALLIANCE, HORDE));
-    EXPECT_TRUE(SatisfiesTeamCondition(TEAM_HORDE, HORDE));
-    EXPECT_FALSE(SatisfiesTeamCondition(TEAM_HORDE, ALLIANCE));
-
-    // A value that is not a team is not satisfied by the Freeborn both-sides rule.
-    EXPECT_FALSE(SatisfiesTeamCondition(TEAM_FREEBORN, 0));
+    // A value that is not a team is not satisfied.
+    EXPECT_FALSE(SatisfiesTeamCondition(0));
 }
 
 TEST(FreebornTeamTest, FreebornRacesAreExactlyTheFreebornSet)

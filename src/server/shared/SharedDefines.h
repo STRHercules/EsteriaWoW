@@ -992,17 +992,6 @@ constexpr bool IsFreebornCooperativeTeamPair(TeamId teamId, TeamId targetTeamId)
     return (teamId == TEAM_FREEBORN) == (targetTeamId == TEAM_FREEBORN);
 }
 
-// A quest's `AllowableRaces` mask is how 3.3.5 expresses faction-side availability: an Alliance or
-// Horde quest is masked to that team's races. A Freeborn takes both sides' content, so the mask
-// never blocks it; a native character still has to match the mask with its own race.
-constexpr bool SatisfiesQuestRaceMask(TeamId teamId, uint32 requiredRaceMask, uint32 raceMask)
-{
-    if (requiredRaceMask == 0 || teamId == TEAM_FREEBORN)
-        return true;
-
-    return (requiredRaceMask & raceMask) != 0;
-}
-
 enum Team
 {
     HORDE               = 67,
@@ -1015,15 +1004,11 @@ enum Team
     TEAM_OTHER               = 0,                         // if ReputationListId > 0 && Flags != FACTION_FLAG_TEAM_HEADER
 };
 
-// `CONDITION_TEAM` conditions express faction-side availability (value 469 Alliance, 67 Horde). A
-// Freeborn takes both sides' content, so it satisfies either side - it must never be classified as
-// Horde just because its persistent team is not Alliance - while natives keep the original mapping.
-constexpr bool SatisfiesTeamCondition(TeamId teamId, uint32 requiredTeam)
+// `CONDITION_TEAM` conditions express faction-side availability (value 469 Alliance, 67 Horde).
+// Esteria is faction-free: every character, native or Freeborn, satisfies either side.
+constexpr bool SatisfiesTeamCondition(uint32 requiredTeam)
 {
-    if (teamId == TEAM_FREEBORN)
-        return requiredTeam == ALLIANCE || requiredTeam == HORDE;
-
-    return (teamId == TEAM_ALLIANCE ? ALLIANCE : HORDE) == requiredTeam;
+    return requiredTeam == ALLIANCE || requiredTeam == HORDE;
 }
 
 enum SpellEffects

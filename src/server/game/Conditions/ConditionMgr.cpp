@@ -119,12 +119,8 @@ bool Condition::Meets(ConditionSourceInfo& sourceInfo)
     case CONDITION_TEAM:
     {
         if (Unit* unit = object->ToUnit())
-        {
-            if (Player* player = unit->GetCharmerOrOwnerPlayerOrPlayerItself())
-            {
-                condMeets = SatisfiesTeamCondition(player->GetTeamId(), ConditionValue1);
-            }
-        }
+            if (unit->GetCharmerOrOwnerPlayerOrPlayerItself())
+                condMeets = SatisfiesTeamCondition(ConditionValue1);
         break;
     }
     case CONDITION_CLASS:
