@@ -1,6 +1,6 @@
 # Esteria Discord bot
 
-Relays World Chat both ways and keeps two voice channels, `Server: 🟢Online` and `Players: 👥 14`, at the top of the
+Relays World, Trade and LookingForGroup chat both ways, each to its own Discord channel, and keeps two voice channels, `Server: 🟢Online` and `Players: 👥 14`, at the top of the
 channel list. The game side is `mod-world-chat` with `WorldChat.Discord.Enable = true`; messages pass through the
 `world_chat_relay` table in the characters database.
 
@@ -10,7 +10,7 @@ channel list. The game side is `mod-world-chat` with `WorldChat.Discord.Enable =
 2. Invite it with the `bot` scope and View Channels, Send Messages, Read Message History, Add Reactions,
    Manage Channels and Connect (permissions value `1117264`).
 3. Fill in the env file (default `G:\housing-build\stage\discord-bot\bot.env`), then run `start.ps1`:
-   `DISCORD_TOKEN`, `GUILD_ID`, `CHAT_CHANNEL_ID`, `WORLD_HOST`, `WORLD_PORT`, `DB_HOST`, `DB_USER`, `DB_PASSWORD`,
+   `DISCORD_TOKEN`, `GUILD_ID`, `CHAT_CHANNEL_ID` (World), optional `TRADE_CHANNEL_ID` and `LFG_CHANNEL_ID`, `WORLD_HOST`, `WORLD_PORT`, `DB_HOST`, `DB_USER`, `DB_PASSWORD`,
    `DB_CHARACTERS`, `DB_AUTH`.
 
 The database user needs only `SELECT, INSERT, DELETE` on `world_chat_relay` and `SELECT` on `characters` and

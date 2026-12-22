@@ -1,4 +1,4 @@
-"""Esteria Discord bot: two-way World Chat relay plus live Server and Players channels.
+"""Esteria Discord bot: two-way World, Trade and LFG chat relay plus live Server and Players channels.
 
 Chat passes through the `world_chat_relay` table; mod-world-chat is the other end.
 """
@@ -101,7 +101,13 @@ class Bot(discord.Client):
         intents = discord.Intents.none()
         intents.guilds = intents.guild_messages = intents.message_content = True
         super().__init__(intents=intents, allowed_mentions=discord.AllowedMentions.none())
-        self.guild_id, self.chat_id = int(env("GUILD_ID")), int(env("CHAT_CHANNEL_ID"))
+        self.guild_id = int(env("GUILD_ID"))
+        # Discord channel for each `world_chat_relay.channel` key; Trade and LFG are optional
+        self.relays = {"world": int(env("CHAT_CHANNEL_ID"))}
+        for key, name in (("trade", "TRADE_CHANNEL_ID"), ("lfg", "LFG_CHANNEL_ID")):
+            if os.environ.get(name, "").strip():
+                self.relays[key] = int(env(name))
+        self.keys = {channel: key for key, channel in self.relays.items()}
         self.world = env("WORLD_HOST"), int(env("WORLD_PORT"))
         self.db = Database()
         self.online = False
@@ -118,7 +124,8 @@ class Bot(discord.Client):
         log.info("Connected as %s", self.user)
 
     async def on_message(self, message):
-        if message.channel.id != self.chat_id or message.author.bot or message.webhook_id:
+        key = self.keys.get(message.channel.id)
+        if key is None or message.author.bot or message.webhook_id:
             return
         if message.type not in (discord.MessageType.default, discord.MessageType.reply):
             return
@@ -136,8 +143,8 @@ class Bot(discord.Client):
             refused = "🐌"
         else:
             try:
-                await self.db.run("INSERT INTO world_chat_relay (to_game, name, message) VALUES (1, %s, %s)",
-                                  (to_game(message.author.display_name) or "Someone", text))
+                await self.db.run("INSERT INTO world_chat_relay (to_game, channel, name, message) VALUES (1, %s, %s, %s)",
+                                  (key, to_game(message.author.display_name) or "Someone", text))
             except pymysql.MySQLError as error:
                 log.warning("Message not passed to the game: %s", error)
                 refused = "⚠️"
@@ -151,13 +158,18 @@ class Bot(discord.Client):
     async def send_to_discord(self):
         try:
             rows = await self.db.run(
-                "SELECT id, name, message FROM world_chat_relay WHERE to_game = 0 ORDER BY id LIMIT 50")
-            channel = self.get_channel(self.chat_id)
-            if not rows or not channel:
-                return
-            for ids, text in batches(rows):
-                await channel.send(text, suppress_embeds=True)
-                await self.db.run(f"DELETE FROM world_chat_relay WHERE id IN ({','.join(['%s'] * len(ids))})", ids)
+                "SELECT id, channel, name, message FROM world_chat_relay WHERE to_game = 0 ORDER BY id LIMIT 50")
+            for key in dict.fromkeys(row[1] for row in rows):
+                ids = [row[0] for row in rows if row[1] == key]
+                channel = self.get_channel(self.relays.get(key, 0))
+                if channel:
+                    for sent, text in batches([(i, n, m) for i, k, n, m in rows if k == key]):
+                        await channel.send(text, suppress_embeds=True)
+                        await self.db.run(f"DELETE FROM world_chat_relay WHERE id IN ({','.join(['%s'] * len(sent))})",
+                                          sent)
+                elif key not in self.relays:
+                    # No Discord channel for it here, so it would block the queue forever
+                    await self.db.run(f"DELETE FROM world_chat_relay WHERE id IN ({','.join(['%s'] * len(ids))})", ids)
         except (pymysql.MySQLError, discord.DiscordException, OSError) as error:
             # Rows stay queued, so nothing is lost. Wait so an outage does not flood the log.
             log.warning("Relay to Discord paused: %s", error)

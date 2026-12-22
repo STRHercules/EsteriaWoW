@@ -163,8 +163,10 @@ void Channel::JoinChannel(Player* player, std::string const& pass)
         // Do not send error message for built-in channels
         if (!IsConstant())
         {
+            // Esteria: re-confirm instead of erroring; the server can join players (World at login) and
+            // the client only lists a channel after it gets YOU_JOINED for a join it asked for itself
             WorldPacket data;
-            MakePlayerAlreadyMember(&data, guid);
+            MakeYouJoined(&data);
             SendToOne(&data, guid);
         }
         return;

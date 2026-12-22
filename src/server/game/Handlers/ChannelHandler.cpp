@@ -16,6 +16,8 @@
  */
 
 #include "ChannelMgr.h"
+#include "Chat.h"
+#include "Config.h"
 #include "ObjectMgr.h"                                      // for normalizePlayerName
 #include "Player.h"
 #include "Language.h"
@@ -84,6 +86,14 @@ void WorldSession::HandleLeaveChannel(WorldPacket& recvPacket)
                    GetPlayerInfo(), channelName, unk);
     if (channelName.empty())
         return;
+
+    // Esteria: everyone stays in mod-world-chat's World channel; no reply keeps it in the client's list
+    if (sConfigMgr->GetOption<bool>("WorldChat.Enable", true, false)
+        && StringEqualI(channelName, sConfigMgr->GetOption<std::string>("WorldChat.ChannelName", "world", false)))
+    {
+        ChatHandler(this).SendSysMessage("World chat can't be left. Use .chat off to hide it.");
+        return;
+    }
 
     if (ChannelMgr* cMgr = ChannelMgr::forTeam(PvpSideOf(GetPlayer())))
         if (Channel* channel = cMgr->GetChannel(channelName, GetPlayer()))

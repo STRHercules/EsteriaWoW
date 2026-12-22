@@ -10,6 +10,8 @@
 
 #include "WorldChat.h"
 #include "Config.h"
+#include "ChannelMgr.h"
+#include "PlayerTeamSide.h"
 #include "DatabaseEnv.h"
 #include "StringFormat.h"
 #include "WorldSessionMgr.h"
@@ -23,6 +25,14 @@ static WC::Config g_wcConfig;
 static std::string strToLower(std::string str) {
     std::transform(str.begin(), str.end(), str.begin(), ::tolower);
     return str;
+}
+
+// Built-in channels also relayed to Discord: ChatChannels.dbc id and the `world_chat_relay.channel` key
+static constexpr uint32 TRADE_CHANNEL_ID = 2;
+static constexpr uint32 LFG_CHANNEL_ID   = 26;
+
+static char const* RelayKey(uint32 const channelId) {
+    return channelId == TRADE_CHANNEL_ID ? "trade" : channelId == LFG_CHANNEL_ID ? "lfg" : nullptr;
 }
 
 WC::PlayerState::PlayerState() : chatEnabled(g_wcConfig.loginState) {
@@ -82,8 +92,9 @@ void WC::SendWorldMessage(Player const &sender, const std::string &msg, const in
     if (g_wcConfig.discord && team == -1 && !sender.GetSession()->IsBot()) {
         std::string text = msg;
         CharacterDatabase.EscapeString(text);
-        CharacterDatabase.Execute("INSERT INTO world_chat_relay (to_game, name, message) VALUES (0, '{}', '{}')",
-                                  sender.GetName(), text);
+        CharacterDatabase.Execute(
+            "INSERT INTO world_chat_relay (to_game, channel, name, message) VALUES (0, 'world', '{}', '{}')",
+            sender.GetName(), text);
     }
 
     const AccountTypes senderSecurity = sender.GetSession()->GetSecurity();
@@ -180,7 +191,7 @@ void WC::WorldChat_Discord::OnUpdate(const uint32 diff) {
     _pollTimer = 0;
     _waiting = true;
     _queries.AddCallback(CharacterDatabase.AsyncQuery(Acore::StringFormat(
-        "SELECT id, name, message FROM world_chat_relay WHERE to_game = 1 AND id > {} ORDER BY id LIMIT 20", _lastId))
+        "SELECT id, channel, name, message FROM world_chat_relay WHERE to_game = 1 AND id > {} ORDER BY id LIMIT 20", _lastId))
         .WithCallback([this](QueryResult result) { Deliver(std::move(result)); }));
 }
 
@@ -202,13 +213,34 @@ void WC::WorldChat_Discord::Deliver(QueryResult result) {
     do {
         Field* fields = result->Fetch();
         _lastId = fields[0].Get<uint64>();
-        std::string const line = Acore::StringFormat("[World][|cff5865F2Discord|r][{}]: {}",
-            escape(fields[1].Get<std::string>()), escape(fields[2].Get<std::string>()));
+        std::string const key = fields[1].Get<std::string>();
+        uint32 const channelId = key == "trade" ? TRADE_CHANNEL_ID : key == "lfg" ? LFG_CHANNEL_ID : 0;
+        std::string const line = Acore::StringFormat("[{}][|cff5865F2Discord|r][{}]: {}",
+            channelId == TRADE_CHANNEL_ID ? "Trade" : channelId == LFG_CHANNEL_ID ? "LFG" : "World",
+            escape(fields[2].Get<std::string>()), escape(fields[3].Get<std::string>()));
+
+        // Trade and LFG are per-faction channel objects (one shared one when channels are cross-faction)
+        std::vector<Channel*> channels;
+        if (channelId) {
+            for (TeamId const team: {TEAM_ALLIANCE, TEAM_HORDE}) {
+                for (auto const& entry: ChannelMgr::forTeam(team)->GetChannels()) {
+                    if (entry.second->GetChannelId() == channelId
+                        && std::ranges::find(channels, entry.second) == channels.end()) {
+                        channels.push_back(entry.second);
+                    }
+                }
+            }
+        }
 
         for (WorldSession* const session: sWorldSessionMgr->GetAllSessions() | std::views::values) {
-            Player const* target = session ? session->GetPlayer() : nullptr;
-            if (target && target->IsInWorld() && !session->IsBot()
-                && g_wcConfig.playerStates[target->GetGUID().GetCounter()].chatEnabled) {
+            Player* target = session ? session->GetPlayer() : nullptr;
+            if (!target || !target->IsInWorld() || session->IsBot()) {
+                continue;
+            }
+            bool const listening = channelId
+                ? std::ranges::any_of(channels, [target](Channel const* c) { return target->IsInChannel(c); })
+                : g_wcConfig.playerStates[target->GetGUID().GetCounter()].chatEnabled;
+            if (listening) {
                 ChatHandler(session).SendSysMessage(line);
             }
         }
@@ -218,6 +250,14 @@ void WC::WorldChat_Discord::Deliver(QueryResult result) {
 }
 
 void WC::WorldChat_Announce::OnPlayerLogin(Player* player) {
+    // Everyone is in World; HandleLeaveChannel refuses to let them out
+    if (g_wcConfig.enabled && !g_wcConfig.channelName.empty()) {
+        if (Channel* world = ChannelMgr::forTeam(PvpSideOf(player))->GetJoinChannel(g_wcConfig.channelName, 0);
+            world && !player->IsInChannel(world)) {
+            world->JoinChannel(player, "");
+        }
+    }
+
     if (g_wcConfig.enabled && g_wcConfig.announce) {
         ChatHandler(player->GetSession()).SendSysMessage(g_wcConfig.announceMessage);
     }
@@ -229,6 +269,17 @@ bool WC::WorldChat_Announce::OnPlayerCanUseChat(Player* player, uint32 /*type*/,
         channelName) {
         SendWorldMessage(*player, msg, -1);
         return false;
+    }
+
+    // Trade and LFG still go out in game; a copy goes to Discord. Playerbot chatter stays in the game.
+    if (char const* key = RelayKey(channel->GetChannelId());
+        key && g_wcConfig.enabled && g_wcConfig.discord && lang != LANG_ADDON && !msg.empty()
+        && !player->GetSession()->IsBot() && player->CanSpeak() && player->IsInChannel(channel)) {
+        std::string text = msg;
+        CharacterDatabase.EscapeString(text);
+        CharacterDatabase.Execute(
+            "INSERT INTO world_chat_relay (to_game, channel, name, message) VALUES (0, '{}', '{}', '{}')",
+            key, player->GetName(), text);
     }
     return true;
 }
