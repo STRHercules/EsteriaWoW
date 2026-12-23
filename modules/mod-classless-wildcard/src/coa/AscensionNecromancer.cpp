@@ -379,7 +379,17 @@ class necromancer_lifecycle : public UnitScript
     {
         Player* player = Owner(unit);
         if (!player || player != unit || !player->IsInWorld())
+        {
+            // The last Necromancer ability was unlearned: nothing below runs for this player any more.
+            Player* former = player ? nullptr : unit->ToPlayer();
+            if (former && former->IsInWorld() && (former->HasAura(805011) || former->HasAura(525004)))
+            {
+                Prune(former, true);
+                former->RemoveAurasDueToSpell(805011);
+                former->RemoveAurasDueToSpell(525004);
+            }
             return;
+        }
         auto& state = State(player);
         state.cooldowns.Update(diff);
         while (state.cooldowns.ExecuteEvent())
