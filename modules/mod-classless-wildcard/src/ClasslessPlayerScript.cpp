@@ -513,7 +513,7 @@ public:
             // screen shows it instead of the shell class's starting gear. This
             // hook fires AFTER creation's SaveToDB already committed, so the
             // gear change must be saved again or it silently evaporates.
-            if (sClasslessMgr->ApplyStarterGear(player))
+            if (sClasslessMgr->ApplyStarterGear(player, true))
                 player->SaveToDB(false, false);
         }
     }

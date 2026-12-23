@@ -176,7 +176,9 @@ public:
     // right) and again as part of the first-login starter kit. Returns true
     // when it changed anything -- the creation hook fires AFTER the initial
     // SaveToDB, so the caller must re-save for the change to persist.
-    bool ApplyStarterGear(Player* player);
+    // stripBackpack is for creation only: by first login the bags hold items
+    // other modules' login hooks gave (the account's shared hearthstones).
+    bool ApplyStarterGear(Player* player, bool stripBackpack = false);
     void TeachProficiencies(Player* player);
     // Riding ranks the Hero has reached the level for. Returns how many were
     // newly taught, so the caller can stay quiet when there is nothing to say.

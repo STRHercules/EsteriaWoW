@@ -3093,7 +3093,7 @@ bool ClasslessMgr::EnforceChassis(Player* player)
     return true;
 }
 
-bool ClasslessMgr::ApplyStarterGear(Player* player)
+bool ClasslessMgr::ApplyStarterGear(Player* player, bool stripBackpack)
 {
     // Runs at character creation (so the character-select preview shows the
     // neutral outfit instead of the shell class's plate) and again in the
@@ -3104,6 +3104,13 @@ bool ClasslessMgr::ApplyStarterGear(Player* player)
     bool changed = false;
     if (cfg.starterKitStripEquipped)
         for (uint8 slot = EQUIPMENT_SLOT_START; slot < EQUIPMENT_SLOT_END; ++slot)
+            if (player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
+            {
+                player->DestroyItem(INVENTORY_SLOT_BAG_0, slot, true);
+                changed = true;
+            }
+    if (cfg.starterKitStripEquipped && stripBackpack)
+        for (uint8 slot = INVENTORY_SLOT_ITEM_START; slot < INVENTORY_SLOT_ITEM_END; ++slot)
             if (player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
             {
                 player->DestroyItem(INVENTORY_SLOT_BAG_0, slot, true);
@@ -3142,15 +3149,6 @@ void ClasslessMgr::HandleFirstLogin(Player* player)
     // neutral Hero starter kit
     if (cfg.starterKitEnable)
     {
-        // Strip the shell class's default BACKPACK items (the equipped gear is
-        // handled by ApplyStarterGear, already run at character creation). Both
-        // are stripped so the Hero begins from a clean slate rather than
-        // duplicating the neutral kit on top of the shell class's starters.
-        if (cfg.starterKitStripEquipped)
-            for (uint8 slot = INVENTORY_SLOT_ITEM_START; slot < INVENTORY_SLOT_ITEM_END; ++slot)
-                if (player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
-                    player->DestroyItem(INVENTORY_SLOT_BAG_0, slot, true);
-
         // (re)apply the visible outfit -- idempotent with the character-create pass
         ApplyStarterGear(player);
 
@@ -3175,7 +3173,7 @@ void ClasslessMgr::HandleFirstLogin(Player* player)
             player->AddItem(itemId, give);
         }
 
-        // The backpack strip above also destroys the creation Hearthstone (and
+        // The backpack strip at creation also destroys the Hearthstone (and
         // non-native shell-class race combos never get one from the DBC outfit
         // at all). Every Hero must keep one -- put it back.
         constexpr uint32 HEARTHSTONE = 6948;
