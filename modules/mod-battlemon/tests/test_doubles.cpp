@@ -65,6 +65,8 @@ int main()
 
     OrderKey sw{1, 0, 10, 0}, quick{0, 1, 5, 0}, fast{0, 0, 100, 0}, slow{0, 0, 50, 0}, tie1{0, 0, 50, 1};
     CHECK(Before(sw, quick) && Before(quick, fast) && Before(fast, slow) && !Before(slow, fast) && Before(tie1, slow));
+    CHECK(IsSecondPick("DACTION\t7\t2\tMOVE\t1\t2") && !IsSecondPick("DACTION\t7\t1\tMOVE\t1\t2"));
+    CHECK(!IsSecondPick("ACTION\t7\t2\t1") && !IsSecondPick("DACTION") && !IsSecondPick(""));
     std::puts("ok");
     return 0;
 }

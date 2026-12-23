@@ -345,6 +345,7 @@ private:
     std::unordered_set<ObjectGuid> _reserved;
     std::unordered_map<ObjectGuid, bool> _preferences;
     std::unordered_map<ObjectGuid, uint64> _lastCommand;
+    std::unordered_map<ObjectGuid, uint64> _lastSecondPick; // the addon sends both double battle picks at once
     std::unordered_map<ObjectGuid, Invite> _invites;
     std::unordered_map<ObjectGuid, uint64> _byPlayer;
     std::unordered_map<uint64, Duel> _duels;

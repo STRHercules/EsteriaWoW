@@ -5,10 +5,20 @@
 // The four battlers on the field are numbered slot = side * 2 + position (side 0 the first team, position 0 or 1).
 
 #include <cstdint>
+#include <sstream>
 #include <string>
 
 namespace BattlemonDoublesRules
 {
+// The addon sends both picks of a round in one go, so position 2 must not count against position 1's send limit.
+inline bool IsSecondPick(std::string const& message)
+{
+    std::istringstream in(message);
+    std::string command;
+    uint32_t revision = 0, position = 0;
+    return in >> command >> revision >> position && command == "DACTION" && position == 2;
+}
+
 // What a move's target text (battlemon_moves.target) means in a double battle.
 enum class Aim : uint8_t
 {

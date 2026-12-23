@@ -2,6 +2,7 @@
 #include "BattlemonTuning.h"
 #include "BattlemonTrainerProgression.h"
 #include "BattlemonBattles.h"
+#include "BattlemonDoublesRules.h"
 #include "BattlemonProgress.h"
 #include "BattlemonEffectCatalog.h"
 #include "BattlemonNativeEffects.h"
@@ -317,6 +318,7 @@ void BattlemonBattles::Process(Input const& input)
             _timedPlayers.erase(input.player);
         }
         _lastCommand.erase(input.player);
+        _lastSecondPick.erase(input.player);
         return;
     }
     Player* player = ObjectAccessor::FindPlayer(input.player);
@@ -392,9 +394,11 @@ void BattlemonBattles::Process(Input const& input)
     std::string command;
     stream >> command;
     uint64 const now = Now();
-    if (command != "FORFEIT" && _lastCommand[input.player] + CommandIntervalMs > now)
+    bool const secondPick = BattlemonDoublesRules::IsSecondPick(input.message);
+    uint64& last = (secondPick ? _lastSecondPick : _lastCommand)[input.player];
+    if (command != "FORFEIT" && last + CommandIntervalMs > now)
         return;
-    _lastCommand[input.player] = now;
+    last = now;
     if (command == "HELLO" || command == "MODE")
     {
         _preferences.try_emplace(input.player, _defaultPet);
