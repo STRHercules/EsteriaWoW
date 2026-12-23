@@ -9872,7 +9872,7 @@ int32 ObjectMgr::GetBaseReputationOf(FactionEntry const* factionEntry, uint8 rac
     if (!factionEntry)
         return 0;
 
-    uint32 raceMask = GetRaceMaskForRace(race);
+    uint32 raceMask = GetReputationRaceMask(race, Player::TeamIdForRace(race));
     uint32 classMask = (1 << (playerClass - 1));
 
     for (int i = 0; i < 4; i++)

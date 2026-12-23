@@ -36,6 +36,13 @@ constexpr std::array<uint32, MAX_REPUTATION_RANK> ReputationRankStrIndex =
     LANG_REP_EXALTED
 };
 
+// Faction.dbc sets starting reputation for the ten stock races only. Custom races start as their side's stock race.
+constexpr uint32 GetReputationRaceMask(uint8 race, TeamId team)
+{
+    bool const stock = (race >= RACE_HUMAN && race <= RACE_TROLL) || race == RACE_BLOODELF || race == RACE_DRAENEI;
+    return 1u << ((stock ? race : team == TEAM_HORDE ? RACE_ORC : RACE_HUMAN) - 1);
+}
+
 typedef uint32 RepListID;
 struct FactionState
 {
@@ -138,6 +145,8 @@ public:                                                 // senders
 private:                                                // internal helper functions
     void Initialize();
     uint32 GetDefaultStateFlags(FactionEntry const* factionEntry) const;
+    uint32 GetRaceMask() const;
+    int32 GetClientStanding(FactionState const& faction) const;
     bool SetReputation(FactionEntry const* factionEntry, float standing, bool incremental, bool noSpillOver = false, Optional<ReputationRank> repMaxCap = { });
     void SetVisible(FactionState* faction);
     void SetAtWar(FactionState* faction, bool atWar) const;
