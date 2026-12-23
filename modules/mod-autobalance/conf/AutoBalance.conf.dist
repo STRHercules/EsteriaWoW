@@ -870,7 +870,7 @@ AutoBalance.RewardScaling.Method="dynamic"
 #        rewarded to each player, 150xp will be rewarded.
 #
 #        Default: 1.0 (no change)
-AutoBalance.RewardScaling.XP = 1
+AutoBalance.RewardScaling.XP = 0
 AutoBalance.RewardScaling.XP.Modifier = 1.0
 
 #
@@ -889,7 +889,7 @@ AutoBalance.RewardScaling.XP.Modifier = 1.0
 #        rewarded to each player, 1 gold 50 silver will be rewarded.
 #
 #        Default: 1.0 (no change)
-AutoBalance.RewardScaling.Money = 1
+AutoBalance.RewardScaling.Money = 0
 AutoBalance.RewardScaling.Money.Modifier = 1.0
 
 ##########################

@@ -27,9 +27,19 @@ SoloLFG.Announce = 1
 SoloLFG.FixedXP = 1
 
 #    SoloLFG.FixedXPRate
-#        Description: Set the fixed XP rate used in dungeons
-#        Default:     0.2 (The same XP gained in a full party of 5)
+#        Description: Share of a kill's full XP each player gets in dungeons and raids, whatever the group size.
+#                     This and FixedMoneyRate are the only dungeon reward rates: AutoBalance.RewardScaling.XP and
+#                     .Money stay 0, or rewards are cut twice. Both rates follow ".reload config".
+#        Default:     0.5 (a dungeon elite gives a little more than an ordinary outdoor mob of its level)
+#                     0.2 (about a full party's share)
 
-SoloLFG.FixedXPRate = 0.2
+SoloLFG.FixedXPRate = 0.5
+
+#    SoloLFG.FixedMoneyRate
+#        Description: Share of a mob's gold each player in the dungeon or raid is worth, up to the whole drop.
+#                     At 0.5 a solo player loots half, and two or more players split all of it.
+#        Default:     0.5 (a dungeon elite gives a solo player about 1.5 to 2 times an ordinary outdoor mob's gold)
+
+SoloLFG.FixedMoneyRate = 0.5
 
 ###################################################################################################

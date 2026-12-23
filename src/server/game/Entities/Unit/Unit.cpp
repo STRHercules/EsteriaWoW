@@ -32,6 +32,7 @@
 #include "CombatPackets.h"
 #include "Common.h"
 #include "ConditionMgr.h"
+#include "Config.h"
 #include "Creature.h"
 #include "CreatureAIImpl.h"
 #include "CreatureGroups.h"
@@ -14630,6 +14631,10 @@ void Unit::Kill(Unit* killer, Unit* victim, bool durabilityLoss, WeaponAttackTyp
             if (creature->GetLootMode())
             {
                 loot->generateMoneyLoot(creature->GetCreatureTemplate()->mingold, creature->GetCreatureTemplate()->maxgold);
+                // Esteria: dungeon gold rate (SoloLfg.conf), applied here so the loot window shows what is paid out
+                if (loot->gold && creature->GetMap()->IsDungeon())
+                    loot->gold = uint32(loot->gold * std::clamp(sConfigMgr->GetOption<float>("SoloLFG.FixedMoneyRate", 1.0f) *
+                        std::max(creature->GetMap()->GetPlayersCountExceptGMs(), 1u), 0.0f, 1.0f));
                 if (loot->gold && player->IsInActiveWilderness() && Acore::WorldPvp::IsWildernessLocation(*creature))
                     loot->gold = Acore::WorldPvp::AddWildernessBonus(loot->gold, Acore::WorldPvp::WildernessPveBonusPct);
             }
