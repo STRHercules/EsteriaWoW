@@ -11833,7 +11833,17 @@ void Unit::SetSpeed(UnitMoveType mtype, float rate, bool forced)
 
     if (forced && IsClientControlled())
     {
-        SendSpeedToController(mtype, const_cast<Player*>(GetClientControlling()));
+        Player const* controller = GetClientControlling();
+        SendSpeedToController(mtype, const_cast<Player*>(controller));
+
+        // Observers get a player's own change from its ack. Acks for other movers (vehicles) are dropped.
+        if (controller != this)
+        {
+            WorldPacket data(speedOpcodes[static_cast<size_t>(SpeedOpcodeIndex::NPC)], 12);
+            data << GetPackGUID();
+            data << float(GetSpeed(mtype));
+            SendMessageToSet(&data, controller);
+        }
     }
     else if (forced)
     {
