@@ -59,6 +59,7 @@
 #include "GridNotifiersImpl.h"
 
 constexpr auto SPELL_STUCK = 7355;
+constexpr uint32 UNSTUCK_COOLDOWN = 30 * MINUTE * IN_MILLISECONDS;
 constexpr auto SPELL_FREEZE = 9454;
 
 std::string const GetLocalizeCreatureName(Creature* creature, LocaleConstant locale)
@@ -1453,16 +1454,55 @@ public:
         return true;
     }
 
-    static bool HandleUnstuckCommand(ChatHandler* handler, Optional<PlayerIdentifier> target, Optional<std::string_view> location)
+    // Sends the player home at once: dead, in combat or with the hearthstone on cooldown.
+    static void UnstuckSelf(ChatHandler* handler, Player* player)
     {
-        // No args required for players
-        if (handler->GetSession() && AccountMgr::IsPlayerAccount(handler->GetSession()->GetSecurity()))
+        if (player->InCityCustody() || player->InBattleground() || player->IsSpectator())
         {
-            if (Player* player = handler->GetSession()->GetPlayer())
+            handler->SendErrorMessage("You can't use /unstuck here.");
+            return;
+        }
+
+        if (uint32 delay = player->GetSpellCooldownDelay(SPELL_STUCK))
+        {
+            handler->SendErrorMessage("You can use /unstuck again in {}.",
+                secsToTimeString((delay + IN_MILLISECONDS - 1) / IN_MILLISECONDS));
+            return;
+        }
+
+        if (player->IsBeingTeleported())
+            return;
+
+        if (!player->IsAlive())
+        {
+            player->ResurrectPlayer(0.5f);
+            // Hardcore and Iron Man characters stay dead.
+            if (!player->IsAlive())
             {
-                player->CastSpell(player, SPELL_STUCK, false);
+                handler->SendErrorMessage("You can't be resurrected.");
+                return;
             }
 
+            player->SpawnCorpseBones();
+            player->RemovePlayerFlag(PLAYER_FLAGS_IS_OUT_OF_BOUNDS);
+        }
+
+        player->CombatStop(true);
+        if (!player->TeleportTo(player->m_homebindMapId, player->m_homebindX, player->m_homebindY, player->m_homebindZ,
+            player->GetOrientation()))
+            return;
+
+        player->AddSpellCooldown(SPELL_STUCK, 0, UNSTUCK_COOLDOWN, true);
+    }
+
+    static bool HandleUnstuckCommand(ChatHandler* handler, Optional<PlayerIdentifier> target, Optional<std::string_view> location)
+    {
+        Player* self = handler->GetPlayer();
+        Player* selected = handler->getSelectedPlayer();
+        if (self && (AccountMgr::IsPlayerAccount(handler->GetSession()->GetSecurity()) ||
+            (!target && (!selected || selected == self))))
+        {
+            UnstuckSelf(handler, self);
             return true;
         }
 
@@ -1509,7 +1549,7 @@ public:
             return false;
         }
 
-        if (location->empty() || *location == "inn")
+        if (!location || location->empty() || *location == "inn")
         {
             player->TeleportTo(player->m_homebindMapId, player->m_homebindX, player->m_homebindY, player->m_homebindZ, player->GetOrientation());
             return true;
