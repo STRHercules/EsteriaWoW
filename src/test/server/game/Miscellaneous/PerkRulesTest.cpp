@@ -111,11 +111,12 @@ TEST(PerkRulesTest, Legendary)
     EXPECT_EQ(Check(one, At(19), 1, 70, Warrior, Dev), Ok); // 13 earned at 70
 }
 
-TEST(PerkRulesTest, ClassFilter)
+// Every player is a Hero, so Steady Focus is not limited to caster classes.
+TEST(PerkRulesTest, SteadyFocusIsOpenToEveryClass)
 {
     Ranks ranks{};
     ranks[At(1)] = 2;
-    EXPECT_EQ(Check(ranks, At(5), 1, 30, Warrior, Dev), Class);
+    EXPECT_EQ(Check(ranks, At(5), 1, 30, Warrior, Dev), Ok);
     EXPECT_EQ(Check(ranks, At(5), 1, 30, Mage, Dev), Ok);
 }
 

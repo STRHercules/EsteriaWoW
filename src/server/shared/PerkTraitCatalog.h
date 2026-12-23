@@ -63,7 +63,7 @@ inline constexpr Def Defs[] = {
     { 55, Quirk, 0, NeedNone, true, 0x00000000 }, // Underbrush
     { 56, Quirk, 0, NeedNone, true, 0x00000800 }, // Hearthbound
     { 57, Quirk, 0, NeedNone, true, 0x00000800 }, // Hitchhiker
-    { 58, Quirk, 0, NeedNone, true, 0x00000000 }, // Stormborn
+    { 58, Quirk, 0, NeedNone, true, 0x40000000 }, // Stormborn
     { 59, Quirk, 0, NeedNone, true, 0x00000400 }, // Green Thumb
     { 60, Quirk, 0, NeedNone, true, 0x00000400 }, // Ore Whisperer
     { 61, Quirk, 0, NeedNone, true, 0x00000400 }, // Leatherwise
@@ -76,12 +76,12 @@ inline constexpr Def Defs[] = {
     { 68, Quirk, 0, NeedNone, true, 0x00000000 }, // Resourceful Salvager
     { 69, Quirk, 0, NeedNone, true, 0x00001000 }, // Copper Counter
     { 70, Quirk, 0, NeedNone, true, 0x02000000 }, // Scrap Dealer
-    { 71, Quirk, 0, NeedNone, true, 0x00000000 }, // Chest Rat
+    { 71, Quirk, 0, NeedNone, true, 0x10000000 }, // Chest Rat
     { 72, Quirk, 0, NeedNone, true, 0x00004000 }, // Bounty Earner
     { 73, Quirk, 0, NeedNone, true, 0x00000000 }, // Burdened Purse
     { 74, Quirk, 0, NeedNone, true, 0x00001000 }, // Repair Savant
     { 75, Quirk, 0, NeedNone, true, 0x00000000 }, // Market Broker
-    { 76, Quirk, 0, NeedNone, true, 0x00000000 }, // Hoarder
+    { 76, Quirk, 0, NeedNone, true, 0x20000000 }, // Hoarder
     { 77, Quirk, 0, NeedNone, true, 0x00000000 }, // Junk Magnet
     { 78, Quirk, 0, NeedNone, true, 0x02000001 }, // Gilded Tongue
     { 79, Quirk, 0, NeedMana, true, 0x00010000 }, // Iron Stomach
@@ -93,7 +93,7 @@ inline constexpr Def Defs[] = {
     { 85, Quirk, 0, NeedNone, true, 0x00040000 }, // Poison-Bred
     { 86, Quirk, 0, NeedNone, true, 0x00040000 }, // Plagueproof
     { 87, Quirk, 0, NeedNone, true, 0x00300000 }, // Restless Sleeper
-    { 88, Quirk, 0, NeedNone, true, 0x00000000 }, // Tipsy Brawler
+    { 88, Quirk, 0, NeedNone, true, 0x80000000 }, // Tipsy Brawler
     { 89, Quirk, 0, NeedNone, true, 0x00002000 }, // Story Seeker
     { 90, Quirk, 0, NeedNone, true, 0x00002000 }, // Monster Hunter
     { 91, Quirk, 0, NeedNone, true, 0x04000000 }, // Local Legend
@@ -105,7 +105,7 @@ inline constexpr Def Defs[] = {
     { 97, Quirk, 0, NeedNone, true, 0x00008000 }, // Dungeon Disciple
     { 98, Quirk, 0, NeedNone, true, 0x00008000 }, // Open Road
     { 99, Quirk, 0, NeedNone, true, 0x00000000 }, // Bloodscent
-    { 100, Quirk, 0, NeedNone, true, 0x00000000 }, // Grave Feeder
+    { 100, Quirk, 0, NeedNone, true, 0x00400000 }, // Grave Feeder
     { 101, Quirk, 0, NeedNone, true, 0x00000008 }, // Moon-Cursed
     { 102, Quirk, 0, NeedNone, true, 0x00000000 }, // Fearless Fool
     { 103, Quirk, 0, NeedNone, true, 0x00000000 }, // Run Rabbit Run
@@ -116,14 +116,14 @@ inline constexpr Def Defs[] = {
     { 108, Quirk, 0, NeedNone, true, 0x00000000 }, // Wild Card
     { 109, Quirk, 0, NeedNone, true, 0x00200000 }, // Homebody
     { 110, Quirk, 0, NeedNone, true, 0x00000800 }, // Wandering Tenant
-    { 111, Quirk, 0, NeedNone, false, 0x00400000 }, // Shopkeeper
-    { 112, Quirk, 0, NeedNone, false, 0x00400000 }, // Market Merchant
-    { 113, Quirk, 0, NeedNone, false, 0x00000000 }, // Interior Artisan
+    { 111, Quirk, 0, NeedNone, true, 0x00010000 }, // Food Coma
+    { 112, Quirk, 0, NeedNone, true, 0x00400008 }, // Vampire Manners
+    { 113, Quirk, 0, NeedNone, true, 0x32000000 }, // Sticky Fingers
     { 114, Quirk, 0, NeedNone, true, 0x00000000 }, // Neighborhood Regular
-    { 115, Quirk, 0, NeedNone, false, 0x00000000 }, // Tavernkeeper
-    { 116, Quirk, 0, NeedNone, false, 0x00000000 }, // Antique Dealer
-    { 117, Quirk, 0, NeedNone, false, 0x00000000 }, // Guild Steward
-    { 118, Quirk, 0, NeedNone, false, 0x00000000 }, // Generous Host
+    { 115, Quirk, 0, NeedNone, true, 0x40000000 }, // Fair-Weather Friend
+    { 116, Quirk, 0, NeedNone, true, 0x00A00000 }, // House Cat
+    { 117, Quirk, 0, NeedNone, true, 0x00001000 }, // Retail Therapy
+    { 118, Quirk, 0, NeedNone, true, 0x80000000 }, // Liquid Courage
     { 119, Merit, 4, NeedNone, true, 0x00000002 }, // Vigorous
     { 120, Merit, 4, NeedNone, true, 0x00000002 }, // Keen Edge
     { 121, Merit, 2, NeedMana, true, 0x00000000 }, // Calm Mind
@@ -392,8 +392,22 @@ inline constexpr Effect Effects[] = {
     { 109, RestInn, -0.1f },
     { 110, HouseHearth, -0.2f },
     { 110, Hearth, 0.2f },
+    { 111, FoodHeal, 0.25f },
+    { 111, MoveTravelEarly, -0.04f },
+    { 112, KillHeal, 0.02f },
+    { 112, MoveDay, -0.04f },
+    { 113, GoldChest, 0.15f },
+    { 113, Sell, -0.06f },
     { 114, MoveHousing, 0.08f },
     { 114, MoveCapital, -0.03f },
+    { 115, MoveClear, 0.03f },
+    { 115, MoveRain, -0.06f },
+    { 116, RestHome, 0.2f },
+    { 116, Swim, -0.12f },
+    { 117, AhCut, -0.1f },
+    { 117, Buy, 0.08f },
+    { 118, HitDrunk, 0.03f },
+    { 118, DodgeDrunk, -0.05f },
     { 119, MaxHealth, 0.05f },
     { 120, DmgAll, 0.03f },
     { 121, MaxMana, 0.05f },

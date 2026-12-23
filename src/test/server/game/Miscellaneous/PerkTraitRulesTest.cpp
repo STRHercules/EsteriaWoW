@@ -24,10 +24,9 @@ using namespace EsteriaTraits;
 
 namespace
 {
-    constexpr uint8_t Warrior = 1, Hunter = 3, Priest = 5, Mage = 8;
     // Ids from the catalog.
     constexpr uint16_t Wanderer = 1, GlassCannon = 2, Ironbound = 3, FrugalSurvivor = 8, OpeningStrike = 9,
-        Executioner = 10, Relentless = 11, Shopkeeper = 111, ManaMiser = 29, Vigorous = 119, CalmMind = 121,
+        Executioner = 10, Relentless = 11, TipsyBrawler = 88, VampireManners = 112, LiquidCourage = 118, ManaMiser = 29, Vigorous = 119, CalmMind = 121,
         FastLearner = 126, DeepSleeper = 130, Lightfoot = 131, PetTrainer = 133, Mercantile = 135, Frail = 139,
         PoorNegotiator = 144, ClumsyClimber = 145, ThinBlood = 147, ArcaneSensitivity = 148, Sluggish = 149,
         Wasteful = 152, UnfocusedMage = 161;
@@ -114,7 +113,7 @@ TEST(PerkTraitRulesTest, ImplementedMeansBothHalvesHaveEffects)
 TEST(PerkTraitRulesTest, EmptyBuildIsUnmarked)
 {
     Selection const none;
-    EXPECT_EQ(Validate(none, Warrior), Ok);
+    EXPECT_EQ(Validate(none), Ok);
     EXPECT_EQ(BudgetOf(none).remaining(), 4);
     EXPECT_EQ(LegacyTrait(none), 0);
     EXPECT_FALSE(Compose(none).any);
@@ -123,57 +122,51 @@ TEST(PerkTraitRulesTest, EmptyBuildIsUnmarked)
 TEST(PerkTraitRulesTest, Budget)
 {
     // Merits spend the four base points.
-    EXPECT_EQ(Validate(Build({ Vigorous }), Warrior), Ok);
+    EXPECT_EQ(Validate(Build({ Vigorous })), Ok);
     EXPECT_EQ(BudgetOf(Build({ Vigorous })).remaining(), 0);
-    EXPECT_EQ(Validate(Build({ Vigorous, FastLearner }), Warrior), Points);
+    EXPECT_EQ(Validate(Build({ Vigorous, FastLearner })), Points);
     // Flaws pay for more: 3 + 3 + 2 = the cap of 8, 12 points in all.
     Selection const rich = Build({ Vigorous, FastLearner, DeepSleeper, ClumsyClimber, ThinBlood, Sluggish });
     EXPECT_EQ(BudgetOf(rich).fromFlaws, 8);
     EXPECT_EQ(BudgetOf(rich).remaining(), 3);
-    EXPECT_EQ(Validate(rich, Warrior), Ok);
+    EXPECT_EQ(Validate(rich), Ok);
     // Three flaws of three points would grant nine.
-    EXPECT_EQ(Validate(Build({ Frail, ThinBlood, Sluggish }), Warrior), FlawPoints);
+    EXPECT_EQ(Validate(Build({ Frail, ThinBlood, Sluggish })), FlawPoints);
     // A quirk's drawback pays for nothing.
     EXPECT_EQ(BudgetOf(Build({ Wanderer, OpeningStrike })).remaining(), 4);
 }
 
 TEST(PerkTraitRulesTest, Caps)
 {
-    EXPECT_EQ(Validate(Build({ Wanderer, OpeningStrike, Relentless }), Warrior), QuirkCap);
-    EXPECT_EQ(Validate(Build({ DeepSleeper, Lightfoot, Mercantile, 136 }), Warrior), MeritCap);
-    EXPECT_EQ(Validate(Build({ PoorNegotiator, ClumsyClimber, Sluggish, 153 }), Warrior), FlawCap);
+    EXPECT_EQ(Validate(Build({ Wanderer, OpeningStrike, Relentless })), QuirkCap);
+    EXPECT_EQ(Validate(Build({ DeepSleeper, Lightfoot, Mercantile, 136 })), MeritCap);
+    EXPECT_EQ(Validate(Build({ PoorNegotiator, ClumsyClimber, Sluggish, 153 })), FlawCap);
     // Two quirks, three merits and three flaws: eight traits.
     Selection const full = Build({ FrugalSurvivor, OpeningStrike, DeepSleeper, Lightfoot, Mercantile, ClumsyClimber,
         ThinBlood, Sluggish });
     EXPECT_EQ(full.count, 8);
-    EXPECT_EQ(Validate(full, Warrior), Ok);
+    EXPECT_EQ(Validate(full), Ok);
 }
 
 TEST(PerkTraitRulesTest, ConflictsAndBadIds)
 {
-    EXPECT_EQ(Validate(Build({ GlassCannon, Ironbound }), Warrior), Conflict);    // opposite quirks
-    EXPECT_EQ(Validate(Build({ GlassCannon, Vigorous }), Warrior), Conflict);     // same family across kinds
-    EXPECT_EQ(Validate(Build({ ThinBlood, ArcaneSensitivity }), Warrior), Conflict);
-    EXPECT_EQ(Validate(Build({ PoorNegotiator, Wasteful }), Warrior), Conflict);
-    EXPECT_EQ(Validate(Build({ OpeningStrike, Executioner }), Warrior), Ok);      // no shared group
-    EXPECT_EQ(Validate(Build({ 163 }), Warrior), InvalidId);
-    EXPECT_EQ(Validate(Build({ 0 }), Warrior), Malformed);
-    EXPECT_EQ(Validate(Build({ Wanderer, Wanderer }), Warrior), Malformed);
-    EXPECT_EQ(Validate(Build({ OpeningStrike, Wanderer }), Warrior), Malformed);  // not ascending
-    EXPECT_EQ(Validate(Build({ Shopkeeper }), Warrior), Locked);                  // no effect yet
+    EXPECT_EQ(Validate(Build({ GlassCannon, Ironbound })), Conflict);    // opposite quirks
+    EXPECT_EQ(Validate(Build({ GlassCannon, Vigorous })), Conflict);     // same family across kinds
+    EXPECT_EQ(Validate(Build({ ThinBlood, ArcaneSensitivity })), Conflict);
+    EXPECT_EQ(Validate(Build({ PoorNegotiator, Wasteful })), Conflict);
+    EXPECT_EQ(Validate(Build({ OpeningStrike, Executioner })), Ok);      // no shared group
+    EXPECT_EQ(Validate(Build({ 163 })), InvalidId);
+    EXPECT_EQ(Validate(Build({ 0 })), Malformed);
+    EXPECT_EQ(Validate(Build({ Wanderer, Wanderer })), Malformed);
+    EXPECT_EQ(Validate(Build({ OpeningStrike, Wanderer })), Malformed);  // not ascending
+    EXPECT_EQ(Validate(Build({ TipsyBrawler, LiquidCourage })), Conflict);
 }
 
-// A flaw that could never bite is not free points.
-TEST(PerkTraitRulesTest, ClassMustFeelTheTrait)
+// Every player is a Hero: mana, pet and healing traits are open to all of them.
+TEST(PerkTraitRulesTest, NeedsAreNotEnforced)
 {
-    EXPECT_EQ(Validate(Build({ UnfocusedMage }), Warrior), Ineligible);
-    EXPECT_EQ(Validate(Build({ UnfocusedMage }), Mage), Ok);
-    EXPECT_EQ(Validate(Build({ CalmMind }), Warrior), Ineligible);
-    EXPECT_EQ(Validate(Build({ ManaMiser }), Priest), Ok);
-    EXPECT_EQ(Validate(Build({ PetTrainer }), Mage), Ineligible);
-    EXPECT_EQ(Validate(Build({ PetTrainer }), Hunter), Ok);
-    EXPECT_EQ(Validate(Build({ 122 }), Warrior), Ineligible); // Natural Healer
-    EXPECT_EQ(Validate(Build({ 122 }), Priest), Ok);
+    for (uint16_t id : { UnfocusedMage, CalmMind, ManaMiser, PetTrainer, uint16_t(122) }) // 122: Natural Healer
+        EXPECT_EQ(Validate(Build({ id })), Ok);
 }
 
 TEST(PerkTraitRulesTest, LegacyTraitOnlyForASingleBackground)
@@ -204,8 +197,10 @@ TEST(PerkTraitRulesTest, ComposeKeepsGainsAndLossesApart)
     taken.add(Compose(Build({ 19, 21 })), TakenPhysical).add(Compose(Build({ 19, 21 })), TakenLowHealth);
     EXPECT_FLOAT_EQ(taken.total(10.0f, 0.05f), -0.05f);
 
-    // A trait that is not implemented adds nothing, even from a saved build.
-    EXPECT_FALSE(Compose(Build({ Shopkeeper })).any);
+    // Liquid Courage is Tipsy Brawler the other way round: both signs have to come through.
+    EXPECT_FLOAT_EQ(Compose(Build({ LiquidCourage })).total(HitDrunk), 0.03f);
+    EXPECT_FLOAT_EQ(Compose(Build({ LiquidCourage })).total(DodgeDrunk), -0.05f);
+    EXPECT_FLOAT_EQ(Compose(Build({ VampireManners })).total(KillHeal), 0.02f);
 }
 
 TEST(PerkTraitRulesTest, RechooseCost)

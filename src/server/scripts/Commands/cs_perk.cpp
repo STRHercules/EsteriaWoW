@@ -102,7 +102,7 @@ public:
         EsteriaTraits::Budget const budget = EsteriaTraits::BudgetOf(build);
         handler->PSendSysMessage("{}: {} traits, {} points left (4 +{} flaws -{} merits), {} rechooses, validation result {}.",
             player->GetName(), build.count, budget.remaining(), budget.fromFlaws, budget.spent,
-            player->GetEsteriaTraitRespecs(), uint32(EsteriaTraits::Validate(build, player->getClass())));
+            player->GetEsteriaTraitRespecs(), uint32(EsteriaTraits::Validate(build)));
         for (uint8 i = 0; i < build.count; ++i)
             handler->PSendSysMessage("  trait {}", build.ids[i]);
         return true;

@@ -24,13 +24,10 @@ namespace EsteriaPerks
         bool implemented;   // has an effect; the rest are previews (EsteriaPerkWire::CardPlanned)
     };
 
-    // Mage, Warlock, Priest, Shaman, Druid: the classes spell pushback matters to.
-    inline constexpr uint32_t Casters = 1u << 7 | 1u << 8 | 1u << 4 | 1u << 6 | 1u << 10;
-
     // Id = path * 10 + slot. Names (in order): see the design doc §3 and the EsteriaPerks addon.
     inline constexpr Card Cards[] = {
         { 1, Combat, Initiate, 2, 0, true }, { 2, Combat, Initiate, 2, 0, true }, { 3, Combat, Initiate, 2, 0, true },
-        { 4, Combat, Specialist, 2, 0, true }, { 5, Combat, Specialist, 2, Casters, true },
+        { 4, Combat, Specialist, 2, 0, true }, { 5, Combat, Specialist, 2, 0, true },
         { 6, Combat, Specialist, 2, 0, true }, { 7, Combat, Veteran, 1, 0, true }, { 8, Combat, Veteran, 1, 0, false },
         { 9, Combat, Legendary, 1, 0, true },
         { 11, Survival, Initiate, 2, 0, true }, { 12, Survival, Initiate, 2, 0, true },

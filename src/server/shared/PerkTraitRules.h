@@ -17,7 +17,7 @@ namespace EsteriaTraits
 
     enum Kind : uint8_t { Neutral, Quirk, Merit, Flaw };
 
-    // What a character must have for a trait to mean anything; a flaw that could never bite is not free points.
+    // What a trait needs before it does anything. Shown to the player, not enforced.
     enum Need : uint8_t { NeedNone, NeedMana, NeedPet, NeedHealer };
 
     // What an effect scales. Values are signed fractions: -0.03 on TakenPhysical is 3% less physical damage taken.
@@ -99,7 +99,7 @@ namespace EsteriaTraits
         Ok = 0,
         InvalidId = 1,      // no such trait
         Malformed = 2,      // duplicate, unsorted or too many ids
-        Ineligible = 3,     // the class cannot feel the trait
+        Ineligible = 3,     // no longer sent: traits were once limited by class
         Locked = 4,         // the trait has no effect yet
         Conflict = 5,       // two traits from one mutual-exclusion group
         QuirkCap = 6,
@@ -112,22 +112,6 @@ namespace EsteriaTraits
         Nothing = 13,       // rechoose: the same build
         Version = 14,       // the client speaks another protocol version
     };
-
-    // Classes: bit (class - 1). Mana: Paladin, Hunter, Priest, Shaman, Mage, Warlock, Druid. Pet: Hunter, Death
-    // Knight, Warlock. Healer: Paladin, Priest, Shaman, Druid.
-    inline constexpr uint32_t ManaClasses = 1u << 1 | 1u << 2 | 1u << 4 | 1u << 6 | 1u << 7 | 1u << 8 | 1u << 10;
-    inline constexpr uint32_t PetClasses = 1u << 2 | 1u << 5 | 1u << 8;
-    inline constexpr uint32_t HealerClasses = 1u << 1 | 1u << 4 | 1u << 6 | 1u << 10;
-
-    constexpr bool Meets(uint8_t need, uint8_t classId)
-    {
-        if (need == NeedNone)
-            return true;
-        if (classId < 1 || classId > 32)
-            return false;
-        uint32_t const mask = need == NeedMana ? ManaClasses : need == NeedPet ? PetClasses : HealerClasses;
-        return (mask & 1u << (classId - 1)) != 0;
-    }
 
     struct Budget
     {
@@ -153,8 +137,9 @@ namespace EsteriaTraits
         return budget;
     }
 
-    // Whether a character of this class may hold exactly this build. Checked in the order a player fixes them.
-    constexpr Result Validate(Selection const& selection, uint8_t classId)
+    // Whether a character may hold exactly this build. Checked in the order a player fixes them. Class plays no part:
+    // every player is a Hero, who can learn any class's spells and pets.
+    constexpr Result Validate(Selection const& selection)
     {
         if (!CharacterPerkTrait::Canonical(selection))
             return Malformed;
@@ -168,8 +153,6 @@ namespace EsteriaTraits
             Def const& def = Defs[selection.ids[i]];
             if (!def.implemented)
                 return Locked;
-            if (!Meets(def.need, classId))
-                return Ineligible;
             quirks += def.kind == Quirk;
             merits += def.kind == Merit;
             flaws += def.kind == Flaw;

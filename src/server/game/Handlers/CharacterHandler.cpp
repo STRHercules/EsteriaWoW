@@ -638,7 +638,7 @@ void WorldSession::HandleCharCreateOpcode(WorldPacket& recvData)
     }
 
     // Starting traits: the client's budget preview is advisory, this is the check.
-    if (EsteriaTraits::Result const traits = EsteriaTraits::Validate(createInfo->PerkTraits, createInfo->Class))
+    if (EsteriaTraits::Result const traits = EsteriaTraits::Validate(createInfo->PerkTraits))
     {
         SendCharCreate(CHAR_CREATE_FAILED);
         LOG_ERROR("network.opcode", "Account {} tried to create a class {} character with a refused trait build (result {})",

@@ -514,13 +514,13 @@ namespace EsteriaPerkFx
         return IsPvpMap(player) ? 1.0f : std::max(0.0f, 1.0f + Mods(player).total(EsteriaTraits::ManaRegenCombat));
     }
 
-    // Tipsy Brawler: while drunk, a creature's blow is dodged more often and the player's own blows miss more often.
+    // Tipsy Brawler and Liquid Courage: being drunk trades dodge against creatures for hit chance, or the other way.
     float DodgeDelta(Unit const* victim, Unit const* attacker)
     {
         Player const* player = victim ? victim->ToPlayer() : nullptr;
         if (!player || !player->GetDrunkValue() || !IsWildTarget(attacker) || !TraitsActive(player))
             return 0.0f;
-        return 100.0f * Mods(player).pos[EsteriaTraits::DodgeDrunk];
+        return 100.0f * Mods(player).total(EsteriaTraits::DodgeDrunk);
     }
 
     float HitDelta(Unit const* attacker, Unit const* victim)
@@ -528,7 +528,7 @@ namespace EsteriaPerkFx
         Player const* player = attacker ? attacker->ToPlayer() : nullptr;
         if (!player || !player->GetDrunkValue() || !IsWildTarget(victim) || !TraitsActive(player))
             return 0.0f;
-        return 100.0f * Mods(player).neg[EsteriaTraits::HitDrunk];
+        return 100.0f * Mods(player).total(EsteriaTraits::HitDrunk);
     }
 
     // Underbrush: ordinary creatures notice a player on foot in the open from a little closer.

@@ -103,7 +103,7 @@ namespace
     // A build that is no longer allowed (a trait was switched off) is rechosen for free.
     uint32 RechooseCost(Player const* player)
     {
-        if (EsteriaTraits::Validate(player->GetEsteriaTraits(), player->getClass()) != EsteriaTraits::Ok)
+        if (EsteriaTraits::Validate(player->GetEsteriaTraits()) != EsteriaTraits::Ok)
             return 0;
         return EsteriaTraits::RechooseCost(player->GetEsteriaTraitRespecs(), player->GetLevel());
     }
@@ -140,7 +140,7 @@ void Player::LoadEsteriaTraits(PreparedQueryResult traits, PreparedQueryResult s
 
     // The rows stay as saved: a build that is no longer allowed only loses the effects of its dead traits, and the
     // snapshot offers a free rechoose.
-    if (EsteriaTraits::Result const result = EsteriaTraits::Validate(_esteriaTraits, getClass()))
+    if (EsteriaTraits::Result const result = EsteriaTraits::Validate(_esteriaTraits))
         LOG_WARN("entities.player", "Traits: {} has a build that is no longer allowed (result {}): {}",
             GetGUID().ToString(), uint32(result), TraitList(_esteriaTraits));
     _esteriaTraitMods = EsteriaTraits::Compose(_esteriaTraits);
@@ -210,7 +210,7 @@ void Player::SetEsteriaTraits(EsteriaTraits::Selection const& selection, uint8 a
 void Player::SendEsteriaTraitSnapshot()
 {
     EsteriaTraits::Budget const budget = EsteriaTraits::BudgetOf(_esteriaTraits);
-    bool const repair = EsteriaTraits::Validate(_esteriaTraits, getClass()) != EsteriaTraits::Ok;
+    bool const repair = EsteriaTraits::Validate(_esteriaTraits) != EsteriaTraits::Ok;
     WorldPacket data(SMSG_ESTERIA_TRAIT_SNAPSHOT, 13 + _esteriaTraits.count * 2);
     data << TraitProto << EsteriaTraits::BasePoints << budget.fromFlaws << budget.spent << _esteriaTraitRespecs
         << RechooseCost(this) << uint8(RechooseLock(this)) << uint8(repair) << _esteriaTraits.count;
@@ -251,7 +251,7 @@ void WorldSession::HandleEsteriaTraitRechooseOpcode(WorldPacket& recvData)
         build.count = count;
         for (uint8 i = 0; i < count; ++i)
             recvData >> build.ids[i];
-        result = EsteriaTraits::Validate(build, player->getClass());
+        result = EsteriaTraits::Validate(build);
     }
     recvData.rfinish();
 
