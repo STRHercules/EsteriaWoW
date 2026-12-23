@@ -1605,6 +1605,105 @@ def test_talent_reroll(h):
     frame["__shown"] = False
 
 
+def test_search(h):
+    print("--- searching abilities and talents by name")
+    CW = h.CW
+    h.recv(state(0))
+    h.click(CW.classButtons[1])
+    CW.tabs[1] = h.rt.table_from({"id": 161, "class": 1})
+    CW.tabIndex = 1
+    abil = "ABIL 1 0 %d %d %d" % (CW.abilSort - 1, CW.BROWSE.ABIL_TYPES[CW.abilType][2], CW.BROWSE.SCOPES[CW.abilScope][2])
+    tal = "TAL 161 0 %d %d" % (CW.talSort - 1, CW.BROWSE.SCOPES[CW.talScope][2])
+    box = CW.searchBox
+
+    def type_text(text):
+        box["__text"] = text
+        box["__scripts"].OnTextChanged(box)
+
+    h.clear_sent()
+    type_text(" fro|st bo ")
+    box["__scripts"].OnUpdate(box, 0.1)
+    h.check(h.sent() == [], "nothing is asked while the typing goes on")
+    box["__scripts"].OnUpdate(box, 0.3)
+    h.check(h.sent() == [abil + " frost bo", tal + " frost bo"], "then both lists are asked for, filters kept (%s)" % h.sent())
+    h.recv("AB|1|0|1|116:0:2:0:0:4:3:8;")
+    sub = str(CW.abilEntries[1].sub["__text"])
+    h.check("Mage" in sub, "a found ability names its class: %r" % sub)
+    h.recv("TL|161|0|1|1234:12294:0:0:1:6:1:0:161;")
+    h.check("Warrior" in str(CW.talEntries[1].sub["__text"]) and "Every tree" in str(CW.treeText["__text"]),
+            "a found talent names its class too")
+    h.recv("AB|1|0|1|")
+    h.check("frost bo" in str(CW.abilEmpty["__text"]), "finding nothing repeats what was searched")
+    h.clear_sent()
+    h.click(CW.classButtons[2])
+    h.check(CW.search == "" and any(str(m).startswith("ABIL 2 0 ") and "frost" not in str(m) for m in h.sent()),
+            "picking a class ends the search (%s)" % h.sent())
+    h.click(CW.classButtons[1])
+
+
+def test_player_panel(h):
+    print("--- resources inside DragonUI's player frame")
+    CW, g = h.CW, h.g
+    h.rt.execute("""
+        local CW = ClasslessWildcard_API
+        SAVED = { UnitPowerType, PlayerFrameManaBar, DragonUIUnitframeFrame, UnitHasVehicleUI, hooksecurefunc, UnitPower, UnitPowerMax }
+        VEHICLE = false
+        function UnitHasVehicleUI() return VEHICLE end
+        function UnitPowerType() return 1, "RAGE" end
+        function UnitPower(_, i) return ({ [0] = 12345, [1] = 30, [3] = 80 })[i] end
+        function UnitPowerMax(_, i) return ({ [0] = 20000, [1] = 100, [3] = 100 })[i] end
+        function hooksecurefunc() end
+        PlayerFrameManaBar = CreateFrame("StatusBar", nil, UIParent)
+        PlayerFrameManaBar.GetPoint = function(self) return unpack(self.__point) end
+        PlayerFrameManaBar:SetWidth(131); PlayerFrameManaBar:SetHeight(9)
+        PlayerFrameManaBar:SetPoint("RIGHT", UIParent, "RIGHT", 126, -17.5)
+        DragonUIUnitframeFrame = { PlayerFrameManaText = PlayerFrameManaBar:CreateFontString() }
+        ClasslessWildcardDB.barsOff, ClasslessWildcardDB.hideBars = nil, nil
+        CW.state.universalResources, CW.state.runes, CW.state.runicMax, CW.state.comboPoints = 1, nil, 0, 0
+        ClasslessWildcardBars.cpAt = nil
+        CW.UpdateBarsVisibility()
+    """)
+    main, bars = g.PlayerFrameManaBar, g.ClasslessWildcardBars
+    mana, rage, energy = (CW.powerBars[i] for i in (1, 2, 3))
+    h.check(bars["__shown"] is False, "the floating frame is gone")
+    h.check(abs(main["__w"] - 43) < 0.01 and abs(main["__point"][4] - 38) < 0.01,
+            "DragonUI's bar takes a third and keeps its left end (%s at %s)" % (main["__w"], main["__point"][4]))
+    h.check(rage["__shown"] is False and mana["__shown"] is True and energy["__shown"] is True, "the other two pools join it")
+    h.check(mana.label["__text"] == "12.3k" and energy.label["__text"] == "80" and CW.panel.label["__text"] == "30",
+            "each shows its own number")
+    h.check(mana["__mouse"] is False, "and the player frame stays clickable through them")
+    h.check(g.DragonUIUnitframeFrame.PlayerFrameManaText["__alpha"] == 0, "DragonUI's full-width number steps aside")
+    h.rt.execute("ClasslessWildcard_API.UpdateBarsVisibility()")
+    h.check(abs(main["__w"] - 43) < 0.01, "drawing again does not shrink it further")
+
+    h.rt.execute("ClasslessWildcard_API.state.comboPoints = 2; ClasslessWildcard_API.UpdateBarsVisibility()")
+    h.check(bars["__shown"] is True and bars.docked is True, "combo points still show, docked under the panel")
+    h.rt.execute("ClasslessWildcardBars.dragging = nil; ClasslessWildcard_API.BarsDragStart()")
+    h.check(bars.dragging is None, "and cannot be dragged off")
+    h.rt.execute("ClasslessWildcard_API.state.comboPoints = 0; ClasslessWildcardBars.cpAt = nil")
+
+    h.rt.execute('SlashCmdList["CLASSLESSWILDCARDBARS"]("hide")')
+    h.check(main["__w"] == 131 and abs(main["__point"][4] - 126) < 0.01 and mana["__shown"] is False,
+            "/cwbars hide gives DragonUI its whole row back")
+    h.clear_sent()
+    h.rt.execute('SlashCmdList["CLASSLESSWILDCARDBARS"]("show"); SlashCmdList["CLASSLESSWILDCARDBARS"]("energy")')
+    h.check(h.sent() == ["BAR 3"], "/cwbars energy makes energy the main resource (%s)" % h.sent())
+
+    h.rt.execute("""
+        VEHICLE = true
+        PlayerFrameManaBar:SetWidth(117)
+        ClasslessWildcard_API.UpdateBarsVisibility()
+    """)
+    h.check(main["__w"] == 117, "a vehicle's own bar is left alone")
+    h.rt.execute("""
+        UnitPowerType, PlayerFrameManaBar, DragonUIUnitframeFrame, UnitHasVehicleUI, hooksecurefunc, UnitPower, UnitPowerMax =
+            unpack(SAVED, 1, 7)
+        ClasslessWildcard_API.UpdateBarsVisibility()
+    """)
+    h.check(bars["__shown"] is True and bars.docked is False and mana["__w"] == 146 and mana["__mouse"] is True,
+            "without DragonUI the bars float as before")
+
+
 def test_resource_bars(h):
     print("--- resource bars: sections, centring, and where you left them")
     CW = h.CW
@@ -2477,6 +2576,8 @@ def main():
     test_lock_window(h)
     test_talent_reroll(h)
     test_reveal_layout(h)
+    test_search(h)
+    test_player_panel(h)
     test_resource_bars(h)
     test_settings(h)
     test_layering(h)

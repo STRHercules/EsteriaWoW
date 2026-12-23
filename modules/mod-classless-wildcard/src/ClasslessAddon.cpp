@@ -31,9 +31,11 @@
 #include "StringConvert.h"
 #include "StringFormat.h"
 #include "Tokenize.h"
+#include "Util.h"
 #include "WorldPacket.h"
 #include "WorldSession.h"
 
+#include <bit>
 #include <cmath>
 
 using namespace ClasslessWildcard;
@@ -176,7 +178,7 @@ namespace
     // line, whose spells belong to no class at all.
     constexpr uint8 CLASS_PAGE_HERO = 12;
 
-    // ABIL <class> <page> [sort] [type] [scope]. Class 12 is not a class: it is
+    // ABIL <class> <page> [sort] [type] [scope] [search text]. Class 12 is not a class: it is
     // the Hero line, and asks for the forged spells instead. They carry an
     // all-classes mask so anyone can buy them, so filtering the class pages by
     // mask alone would put every one of them under all eleven class buttons.
@@ -185,9 +187,11 @@ namespace
     // scope 1 keeps only what the Hero's level allows, 0 the whole library; a
     // missing argument means the whole library, which is what a client that
     // does not know about the filter expects to get.
-    // Each record: first:rarity:cost:owned:passive:level:type
+    // Search text matches part of the name and looks through every class page at
+    // once; the type and level filters still apply.
+    // Each record: first:rarity:cost:owned:passive:level:type:classpage
     void SendAbilityPage(Player* player, uint8 classId, uint32 page, uint32 sort, uint32 typeArg,
-                         uint32 levelScope)
+                         uint32 levelScope, std::wstring const& search)
     {
         CharState& st = sClasslessMgr->GetState(player);
         bool const heroPage = classId == CLASS_PAGE_HERO;
@@ -202,8 +206,9 @@ namespace
 
         std::vector<AbilityEntry const*> list;
         for (auto const& [firstSpell, e] : sClasslessMgr->Abilities())
-            if (e.enabled && (coaClass ? e.coaClass == coaClass
-                                       : heroPage ? e.forged : (!e.forged && (e.classMask & classMask)))
+            if (e.enabled && (!search.empty() ? Utf8FitTo(e.name, search)
+                                              : coaClass ? e.coaClass == coaClass
+                                              : heroPage ? e.forged : (!e.forged && (e.classMask & classMask)))
                 && (!e.variant || sClasslessMgr->cfg.elementalShowInBrowser)
                 && (e.team == TEAM_NEUTRAL || e.team == player->GetTeamId())   // a rift to the other side's city
                 && (!typeArg || uint32(e.type) + 1 == typeArg)
@@ -211,6 +216,12 @@ namespace
                 list.push_back(&e);
 
         auto level = [](AbilityEntry const* e) { return e->rankLevels.empty() ? 1u : uint32(e->rankLevels[0]); };
+        auto classPage = [](AbilityEntry const* e) -> uint32
+        {
+            if (e->coaClass)
+                return CLASS_PAGE_COA + e->coaClass;
+            return e->forged || !e->classMask ? CLASS_PAGE_HERO : std::countr_zero(uint32(e->classMask)) + 1;
+        };
         std::stable_sort(list.begin(), list.end(), [&](AbilityEntry const* a, AbilityEntry const* b)
         {
             switch (sort)
@@ -239,9 +250,9 @@ namespace
         for (uint32 i = start; i < list.size() && i < start + LIST_PAGE; ++i)
         {
             AbilityEntry const* e = list[i];
-            body += Acore::StringFormat("{}:{}:{}:{}:{}:{}:{};", e->firstSpellId, uint32(e->rarity),
+            body += Acore::StringFormat("{}:{}:{}:{}:{}:{}:{}:{};", e->firstSpellId, uint32(e->rarity),
                 sClasslessMgr->AbilityCost(*e), st.abilities.count(e->firstSpellId) ? 1 : 0, e->passive ? 1 : 0,
-                level(e), uint32(e->type));
+                level(e), uint32(e->type), classPage(e));
         }
         SendAddon(player, body);
     }
@@ -303,13 +314,15 @@ namespace
         return t.rankSpells[idx] ? t.rankSpells[idx] : t.rankSpells[0];
     }
 
-    // TAL <tab> <page> [sort] [scope]. scope 1 keeps only the tiers the Hero's
+    // TAL <tab> <page> [sort] [scope] [search text]. Search text matches part of
+    // the name and looks through every tree at once. scope 1 keeps only the tiers the Hero's
     // level has opened, 0 the whole tree. Each record:
-    // talent:describedspell:rarity:owned:max:row:active. The spell is the rank
+    // talent:describedspell:rarity:owned:max:row:active:free:tab. The spell is the rank
     // the Hero OWNS, so the tooltip matches what they have; rank 1 when they own
     // none, which is the rank they would buy. (active = that spell is something
     // you cast, not a passive)
-    void SendTalentPage(Player* player, uint32 tabId, uint32 page, uint32 sort, uint32 levelScope)
+    void SendTalentPage(Player* player, uint32 tabId, uint32 page, uint32 sort, uint32 levelScope,
+                        std::wstring const& search)
     {
         CharState& st = sClasslessMgr->GetState(player);
 
@@ -321,12 +334,13 @@ namespace
         struct Row { TalentPoolEntry const* t; std::string name; bool active; };
         std::vector<Row> list;
         for (auto const& [talentId, t] : sClasslessMgr->Talents())
-            if (t.enabled && t.tabId == tabId
+            if (t.enabled && (!search.empty() || t.tabId == tabId)
                 && (!levelOnly || heroLevel >= TalentReqLevel(t)))
             {
                 SpellInfo const* info = sSpellMgr->GetSpellInfo(t.rankSpells[0]);
-                list.push_back({ &t, info && info->SpellName[0] ? info->SpellName[0] : "",
-                                 info && !info->IsPassive() });
+                std::string name = info && info->SpellName[0] ? info->SpellName[0] : "";
+                if (search.empty() || Utf8FitTo(name, search))
+                    list.push_back({ &t, std::move(name), info && !info->IsPassive() });
             }
         auto tree = [](Row const& a, Row const& b)
         {
@@ -361,10 +375,11 @@ namespace
             uint8 owned = 0;
             if (auto itr = st.talents.find(t->talentId); itr != st.talents.end())
                 owned = itr->second;
-            // the last field marks a free choice (an imported entry that costs no essence)
-            body += Acore::StringFormat("{}:{}:{}:{}:{}:{}:{}:{};", t->talentId,
+            // the eighth field marks a free choice (an imported entry that costs no essence)
+            body += Acore::StringFormat("{}:{}:{}:{}:{}:{}:{}:{}:{};", t->talentId,
                 DescribedRank(*t, owned),
-                uint32(t->rarity), owned, t->maxRank, t->row, list[i].active ? 1 : 0, t->freeEntry ? 1 : 0);
+                uint32(t->rarity), owned, t->maxRank, t->row, list[i].active ? 1 : 0, t->freeEntry ? 1 : 0,
+                t->tabId);
         }
         SendAddon(player, body);
     }
@@ -721,6 +736,14 @@ namespace
                     return *v;
             return 0;
         };
+        // everything from argument i to the end, lowercased: a search may hold spaces
+        auto argSearch = [&](size_t i) -> std::wstring
+        {
+            std::wstring text;
+            if (i < args.size() && Utf8toWStr(request.substr(args[i].data() - request.data()), text))
+                wstrToLower(text);
+            return text;
+        };
 
         std::string err;
 
@@ -744,11 +767,11 @@ namespace
             st.lastRuneOwn = -1; // and work out from scratch whether to draw it at all
         }
         else if (cmd == "ABIL")
-            SendAbilityPage(player, uint8(argNum(1)), argNum(2), argNum(3), argNum(4), argNum(5));
+            SendAbilityPage(player, uint8(argNum(1)), argNum(2), argNum(3), argNum(4), argNum(5), argSearch(6));
         else if (cmd == "TABS")
             SendTalentTabs(player);
         else if (cmd == "TAL")
-            SendTalentPage(player, argNum(1), argNum(2), argNum(3), argNum(4));
+            SendTalentPage(player, argNum(1), argNum(2), argNum(3), argNum(4), argSearch(5));
         else if (cmd == "OWN")
             SendOwnedAbilities(player);
         else if (cmd == "OWNT")

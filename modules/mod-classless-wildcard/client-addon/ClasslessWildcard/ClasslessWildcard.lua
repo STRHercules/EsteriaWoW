@@ -112,12 +112,16 @@ CW.BROWSE = {
 CW.abilSort, CW.abilType, CW.talSort = 1, 1, 1
 -- Both browsers open on what the character can take right now.
 CW.abilScope, CW.talScope = 1, 1
+-- What the search box holds. The server matches it against names in every class
+-- and tree; it goes last because it may contain spaces.
+CW.search = ""
+function CW.SearchArg() return CW.search ~= "" and (" " .. CW.search) or "" end
 
 local function RequestAbil(page)
     CW.abilPage = page
     Send("ABIL " .. CLASS_ORDER[CW.classIndex] .. " " .. page .. " " .. (CW.abilSort - 1)
          .. " " .. CW.BROWSE.ABIL_TYPES[CW.abilType][2]
-         .. " " .. CW.BROWSE.SCOPES[CW.abilScope][2])
+         .. " " .. CW.BROWSE.SCOPES[CW.abilScope][2] .. CW.SearchArg())
 end
 
 local function RequestTal(page)
@@ -125,7 +129,7 @@ local function RequestTal(page)
     if not t then return end
     CW.talPage = page
     Send("TAL " .. t.id .. " " .. page .. " " .. (CW.talSort - 1)
-         .. " " .. CW.BROWSE.SCOPES[CW.talScope][2])
+         .. " " .. CW.BROWSE.SCOPES[CW.talScope][2] .. CW.SearchArg())
 end
 CW.RequestAbil, CW.RequestTal = RequestAbil, RequestTal
 
@@ -576,6 +580,7 @@ do
         b.motto:SetPoint("TOPLEFT", b.name, "BOTTOMLEFT", 0, -2)
         b:SetScript("OnClick", function()
             CW.classIndex = i
+            CW.ClearSearch()     -- a search spans every class, so picking one ends it
             if CW.boardKey == "BUILD" then CW.SetBoard("ABIL") end
             if PlaySound then pcall(PlaySound, "igMainMenuOptionCheckBoxOn") end
             RequestAbil(0)
@@ -731,6 +736,56 @@ do
         t:SetScript("OnLeave", function() CW.PaintTabs() end)
         CW.boardTabs[i] = t
         x = x + def[3] + 14
+    end
+
+    -- Search, at the right end of the tab row and shared by both lists.
+    local box = CreateFrame("EditBox", "ClasslessWildcardSearch", board)
+    box:SetWidth(106); box:SetHeight(22)
+    box:SetPoint("TOPRIGHT", 0, -11)
+    box:SetAutoFocus(false)
+    box:SetMaxLetters(40)
+    box:SetFontObject("GameFontHighlightSmall")
+    box:SetTextInsets(7, 7, 0, 0)
+    ES.Solid(box, "BACKGROUND", ES.INK, 0.9):SetAllPoints(box)
+    ES.Border(box, ES.GOLD_DIM, 0.8)
+    box.hint = CW.Label(box, 11, ES.MUTED, "Search...")
+    box.hint:SetPoint("LEFT", 7, 0)
+    CW.searchBox = box
+
+    local function Changed(self)
+        local text = strtrim((string.gsub(self:GetText() or "", "|", "")))
+        if self:GetText() == "" then self.hint:Show() else self.hint:Hide() end
+        if text == CW.search then return end
+        CW.search = text
+        self.wait = 0.3          -- ask once the typing pauses, not on every letter
+    end
+    box:SetScript("OnTextChanged", Changed)
+    box:SetScript("OnUpdate", function(self, elapsed)
+        if not self.wait then return end
+        self.wait = self.wait - elapsed
+        if self.wait > 0 then return end
+        self.wait = nil
+        if CW.search ~= "" and CW.boardKey == "BUILD" then CW.SetBoard("ABIL") end
+        RequestAbil(0)
+        RequestTal(0)
+    end)
+    box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    box:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
+    box:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Search abilities and talents")
+        GameTooltip:AddLine("Finds names in every class and tree. The sort, type and level filters still apply.",
+            1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    box:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+    -- For the buttons that pick a class or tree and send their own request.
+    function CW.ClearSearch()
+        CW.search = ""
+        box:SetText("")
+        box:ClearFocus()
+        box.wait = nil
     end
 
     CW.containers = {}
@@ -1914,7 +1969,7 @@ local function BuildHelpText()
 "Open the roll screen any time with the |cffffd100dice crest|r at the top-left of this window.",
 "",
 "|cff40ff40==  Shared by both paths  ==|r",
-"   |cffffd100Universal resources|r -- you carry mana, rage AND energy at once, and each spell draws its own, so nothing is ever unusable. The extra bars sit beside your unit frame and remember where you drag them. |cffffd100Settings|r on this panel picks which of them to show, including runes, runic power and combo points; |cffffd100/cwbars|r toggles the lot.",
+"   |cffffd100Universal resources|r -- you carry mana, rage AND energy at once, and each spell draws its own, so nothing is ever unusable. All three sit side by side in your player frame, your main one first; |cffffd100/cwbars mana|r, |cffffd100rage|r or |cffffd100energy|r picks which is main. |cffffd100Settings|r on this panel picks which of them to show, including runes, runic power and combo points; |cffffd100/cwbars|r toggles the lot.",
 "   |cffffd100Primary stats|r -- you get points every level to spend across STR / AGI / STA / INT / SPI, and reallocating them is free at any time. Open the |cffffd100Stats|r button and hover any stat to see exactly what it is doing for your Hero right now.",
 "      |cffffd100Strength|r -- " .. StatPerPoint(1) .. " per point.",
 "      |cffffd100Agility|r -- " .. StatPerPoint(2) .. " per point.",
@@ -2059,6 +2114,12 @@ function CW.ShowEmptyNote(note, firstRow, scope, what)
         note:Hide()
         return
     end
+    if CW.search ~= "" then
+        note:SetText("No " .. what .. " named \"" .. CW.search .. "\""
+            .. (scope == 1 and " at your level yet.\nSwitch to Any level to see the rest." or "."))
+        note:Show()
+        return
+    end
     note:SetText(scope == 1
         and ("No " .. what .. " at your level yet.\nSwitch to Any level to see the rest.")
         or ("No " .. what .. " match this filter."))
@@ -2076,7 +2137,6 @@ end
 local function RenderAbilPane()
     local s = CW.state
     abilPage:SetText((CW.abilPage + 1) .. " / " .. CW.abilTotal)
-    local className = string.upper(CLASS_NAMES[CLASS_ORDER[CW.classIndex]] or "")
     local ids = { CW.classIndex, CW.abilPage }
     for i = 1, ENTRIES do
         local e = CW.abilRows[i]
@@ -2092,6 +2152,9 @@ local function RenderAbilPane()
             local typeName = CW.BROWSE.TYPE_NAMES[e.type or 0]
             local typeTag = (CW.abilSort == 5 or CW.abilType ~= 1)
                 and ("|cffaaaaaa" .. (typeName or "") .. "|r  ") or ""
+            local className = CLASS_NAMES[e.class or CLASS_ORDER[CW.classIndex]] or ""
+            if CW.search ~= "" then typeTag = "|cffffd100" .. className .. "|r  " end
+            className = string.upper(className)
             local tooLow = (e.lvl or 1) > (s.level or 1)
             local d = { key = "A:" .. e.id, kind = "A", spell = e.id, rarity = e.rarity,
                         rank = known and 1 or 0, max = 1, dim = tooLow and not known, reqs = {} }
@@ -2186,6 +2249,7 @@ local function RenderTalPane()
     else
         treeText:SetText("No trees loaded")
     end
+    if CW.search ~= "" then treeText:SetText("|cffffd100Every tree|r") end
     talPage:SetText((CW.talPage + 1) .. " / " .. CW.talTotal)
     local ids = { CW.tabIndex, CW.talPage }
     for i = 1, TAL_ENTRIES do
@@ -2200,10 +2264,18 @@ local function RenderTalPane()
             local tlvl = 10 + (t.row or 0) * 5
             local typeTag = CW.talSort == 5
                 and ("|cffaaaaaa" .. (t.active == 1 and "Active" or "Passive") .. "|r  ") or ""
+            local rowLabel = treeLabel
+            if CW.search ~= "" then
+                local class
+                for _, tab in ipairs(CW.tabs) do if tab.id == t.tab then class = CLASS_NAMES[tab.class] end end
+                local tree = CW.TREE_NAMES[t.tab]
+                typeTag = "|cffffd100" .. (class or tree or "") .. "|r  "
+                rowLabel = string.upper((class or "") .. (tree and tree ~= class and (" " .. tree) or ""))
+            end
             local tooLow = tlvl > (s.level or 1)
             local d = { key = "T:" .. t.talentId, kind = "T", spell = t.spell, rarity = t.rarity,
                         rank = t.owned, max = t.max, dim = tooLow and t.owned == 0, reqs = {} }
-            d.kindLine = "TALENT  ·  " .. treeLabel .. "  ·  ROW " .. ((t.row or 0) + 1)
+            d.kindLine = "TALENT  ·  " .. rowLabel .. "  ·  ROW " .. ((t.row or 0) + 1)
             d.reqs[1] = { "Level " .. tlvl, not tooLow }
             if s.mode == 1 then
                 w.sub:SetText(typeTag .. (RARITY_NAMES[t.rarity] or "") .. LevelTag(tlvl, s.level))
@@ -2623,12 +2695,14 @@ abilNext:SetScript("OnClick", function()
 end)
 treeLeft:SetScript("OnClick", function()
     if #CW.tabs > 0 then
+        CW.ClearSearch()
         CW.tabIndex = CW.tabIndex > 1 and CW.tabIndex - 1 or #CW.tabs
         RequestTal(0)
     end
 end)
 treeRight:SetScript("OnClick", function()
     if #CW.tabs > 0 then
+        CW.ClearSearch()
         CW.tabIndex = CW.tabIndex < #CW.tabs and CW.tabIndex + 1 or 1
         RequestTal(0)
     end
@@ -2765,7 +2839,8 @@ CW.ShowPathChoice = ShowPathChoice
 -- ---------------------------------------------------------------------------
 -- universal resource bars: the client tracks mana/rage/energy for every
 -- character; the default UI only draws the chassis bar. These mini-bars show
--- the other pools (movable; /cwbars toggles them).
+-- the other pools (movable; /cwbars toggles them). With DragonUI's player frame
+-- up they sit in its resource row instead: see CW.PanelBar.
 -- ---------------------------------------------------------------------------
 local POWER_INFO = {
     { index = 0, key = "mana",   name = "Mana",   r = 0.25, g = 0.45, b = 1.00 },
@@ -2850,7 +2925,7 @@ barsFrame:SetClampedToScreen(true)
 
 function CW.BarsDragStart()
     ClasslessWildcardDB = ClasslessWildcardDB or {}
-    if ClasslessWildcardDB.barsLocked then return end
+    if ClasslessWildcardDB.barsLocked or barsFrame.docked then return end
     barsFrame.dragging = true
     barsFrame:StartMoving()
 end
@@ -2858,6 +2933,7 @@ end
 -- Where you put it is where it stays. The frame was movable but the position
 -- was never written down, so every login threw it back under the player frame.
 function CW.BarsDragStop()
+    if barsFrame.docked then return end
     barsFrame:StopMovingOrSizing()
     ClasslessWildcardDB = ClasslessWildcardDB or {}
     local point, _rel, relPoint, x, y = barsFrame:GetPoint()
@@ -2886,14 +2962,15 @@ end
 function CW.RestoreBarsPosition()
     ClasslessWildcardDB = ClasslessWildcardDB or {}
     local pos = ClasslessWildcardDB.barsPos
-    if not pos or not pos.point then return end
+    if barsFrame.docked or not pos or not pos.point then return end
     barsFrame:ClearAllPoints()
     barsFrame:SetPoint(pos.point, UIParent, pos.relPoint or pos.point, pos.x or 0, pos.y or 0)
 end
 
-function CW.ResetBarsPosition()
+function CW.ResetBarsPosition(keepSaved)
     ClasslessWildcardDB = ClasslessWildcardDB or {}
-    ClasslessWildcardDB.barsPos = nil
+    if not keepSaved then ClasslessWildcardDB.barsPos = nil end
+    if barsFrame.docked then return end
     barsFrame:ClearAllPoints()
     if PlayerFrame then
         barsFrame:SetPoint("TOPLEFT", PlayerFrame, "BOTTOMLEFT", 100, 24)
@@ -3123,8 +3200,160 @@ barsFrame.runeMouse:SetScript("OnEnter", function(self)
     GameTooltip:Show()
 end)
 
+-- The player panel. DragonUI draws one resource row, for the pool the client
+-- is showing. That bar keeps doing everything it does and only gets narrower;
+-- the other pools take the rest of its row. Nothing here takes the mouse: the
+-- row belongs to the player frame, which has to stay clickable for targeting.
+CW.panel = {}
+
+-- DragonUI's resource bar, or nil when DragonUI is not drawing the player frame
+-- or a vehicle has borrowed it.
+function CW.PanelBar()
+    if not (DragonUIUnitframeFrame and PlayerFrameManaBar) then return nil end
+    if UnitHasVehicleUI and UnitHasVehicleUI("player") then return nil end
+    return PlayerFrameManaBar
+end
+
+-- DragonUI lays its bar out again on skin, decoration and vehicle changes, so a
+-- width that is not ours is a fresh full width to divide.
+function CW.FitPanelBar(count)
+    local panel, bar = CW.panel, PlayerFrameManaBar
+    if panel.busy then return end
+    if not panel.width or math.abs(bar:GetWidth() - panel.width) > 0.1 then
+        local point, rel, relPoint, x, y = bar:GetPoint()
+        if not point then return end
+        panel.full = { w = bar:GetWidth(), point = point, rel = rel, relPoint = relPoint, x = x or 0, y = y or 0 }
+    end
+    local full = panel.full
+    local width = (full.w - (count - 1)) / count
+    -- the left end stays where DragonUI put it, whichever side it anchored by
+    local shift = 0
+    if string.find(full.point, "RIGHT") then
+        shift = width - full.w
+    elseif not string.find(full.point, "LEFT") then
+        shift = (width - full.w) / 2
+    end
+    panel.busy, panel.width = true, count > 1 and width or nil
+    bar:SetWidth(width)
+    bar:ClearAllPoints()
+    bar:SetPoint(full.point, full.rel, full.relPoint, full.x + shift, full.y)
+    panel.busy = nil
+end
+
+-- DragonUI's own numbers are laid out for the whole row; ours replace them.
+function CW.PanelTexts(own)
+    for _, suffix in ipairs({ "Text", "TextLeft", "TextRight" }) do
+        for _, prefix in ipairs({ "PlayerFrameMana", "PlayerFrameManaBar" }) do
+            local text = DragonUIUnitframeFrame and DragonUIUnitframeFrame[prefix .. suffix]
+            if text then text:SetAlpha(own and 0 or 1) end
+        end
+    end
+end
+
+function CW.ShortNumber(n)
+    return n >= 10000 and string.format("%.1fk", n / 1000) or tostring(n)
+end
+
+-- Draw `pools` (rows of CW.powerBars) in the panel, or give the row back.
+function CW.DrawPanel(pools)
+    local panel = CW.panel
+    if not pools then
+        if panel.on then
+            panel.on = nil
+            -- a vehicle has already laid the bar out for itself
+            if panel.width and math.abs(PlayerFrameManaBar:GetWidth() - panel.width) <= 0.1 then CW.FitPanelBar(1) end
+            panel.width = nil
+            CW.PanelTexts(false)
+            panel.label:Hide()
+        end
+        return
+    end
+    local main = PlayerFrameManaBar
+    if not panel.label then
+        panel.label = main:CreateFontString(nil, "OVERLAY", "TextStatusBarText")
+        panel.label:SetPoint("CENTER", 0, 0)
+        hooksecurefunc(main, "SetPoint", function()
+            if panel.on and not panel.busy and CW.PanelBar() then CW.FitPanelBar(panel.count) end
+        end)
+    end
+    local displayed = UnitPowerType("player")
+    panel.on, panel.count = true, 1
+    for _, bar in ipairs(pools) do
+        if bar.powerIndex ~= displayed then panel.count = panel.count + 1 end
+    end
+    CW.FitPanelBar(panel.count)
+    CW.PanelTexts(true)
+    panel.label:SetText(CW.ShortNumber(UnitPower("player", displayed) or 0))
+    panel.label:Show()
+
+    local left = main
+    for _, bar in ipairs(pools) do
+        if bar.powerIndex == displayed then
+            bar:Hide()
+        else
+            if not bar.inPanel then
+                bar.inPanel = true
+                bar:SetParent(main)
+                bar:EnableMouse(false)
+                bar:SetStatusBarTexture("Interface\\Addons\\DragonUI\\Textures\\UnitFrames\\Bars\\"
+                    .. "UI-HUD-UnitFrame-Player-PortraitOn-Bar-" .. bar.powerName)
+                bar:SetStatusBarColor(1, 1, 1)
+                bar.label:SetFontObject("TextStatusBarText")
+            end
+            -- DragonUI's border is an overlay at the bar's own level: match it, so the border stays on top
+            bar:SetFrameLevel(main:GetFrameLevel())
+            local cur, max = UnitPower("player", bar.powerIndex) or 0, UnitPowerMax("player", bar.powerIndex) or 0
+            max = math.max(1, max)
+            bar:SetMinMaxValues(0, max)
+            bar:SetValue(cur)
+            bar:GetStatusBarTexture():SetTexCoord(0, math.min(1, cur / max), 0, 1)
+            bar.label:SetText(CW.ShortNumber(cur))
+            bar:SetWidth(panel.width or main:GetWidth())
+            bar:SetHeight(main:GetHeight())
+            bar:ClearAllPoints()
+            bar:SetPoint("LEFT", left, "RIGHT", 1, 0)
+            bar:Show()
+            left = bar
+        end
+    end
+end
+
+-- A pool that was in the panel goes back to being a floating row.
+function CW.FloatBar(bar)
+    if not bar.inPanel then return end
+    bar.inPanel = nil
+    bar:SetParent(barsFrame)
+    bar:SetFrameLevel(barsFrame:GetFrameLevel() + 1)
+    bar:EnableMouse(true)
+    bar:SetWidth(BARS.W - BARS.PAD * 2); bar:SetHeight(BARS.BAR_H)
+    bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    bar:GetStatusBarTexture():SetTexCoord(0, 1, 0, 1)
+    for _, info in ipairs(POWER_INFO) do
+        if info.index == bar.powerIndex then bar:SetStatusBarColor(info.r, info.g, info.b) end
+    end
+    bar.label:SetFontObject("GameFontHighlightSmall")
+end
+
+-- With the pools in the panel this frame only holds runes, runic power and combo
+-- points, so it hangs under the panel without a box and cannot be dragged off.
+function CW.DockBars(docked)
+    if (barsFrame.docked or false) == docked then return end
+    barsFrame.docked = docked
+    barsFrame:SetBackdropColor(1, 1, 1, docked and 0 or 1)
+    barsFrame:SetBackdropBorderColor(1, 1, 1, docked and 0 or 1)
+    if docked then
+        barsFrame:ClearAllPoints()
+        barsFrame:SetPoint("TOPLEFT", PlayerFrameHealthBar or PlayerFrame, "BOTTOMLEFT", -BARS.PAD, -12)
+    else
+        CW.ResetBarsPosition(true)
+        CW.RestoreBarsPosition()
+    end
+end
+
 function CW.RefreshBars()
     local displayed = UnitPowerType("player")
+    local pools = CW.PanelBar() and {} or nil
+    CW.DockBars(pools ~= nil)
     local shown, rows = 0, 0
     -- y walks down the frame, so a row that is not there costs nothing and
     -- everything below it closes up instead of leaving a gap
@@ -3137,7 +3366,10 @@ function CW.RefreshBars()
         -- player saying they know.
         local want = CW.BarRowOn(bar.rowKey)
             and ((maxPower and maxPower > 0) or CW.state.universalResources == 1)
-        if want then
+        if want and pools then
+            pools[#pools + 1] = bar
+        elseif want then
+            CW.FloatBar(bar)
             maxPower = maxPower or 0
             local cur = UnitPower("player", bar.powerIndex) or 0
             bar:SetMinMaxValues(0, math.max(1, maxPower))
@@ -3154,6 +3386,7 @@ function CW.RefreshBars()
             bar:Hide()
         end
     end
+    CW.DrawPanel(pools)
     if shown > 0 then y = y - (BARS.BAR_STEP - BARS.BAR_H) end
     rows = shown
     barsFrame.needRule = shown > 0
@@ -3300,6 +3533,8 @@ function CW.UpdateBarsVisibility()
         if (barsFrame.rowsShown or 0) == 0 then barsFrame:Hide() end
     else
         barsFrame:Hide()
+        CW.DrawPanel(nil)
+        for _, bar in ipairs(powerBars) do if bar.inPanel then bar:Hide() end end
     end
     if not barsFrame:IsShown() and barsFrame.flashes then
         -- nothing fades while the frame is down, so a flash caught mid-way
@@ -3637,9 +3872,9 @@ do
     local ROWS = {
         { head = "Resource bars" },
         { key = "frame", label = "Show the bars",
-          tip = "The mini-bars beside your unit frame. Drag them anywhere you like." },
+          tip = "Mana, rage and energy together in your player frame. Off, it shows only your main resource." },
         { key = "lock", label = "Lock in place",
-          tip = "Stops the bars being dragged by accident." },
+          tip = "Stops the bars being dragged by accident. Only matters with DragonUI's player frame off, when the bars float." },
         { head = "Show a bar for" },
     }
     for _, row in ipairs(BARS.ROWS) do
@@ -4077,11 +4312,15 @@ SlashCmdList["CLASSLESSWILDCARDBARS"] = function(msg)
     elseif cmd == "show" or cmd == "hide" then
         ClasslessWildcardDB.hideBars = (cmd == "hide")
         CW.UpdateBarsVisibility()
+    elseif cmd == "mana" or cmd == "rage" or cmd == "energy" then
+        for _, info in ipairs(POWER_INFO) do
+            if info.key == cmd then Send("BAR " .. info.index) end
+        end
     elseif cmd == "" then
         ClasslessWildcardDB.hideBars = not ClasslessWildcardDB.hideBars
         CW.UpdateBarsVisibility()
     else
-        Print("/cwbars, or /cwbars show, hide, lock, unlock, reset.")
+        Print("/cwbars, or /cwbars show, hide, mana, rage, energy, lock, unlock, reset.")
     end
 end
 
@@ -5666,7 +5905,7 @@ local function HandleMessage(msg)
         CW.abilTotal = tonumber(p[4]) or 1
         CW.abilRows = {}
         for _, f in ipairs(ParseEntries(p[5], 5)) do
-            tinsert(CW.abilRows, { id = f[1], rarity = f[2], cost = f[3], owned = f[4], passive = f[5], lvl = f[6] or 1, type = f[7] or 0 })
+            tinsert(CW.abilRows, { id = f[1], rarity = f[2], cost = f[3], owned = f[4], passive = f[5], lvl = f[6] or 1, type = f[7] or 0, class = f[8] })
         end
         RenderList()
 
@@ -5690,7 +5929,7 @@ local function HandleMessage(msg)
         CW.talTotal = tonumber(p[4]) or 1
         CW.talRows = {}
         for _, f in ipairs(ParseEntries(p[5], 6)) do
-            tinsert(CW.talRows, { talentId = f[1], spell = f[2], rarity = f[3], owned = f[4], max = f[5], row = f[6], active = f[7] or 0, free = f[8] or 0 })
+            tinsert(CW.talRows, { talentId = f[1], spell = f[2], rarity = f[3], owned = f[4], max = f[5], row = f[6], active = f[7] or 0, free = f[8] or 0, tab = f[9] })
         end
         RenderList()
 
