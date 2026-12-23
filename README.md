@@ -242,7 +242,7 @@ The links point to the module or implementation that owns the rules.
 
 | Area | Included options |
 |---|---|
-| Group and solo play | PlayerBots, AutoBalance, solo LFG, individual progression, dungeon clearing, instance reset and custom XP rates |
+| Group and solo play | PlayerBots, AutoBalance, solo LFG, dungeon clearing, instance reset and custom XP rates |
 | Economy and loot | Auction house bot, area loot, improved bank, item upgrades, random enchants, played-time rewards, premium and reward shop modules |
 | Character services | Account achievements, profession XP, profession limit removal, starter guild and pet, Beastmaster, NPC services, guild houses and optional Hearthstone cooldown removal |
 | Community and operations | World chat, chat transmitter, level congratulations, two-part names, development menu, template reloading and corpse respawn settings |

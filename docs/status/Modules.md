@@ -52,8 +52,6 @@ that the feature passed an in-game test.
   `SoloLFG.Enable = 1`.
 - `mod-individual-xp` — **Enabled**. Per-character XP rates. Current documented
   defaults are `1x`, with a maximum of `10x`.
-- `mod-individual-progression` — **Enabled**. Per-character expansion, raid,
-  spell, PvP, item, and content progression.
 - `mod-challenge-modes` — **Enabled**. Character challenge rules such as
   Hardcore, Iron Man, slow XP, self-crafted items, and item-quality constraints.
   It is not the server's general enemy-stat scaler.

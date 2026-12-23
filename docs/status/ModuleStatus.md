@@ -34,7 +34,6 @@ The checkout uses the `playerbots/Playerbot` fork with standard Eluna active; AL
 | **mod-npc-beastmaster** | Enabled | ([GitHub][53]) |
 | **mod-account-mounts** | Enabled | ([GitHub][11]) |
 | **mod-challenge-modes** | Enabled | ([GitHub][9]) |
-| **mod-individual-progression** | Enabled | ([GitHub][2]) |
 | **mod-random-enchants** | Enabled for loot, quest rewards, and group rolls at 20%/5%/1%; crafting disabled | ([GitHub][35]) |
 | **mod-item-upgrade** | Enabled; rank 2 maximum, crafting upgrades enabled, 1,000 gold per weapon damage/speed rank | ([GitHub][38]) |
 | **mod-dungeon-clear** | Installed; PlayerBots integration enabled | ([GitHub][50]) |
@@ -62,7 +61,6 @@ The current runtime is not a production-readiness claim. Standard and Draft Pres
 
 
 
-[2]: https://github.com/ZhengPeiRu21/mod-individual-progression "GitHub - ZhengPeiRu21/mod-individual-progression: AzerothCore Individual Progression Module · GitHub"
 [3]: https://github.com/azerothcore/mod-transmog "GitHub - azerothcore/mod-transmog: Plug&Play transmog module for AzerothCore, based on Rochet2 works · GitHub"
 [4]: https://github.com/azerothcore/mod-autobalance "GitHub - azerothcore/mod-autobalance: Module for AzerothCore(MaNGOS -> TrinityCore -> SunwellCore) · GitHub"
 [6]: https://github.com/NathanHandley/mod-ah-bot-plus "GitHub - NathanHandley/mod-ah-bot-plus: Modified version of the AHBot for AzerothCore · GitHub"

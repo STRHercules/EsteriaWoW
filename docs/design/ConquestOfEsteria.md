@@ -1010,7 +1010,7 @@ Do not assume the donor classes are valid for those races. If they are desired, 
 
 ### Existing spell-learning modules
 
-The current server has mod-individual-progression and PlayerBots spell-maintenance paths. The former mod-learn-spells path was removed because Classless owns spell grants. Audit the remaining paths for:
+The current server has a PlayerBots spell-maintenance path. The former mod-learn-spells path was removed because Classless owns spell grants, and mod-individual-progression was removed entirely. Audit the remaining path for:
 
 - MAX_CLASSES assumptions;
 - class masks;
