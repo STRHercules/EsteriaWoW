@@ -2644,6 +2644,7 @@ void Player::GiveLevel(uint8 level)
     InitTaxiNodesForLevel();
     InitGlyphsForLevel();
 
+    _ApplyAmmoBonuses(); // grows with the level
     UpdateAllStats();
 
     if (sWorld->getBoolConfig(CONFIG_ALWAYS_MAXSKILL)) // Max weapon skill when leveling up
@@ -8181,22 +8182,33 @@ void Player::_ApplyAllLevelScaleItemMods(bool apply)
     }
 }
 
+// Bows, guns and crossbows need no ammunition: they shoot as if loaded with the best a player of this level could use.
 void Player::_ApplyAmmoBonuses()
 {
-    // check ammo
-    uint32 ammo_id = GetUInt32Value(PLAYER_AMMO_ID);
-    if (!ammo_id)
-        return;
+    struct AmmoTier
+    {
+        uint8 level;
+        float dps;
+    };
+    static constexpr AmmoTier tiers[] =
+    {
+        { 80, 91.5f }, { 72, 67.5f }, { 70, 53.0f }, { 62, 43.0f }, { 57, 26.0f }, { 56, 20.5f }, { 54, 20.0f },
+        { 47, 18.0f }, { 44, 15.0f }, { 37, 14.5f }, { 35, 11.5f }, { 30, 8.5f }, { 25, 7.5f }, { 15, 4.5f },
+        { 10, 3.5f }, { 5, 2.0f }, { 1, 1.5f }
+    };
 
-    float currentAmmoDPS;
+    float currentAmmoDPS = 0.0f;
+    Item const* weapon = GetWeaponForAttack(RANGED_ATTACK);
+    if (weapon && ((1 << weapon->GetTemplate()->SubClass) & ((1 << ITEM_SUBCLASS_WEAPON_BOW) |
+        (1 << ITEM_SUBCLASS_WEAPON_GUN) | (1 << ITEM_SUBCLASS_WEAPON_CROSSBOW))))
+        for (AmmoTier const& tier : tiers)
+            if (GetLevel() >= tier.level)
+            {
+                currentAmmoDPS = tier.dps;
+                break;
+            }
 
-    ItemTemplate const* ammo_proto = sObjectMgr->GetItemTemplate(ammo_id);
-    if (!ammo_proto || ammo_proto->Class != ITEM_CLASS_PROJECTILE || !CheckAmmoCompatibility(ammo_proto))
-        currentAmmoDPS = 0.0f;
-    else
-        currentAmmoDPS = (ammo_proto->Damage[0].DamageMin + ammo_proto->Damage[0].DamageMax) / 2;
-
-    sScriptMgr->OnPlayerApplyAmmoBonuses(this, ammo_proto, currentAmmoDPS);
+    sScriptMgr->OnPlayerApplyAmmoBonuses(this, nullptr, currentAmmoDPS);
 
     if (currentAmmoDPS == GetAmmoDPS())
         return;
