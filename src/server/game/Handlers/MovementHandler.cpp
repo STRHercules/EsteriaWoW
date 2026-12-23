@@ -724,6 +724,9 @@ bool WorldSession::ProcessMovementInfo(MovementInfo& movementInfo, Unit* mover, 
                 }
                 return false;
             }
+            // Ships walk on water. One that reports swimming was pushed under: nobody else should see it dive.
+            movementInfo.RemoveMovementFlag(MOVEMENTFLAG_SWIMMING);
+            movementInfo.AddMovementFlag(MOVEMENTFLAG_WATERWALKING);
         }
 
     if (mover->HasUnitFlag(UNIT_FLAG_DISABLE_MOVE) || (mover->IsCreature() && mover->IsImmobilizedState()))

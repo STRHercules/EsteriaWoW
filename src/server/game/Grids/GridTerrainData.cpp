@@ -55,12 +55,16 @@ TerrainMapDataReadResult GridTerrainData::Load(std::string const& mapFileName)
     // Match client terrain before any height, fishing, swimming or draft query.
     // Server grid names end in <map><row><column>.map.
     std::string stem = std::filesystem::path(mapFileName).stem().string();
-    if (_loadedHeightData && _loadedHeightData->gridHeight < -22.f && stem.size() >= 7 &&
+    if (_loadedHeightData && stem.size() >= 7 &&
         stem.size() <= 9 && stem.find_first_not_of("0123456789") == std::string::npos)
     {
         int key = std::stoi(stem);
         if (auto const* frame = OceanFloor::Find(key / 10000))
         {
+            _openSea = true;
+            if (_loadedHeightData->gridHeight >= -22.f)
+                return TerrainMapDataReadResult::Success;
+
             auto& h = *_loadedHeightData;
             auto raised = std::make_unique<LoadedHeightData::FloatHeightData>();
             bool changed = false;
@@ -522,10 +526,10 @@ float GridTerrainData::getMinHeight(float x, float y) const
     // void boundary beneath the local solid floor, including on grids with
     // their own flight planes. Dry terrain keeps the original bounds.
     float deepLimit = MIN_HEIGHT;
-    if (_loadedHeightData && _loadedHeightData->gridHeight < MIN_HEIGHT && _loadedLiquidData)
+    if (_loadedHeightData && _loadedHeightData->gridHeight <= MIN_HEIGHT && _loadedLiquidData)
     {
         float ground = getHeight(x, y);
-        if (ground < MIN_HEIGHT && ground > INVALID_HEIGHT &&
+        if (ground <= MIN_HEIGHT && ground > INVALID_HEIGHT &&
             GetLiquidData(x, y, ground, 0.0f, {}).Status == LIQUID_MAP_UNDER_WATER)
             deepLimit = ground - 40.0f;
     }
@@ -556,7 +560,9 @@ float GridTerrainData::getMinHeight(float x, float y) const
 
     G3D::Ray ray = G3D::Ray::fromOriginAndDirection(G3D::Vector3(gx, gy, 0.0f), G3D::Vector3::unitZ());
     float limit = ray.intersection(_loadedHeightData->minHeightPlanes->at(quarterIndex)).z;
-    return deepLimit < MIN_HEIGHT ? std::min(limit, deepLimit) : limit;
+
+    // Flight boxes copied from Northrend and retail fold shut at sea level along their edges, over open water.
+    return _openSea || deepLimit < MIN_HEIGHT ? std::min(limit, deepLimit) : limit;
 }
 
 float GridTerrainData::getLiquidLevel(float x, float y) const

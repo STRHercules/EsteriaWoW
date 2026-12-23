@@ -229,6 +229,7 @@ class GridTerrainData
     std::unique_ptr<LoadedHeightData> _loadedHeightData;
     std::unique_ptr<LoadedLiquidData> _loadedLiquidData;
     std::unique_ptr<LoadedHoleData> _loadedHoleData;
+    bool _openSea = false;
 
     bool isHole(int row, int col) const;
 

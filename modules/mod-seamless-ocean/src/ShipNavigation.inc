@@ -110,9 +110,19 @@ bool SafeCourse(Unit* ship, Position& destination, Contact* hit = nullptr)
 
     float yaw = std::remainder(destination.GetOrientation() - ship->GetOrientation(), float(2 * M_PI));
     float sweep = distance + std::abs(yaw) * std::max(-shape.stern, shape.bow);
+    // Always the water's surface, also for a hull that was pushed under it or climbed another one.
+    float level = ship->GetPositionZ();
+    LiquidData afloat = ship->GetMap()->GetLiquidData(ship->GetPhaseMask(), ship->GetPositionX(),
+        ship->GetPositionY(), level + 2.0f, 2.0f, MAP_LIQUID_TYPE_WATER | MAP_LIQUID_TYPE_OCEAN);
+    if (afloat.Status != LIQUID_MAP_NO_WATER)
+        level = afloat.Level;
+
+    if (hit)
+        hit->clear.m_positionZ = level;
+
     if (hit && ship->IsInWorld() && !sweep)
     {
-        destination.m_positionZ = ship->GetPositionZ();
+        destination.m_positionZ = level;
         return true;
     }
 
@@ -132,7 +142,6 @@ bool SafeCourse(Unit* ship, Position& destination, Contact* hit = nullptr)
     for (Unit* other : nearby)
         obstacles.emplace_back(*other, Footprint(other->GetEntry()));
 
-    float level = ship->GetPositionZ();
     for (int i = 1; i <= steps; ++i)
     {
         float t = float(i) / steps;
@@ -161,7 +170,7 @@ bool SafeCourse(Unit* ship, Position& destination, Contact* hit = nullptr)
             LiquidData liquid = ship->GetMap()->GetLiquidData(ship->GetPhaseMask(), x, y, level + 2.0f, 2.0f,
                 MAP_LIQUID_TYPE_WATER | MAP_LIQUID_TYPE_OCEAN);
             if (liquid.Status == LIQUID_MAP_NO_WATER || liquid.Level - liquid.DepthLevel < draft ||
-                std::abs(liquid.Level - level) > 1.0f)
+                std::abs(liquid.Level - level) > 3.0f) // retail seas join ours up to 2 yards higher
             {
                 float size = std::hypot(forward, side);
                 float nx = size ? (pos.GetPositionX() - x) / size : -box.c;
