@@ -361,7 +361,8 @@ def world_sql():
         elif entry == CRATE:
             extra.append(f"`spellid_1`={CRATE_SPELL}")
         elif script.endswith("_token"):
-            extra.append(f"`spellid_1`={UNLOCK_SPELL}")
+            # The donor is unique; a second token must stack, not go to the mail.
+            extra += [f"`spellid_1`={UNLOCK_SPELL}", "`maxcount`=0"]
         out.append(clone_sql(entry, name, donor, None, None, quality, desc, extra))
     out.append("DROP TEMPORARY TABLE IF EXISTS `bp_tmp`;")
     out.append("-- Icon-only display rows for the crate and key (the client gets the same rows and BLPs from `stage`).")
@@ -646,13 +647,16 @@ def patch_spells(registry):
     rows, pool = wdbc((registry / "spell.dbc").read_bytes(), SPELL_FIELDS)
     ours = {POTION, *USE_SPELLS}
     keep = [r for r in rows if r[0] not in ours]
+    # Older cosmetics packs wrote the school mask one column early, as RequiredAreasID 1: "needs to be in Brill".
+    dummy = list(next(r for r in rows if r[0] == 3420001))
+    dummy[224], dummy[225] = 0, 1
+    keep = [dummy if r[0] == 3420001 else r for r in keep]
     row = potion_spell_row()
     starts = sorted(SPELL_TEXT)
     pool, offsets = with_strings(pool, [SPELL_TEXT[f] for f in starts])
     for f, off in zip(starts, offsets):
         row[f] = off
     added = [row]
-    dummy = next(r for r in rows if r[0] == 3420001)
     for spell, (name, desc) in USE_SPELLS.items():
         row = list(dummy)
         pool, (row[136], row[170]) = with_strings(pool, [name, desc])
