@@ -389,8 +389,27 @@ public:
     cw_coa_player() : PlayerScript("cw_coa_player", {
         PLAYERHOOK_ON_AFTER_UPDATE_ATTACK_POWER_AND_DAMAGE,
         PLAYERHOOK_ON_LEARN_SPELL,
-        PLAYERHOOK_ON_FORGOT_SPELL
+        PLAYERHOOK_ON_FORGOT_SPELL,
+        PLAYERHOOK_ON_LOGIN
     }) { }
+
+    // Spells loaded from the database fire no learn hook, so a parent bought
+    // before its taught row existed gets its child here.
+    void OnPlayerLogin(Player* player) override
+    {
+        if (!Enabled())
+            return;
+
+        std::vector<uint32> missing;
+        for (auto const& [spellId, spell] : player->GetSpellMap())
+            if (player->HasSpell(spellId))
+                if (std::vector<uint32> const* taught = sClasslessMgr->CoATaught(spellId))
+                    missing.insert(missing.end(), taught->begin(), taught->end());
+
+        for (uint32 child : missing)
+            if (!player->HasSpell(child))
+                player->learnSpell(child);
+    }
 
     // CoA's taught abilities (AscensionTaughtAbilityData.h): a spell that
     // comes with another and goes with it. CoA re-synchronised them from its
@@ -455,10 +474,12 @@ public:
         if (HasCoAKit(unit, CLASS_TINKER) && info->SpellFamilyName == 34)
         {
             uint32 const first = sSpellMgr->GetFirstSpellInChain(info->Id);
-            return info->Id == 500213 || info->Id == 504594 || first == 504527 || first == 801387;
+            if (info->Id == 500213 || info->Id == 504594 || first == 504527 || first == 801387)
+                return true;
         }
 
-        return false;
+        // Unchained's Accursed (807528) and other auras that let the spells they name be cast on the move
+        return unit->HasAuraTypeWithAffectMask(SPELL_AURA_313, info);
     }
 
     // CoA's Unit::CanCastDuringChannel, for the kits ported so far

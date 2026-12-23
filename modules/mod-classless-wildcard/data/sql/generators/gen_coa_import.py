@@ -682,10 +682,14 @@ def main():
                 extra.update(closure(spell, [sid], {}))
     for sid in script_helpers(spell) | script_bound_spells(spell, args.coa_core):
         extra.update(closure(spell, [sid], {}))
-    taught = [(p, c) for p, c in load_taught(args.coa_core) if p in enabled_spells and c in spell.index]
+    # The parent is a sold entry's spell or an automatic one. A child whose id is in use here (Dual Wield) stays
+    # Esteria's own: forgetting the parent would take it away.
+    taken = tgt_client | tgt_server | tgt_world
+    parents = enabled_spells | {row[3] for row in signatures}
+    taught = [(p, c) for p, c in load_taught(args.coa_core)
+              if p in parents and c in spell.index and c not in taken]
     for _p, c in taught:
         extra.update(closure(spell, [c], chains))
-    taken = tgt_client | tgt_server | tgt_world
     # CoA's class baseline (AscensionCustomClassData.h ClassSpells) and the Felsworn capital rifts, granted with
     # the class (spec 0) like the automatic entries above. Left out: ids Esteria already has (stock Dodge, Block,
     # ...: Esteria's own), spells a sold entry or a taught spell owns (the sync would take away a bought spell).
