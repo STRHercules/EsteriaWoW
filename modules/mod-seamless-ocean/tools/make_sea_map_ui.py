@@ -32,12 +32,13 @@ from make_test_map import CLIENT_DATA, lib  # noqa: E402
 
 def encode_blp(img: Image.Image) -> bytes:
     """Palettized BLP2 (encoding 1, 8-bit alpha, full mip chain: the layout of the client's own enc=1 textures),
-    one median-cut palette from the base level for every mip."""
+    one median-cut palette from the base level for every mip. Opaque unless img is RGBA."""
     pal = img.convert("RGB").quantize(256)
+    alpha = img.getchannel("A") if img.mode == "RGBA" else Image.new("L", img.size, 255)
     levels, mip = [], img.convert("RGB")
     while True:
         idx = (pal if not levels else mip.quantize(palette=pal, dither=Image.Dither.NONE)).tobytes()
-        levels.append(idx + b"\xff" * len(idx))
+        levels.append(idx + alpha.resize(mip.size, Image.BOX).tobytes())
         if mip.size == (1, 1):
             break
         mip = mip.resize((max(1, mip.width // 2), max(1, mip.height // 2)), Image.BOX)
