@@ -59,7 +59,7 @@ It's a plain module: no core patches and no SQL to import. It creates its own ta
   - **Path map:** its own resizable window. Zoom with the wheel, drag to pan, pick a point and *Go to* (teleport), *Move here*, *Insert after* or *Delete*. Every path button is also under the map.
   - **Saved paths:** keep routes by name and load them on any NPC later.
 - **Create an item:** build an item from A to Z (armor, weapon, consumable, other): name, quality, item level, required level, stats, prices, a spell (searchable by name), a description, a look and an icon from a picker. Heirlooms are supported: choose how much each stat grows per level. *Items created* lists everything you made with a Give button and favourites.
-- **Your character:** powers (god mode, flying, instant cast, no cooldowns...), level, money, honor and arena points, all mounts, heirloom sets, gear sets with a level filter, bag presets that fill any character's bags in one click, every reputation, and Alliance / Neutral / Horde.
+- **Your character:** powers (god mode, flying, instant cast, no cooldowns...), level, money, honor and arena points, all mounts and pets in one button, create your own guild, heirloom sets, gear sets with a level filter, bag presets that fill any character's bags in one click, every reputation, and Alliance / Neutral / Horde.
 - **Morph:** morph into any model id with a live preview (reverts unless you press Apply), and walk through every model id.
 - **Server:** time of day, weather, teleport places, holiday events, announcements, save all players, reload tables.
 - Long lists (NPCs, objects, gear sets, models, places) scroll like normal lists and load more as you scroll.
@@ -88,6 +88,20 @@ It's a plain module: no core patches and no SQL to import. It creates its own ta
 - **Custom playable races:** they show up automatically, provided the client has their models and textures. Armor shows on every client.
 
 Dressed NPCs use the same trick as the Mirror Image spell, so every unmodified 3.3.5a client shows them, no client patch needed. Weapons are normal NPC equipment.
+
+### Created items in the bags: the client item patch
+
+A 3.3.5 client takes an item's type and bag icon from its own `Item.dbc`. Items made in *Create an item* only exist on the server, so until the client gets them they show a red question mark in the bags and weapons don't register as weapons (tooltips, quest rewards and the Dev Menu look fine).
+
+**In game:** press **Fix bag icons** on the *Create an item* page (or **Make client item patch** in *Items created*), then restart the game; the menu tells you when the file is written. The server finds the game you pressed it in when both run on the same PC (needs Python 3 on the server PC). With no game on the server PC (hosted or Linux server), the patch is made from the server's own `dbc/Item.dbc` into `client_patch/` next to the worldserver, for you to hand out. To point at a client yourself, set `DevMenu.Items.ClientData` in `mod_ilusixn_devmenu.conf` to the game's `Data` folder. The patch name is picked so the client loads it: `patch-ZZZZZZI.MPQ` on clients that load long names, a free one-letter name like `patch-Z.MPQ` on stock 3.3.5 clients (`DevMenu.Items.PatchName` forces one).
+
+**By hand** (or when the server runs elsewhere), after creating items run:
+
+```
+python tools/items/make_item_patch.py --data "<WoW folder>/Data" --user <mysql user> --password <mysql password>
+```
+
+It adds every item your world database has and the client doesn't to a copy of the client's `Item.dbc`, in a client patch (put it in the client `Data` folder, players too, and restart the game). Run it again after creating or changing items. `--only-devmenu` limits it to the Dev Menu id range; `-h` lists every option.
 
 ### Sharing dressed NPCs without the module: baking
 

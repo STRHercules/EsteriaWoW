@@ -16,6 +16,8 @@
 #include "DBCStores.h"
 #include "GameEventMgr.h"
 #include "GameTime.h"
+#include "Guild.h"
+#include "GuildMgr.h"
 #include "WorldSessionMgr.h"
 #include "ReputationMgr.h"
 #include "GridNotifiers.h"
@@ -42,6 +44,7 @@
 #include <G3D/Matrix3.h>
 #include <set>
 #include <mutex>
+#include <thread>
 #include "WorldScript.h"
 #include "ServerScript.h"
 #include "Opcodes.h"
@@ -72,6 +75,8 @@ namespace
     std::unordered_map<ObjectGuid::LowType, EditState> g_state;
     std::vector<std::pair<ObjectGuid, std::string>> g_queue;   // requests waiting for the world thread
     std::mutex g_queueLock;
+    std::vector<std::pair<ObjectGuid, std::string>> g_patchDone;   // item patch results ("!" = failed), under g_queueLock
+    std::atomic<bool> g_patchBusy{ false };
 
     void RefreshLook(Creature* c);
 
@@ -254,9 +259,7 @@ namespace
             return 0;
 
         uint32 entry = CLONE_FIRST;
-        if (QueryResult r = WorldDatabase.Query("SELECT MAX(entry) FROM creature_template WHERE entry BETWEEN {} AND {}", CLONE_FIRST, CLONE_LAST))
-            if (!r->Fetch()[0].IsNull())
-                entry = r->Fetch()[0].Get<uint32>() + 1;
+        // first free id from the bottom: other tools park entries at the top of the range, so "MAX + 1" ran out while 25 ids were used
         while (entry <= CLONE_LAST && sObjectMgr->GetCreatureTemplate(entry))
             ++entry;
         if (entry > CLONE_LAST)
@@ -2257,13 +2260,16 @@ namespace
         Send(p, Join("DG", 1));
     }
 
-    // ISEARCH~text~slot~page : items that fit an outfit slot (slot index as in the outfit, 11-13 = weapons)
+    // InventoryTypes that fit an outfit slot (slot index as in the outfit, 11-13 = weapons, 14 = anything)
+    std::vector<std::set<uint32>> const SLOT_TYPES = {
+        { 1 }, { 3 }, { 4 }, { 5, 20 }, { 6 }, { 7 }, { 8 }, { 9 }, { 10 }, { 16 }, { 19 },
+        { 13, 17, 21 }, { 13, 14, 22, 23 }, { 15, 25, 26 }, {},
+    };
+
+    // ISEARCH~text~slot~page : items that fit an outfit slot
     void OpItemSearch(Player* p, std::vector<std::string> const& a)
     {
-        static std::vector<std::set<uint32>> const types = {
-            { 1 }, { 3 }, { 4 }, { 5, 20 }, { 6 }, { 7 }, { 8 }, { 9 }, { 10 }, { 16 }, { 19 },
-            { 13, 17, 21 }, { 13, 14, 22, 23 }, { 15, 25, 26 }, {},
-        };
+        auto const& types = SLOT_TYPES;
         std::string q = Lower(S(a, 2));
         uint32 slot = std::min<uint32>(U(a, 3), uint32(types.size() - 1));
         uint32 page = U(a, 4);
@@ -2646,13 +2652,13 @@ namespace
         float f = float(v);
         switch (t)
         {
-            case 0: p->HandleStatFlatModifier(UNIT_MOD_MANA, BASE_VALUE, f, apply); break;
-            case 1: p->HandleStatFlatModifier(UNIT_MOD_HEALTH, BASE_VALUE, f, apply); break;
-            case 3: p->HandleStatFlatModifier(UNIT_MOD_STAT_AGILITY, BASE_VALUE, f, apply); p->UpdateStatBuffMod(STAT_AGILITY); break;
-            case 4: p->HandleStatFlatModifier(UNIT_MOD_STAT_STRENGTH, BASE_VALUE, f, apply); p->UpdateStatBuffMod(STAT_STRENGTH); break;
-            case 5: p->HandleStatFlatModifier(UNIT_MOD_STAT_INTELLECT, BASE_VALUE, f, apply); p->UpdateStatBuffMod(STAT_INTELLECT); break;
-            case 6: p->HandleStatFlatModifier(UNIT_MOD_STAT_SPIRIT, BASE_VALUE, f, apply); p->UpdateStatBuffMod(STAT_SPIRIT); break;
-            case 7: p->HandleStatFlatModifier(UNIT_MOD_STAT_STAMINA, BASE_VALUE, f, apply); p->UpdateStatBuffMod(STAT_STAMINA); break;
+            case 0: p->HandleStatFlatModifier(UNIT_MOD_MANA, TOTAL_VALUE, f, apply); break;
+            case 1: p->HandleStatFlatModifier(UNIT_MOD_HEALTH, TOTAL_VALUE, f, apply); break;
+            case 3: p->HandleStatFlatModifier(UNIT_MOD_STAT_AGILITY, TOTAL_VALUE, f, apply); p->UpdateStatBuffMod(STAT_AGILITY); break;
+            case 4: p->HandleStatFlatModifier(UNIT_MOD_STAT_STRENGTH, TOTAL_VALUE, f, apply); p->UpdateStatBuffMod(STAT_STRENGTH); break;
+            case 5: p->HandleStatFlatModifier(UNIT_MOD_STAT_INTELLECT, TOTAL_VALUE, f, apply); p->UpdateStatBuffMod(STAT_INTELLECT); break;
+            case 6: p->HandleStatFlatModifier(UNIT_MOD_STAT_SPIRIT, TOTAL_VALUE, f, apply); p->UpdateStatBuffMod(STAT_SPIRIT); break;
+            case 7: p->HandleStatFlatModifier(UNIT_MOD_STAT_STAMINA, TOTAL_VALUE, f, apply); p->UpdateStatBuffMod(STAT_STAMINA); break;
             case 12: p->ApplyRatingMod(CR_DEFENSE_SKILL, v, apply); break;
             case 13: p->ApplyRatingMod(CR_DODGE, v, apply); break;
             case 14: p->ApplyRatingMod(CR_PARRY, v, apply); break;
@@ -2672,7 +2678,8 @@ namespace
         }
     }
 
-    // what the equipped heirlooms add at the player's level; re-applied only when it changes
+    // what the equipped heirlooms add at the player's level; re-applied only when it changes.
+    // The bonus goes in TOTAL_VALUE: BASE_VALUE is reset by the core on every level up, which cut the bonus to new minus old.
     void RefreshHeirlooms(Player* p)
     {
         std::vector<std::pair<uint32, int32>> want, old;
@@ -2827,7 +2834,6 @@ namespace
             sql << ", " << stT[i] << ", " << stV[i];
         sql << ")";
         WorldDatabase.DirectExecute("{}", sql.str());
-
         // the in-memory template, in place (existing copies of the item see it at once)
         auto& store = const_cast<ItemTemplateContainer&>(*sObjectMgr->GetItemTemplateStore());
         ItemTemplate& t = store[id];
@@ -2906,6 +2912,100 @@ namespace
                 Send(p, Join("ILR", f[0].Get<uint32>(), Clean(f[1].Get<std::string>(), 60), uint32(f[2].Get<uint8>()), f[3].Get<uint32>(), uint32(f[4].Get<uint8>())));
             } while (r->NextRow());
         Send(p, "ILE~0");
+    }
+
+    // IPATCH : run tools/items/make_item_patch.py so the game client knows the server's items
+    // (bag icon, weapon type). Needs the client Data folder on this machine (DevMenu.Items.ClientData).
+    void OpItemPatch(Player* p)
+    {
+        namespace fs = std::filesystem;
+        std::string data = sConfigMgr->GetOption<std::string>("DevMenu.Items.ClientData", "");
+        if (!data.empty() && !fs::is_directory(data))
+            return Err(p, "DevMenu.Items.ClientData is not a folder: " + data);
+        fs::path tool = sConfigMgr->GetOption<std::string>("DevMenu.Items.PatchTool", "");
+        if (tool.empty())   // the module's own copy, found from where this file was compiled
+            tool = fs::path(__FILE__).parent_path().parent_path() / "tools" / "items" / "make_item_patch.py";
+        if (!fs::exists(tool))
+            return Err(p, "Item patch tool not found: " + tool.string() + " (set DevMenu.Items.PatchTool)");
+        if (g_patchBusy.exchange(true))
+            return Err(p, "The item patch is already being made");
+
+        std::error_code ec;   // one folder per realm: two worldservers on one machine must not share items.tsv
+        fs::path dir = fs::temp_directory_path(ec) / ("devmenu_itempatch_" + std::to_string(sConfigMgr->GetOption<int32>("WorldServerPort", 8085)));
+        fs::create_directories(dir, ec);
+        fs::path rows = dir / "items.tsv", log = dir / "last_run.log";
+        {
+            std::ofstream f(rows, std::ios::binary);
+            for (auto const& [id, it] : *sObjectMgr->GetItemTemplateStore())
+                f << id << '\t' << it.Class << '\t' << it.SubClass << '\t' << it.SoundOverrideSubclass << '\t' << it.Material
+                  << '\t' << it.DisplayInfoID << '\t' << it.InventoryType << '\t' << it.Sheath << '\n';
+            if (!f)
+            {
+                g_patchBusy = false;
+                return Err(p, "Could not write " + rows.string());
+            }
+        }
+        std::string python = sConfigMgr->GetOption<std::string>("DevMenu.Items.Python", "");
+        if (python.empty())
+        {
+#ifdef _WIN32
+            // a real python.exe on PATH, else the py launcher; the WindowsApps "python" is often only the Store stub
+            python = "python";
+            std::string path = std::getenv("PATH") ? std::getenv("PATH") : "";
+            std::string found, launcher;
+            for (size_t s = 0, e; s <= path.size(); s = e + 1)
+            {
+                e = path.find(';', s);
+                if (e == std::string::npos)
+                    e = path.size();
+                fs::path d = path.substr(s, e - s);
+                if (d.empty())
+                    continue;
+                if (found.empty() && Lower(d.string()).find("windowsapps") == std::string::npos && fs::is_regular_file(d / "python.exe", ec))
+                    found = (d / "python.exe").string();
+                if (launcher.empty() && fs::is_regular_file(d / "py.exe", ec))
+                    launcher = (d / "py.exe").string();
+            }
+            if (!found.empty())
+                python = found;
+            else if (!launcher.empty())
+                python = launcher;
+#else
+            python = "python3";
+#endif
+        }
+        auto q = [](std::string const& s) { return "\"" + s + "\""; };
+        std::error_code cwdErr;
+        std::string here = fs::current_path(cwdErr).string();
+        std::string where = data.empty() ? "auto" : q(data);   // auto: the running game, the registry, folders near the server
+        std::string cmd = q(python) + " " + q(tool.string()) + " --data " + where + " --near " + q(here) + " --rows " + q(rows.string())
+            + " --server-dbc " + q((fs::absolute(sWorld->GetDataPath(), ec) / "dbc").string())
+            + " --first " + std::to_string(ITEM_FIRST) + " --wait 1800";
+        std::string name = sConfigMgr->GetOption<std::string>("DevMenu.Items.PatchName", "");
+        if (!name.empty())
+            cmd += " --patch-name " + q(name);
+        cmd += " > " + q(log.string()) + " 2>&1";
+#ifdef _WIN32
+        cmd = "\"" + cmd + "\"";   // cmd.exe strips one pair of outer quotes
+#endif
+        Ok(p, "Making the client item patch...");
+        std::thread([cmd, log, guid = p->GetGUID()]
+        {
+            int rc = std::system(cmd.c_str());
+            std::string line, last;
+            std::ifstream f(log);
+            while (std::getline(f, line))
+                if (line.find_first_not_of(" \r\t") != std::string::npos)
+                    last = line;
+            if (last.empty())
+                last = "Item patch tool did not run (is Python installed? DevMenu.Items.Python)";
+            LOG_INFO("module", "Dev menu: item patch: {}", last);
+            {
+                std::lock_guard<std::mutex> lock(g_queueLock);
+                g_patchDone.emplace_back(guid, (rc ? "!" : "") + last);
+            }
+            g_patchBusy = false;
+        }).detach();
     }
 
     // IGET~id : every field of an item made with the menu, to edit it
@@ -3074,51 +3174,42 @@ namespace
         Ok(p, what + ": " + std::to_string(given) + " items added");
     }
 
-    void LearnAllMounts(Player* p)
+    // every item of class Misc / subclass `sub` (5 mounts, 2 companions): look at all five spell slots, since generated
+    // retail items carry the mount / summon spell directly (slot 2) while stock items go through a learn effect (slot 1)
+    uint32 LearnCollectibles(Player* p, uint32 sub)
     {
         uint32 learned = 0;
         for (auto const& [id, it] : *sObjectMgr->GetItemTemplateStore())
         {
-            if (it.Class != ITEM_CLASS_MISC || it.SubClass != 5 || !it.Spells[0].SpellId)
+            if (it.Class != ITEM_CLASS_MISC || it.SubClass != sub)
                 continue;
-            SpellInfo const* si = sSpellMgr->GetSpellInfo(it.Spells[0].SpellId);
-            if (!si)
-                continue;
-            uint32 mountSpell = 0;
-            for (SpellEffectInfo const& e : si->Effects)
+            for (auto const& sp : it.Spells)
             {
-                if (e.Effect == SPELL_EFFECT_LEARN_SPELL && e.TriggerSpell)
-                    mountSpell = e.TriggerSpell;
-                else if (e.Effect == SPELL_EFFECT_APPLY_AURA && e.ApplyAuraName == SPELL_AURA_MOUNTED)
-                    mountSpell = si->Id;
-            }
-            if (mountSpell && !p->HasSpell(mountSpell) && sSpellMgr->GetSpellInfo(mountSpell))
-            {
-                p->learnSpell(mountSpell);
-                ++learned;
-            }
-        }
-        Ok(p, "Learned " + std::to_string(learned) + " mounts");
-    }
-
-    void LearnAllPets(Player* p)
-    {
-        uint32 learned = 0;
-        for (auto const& [id, it] : *sObjectMgr->GetItemTemplateStore())
-        {
-            if (it.Class != ITEM_CLASS_MISC || it.SubClass != 2 || !it.Spells[0].SpellId)   // 2 = companion pets
-                continue;
-            SpellInfo const* si = sSpellMgr->GetSpellInfo(it.Spells[0].SpellId);
-            if (!si)
-                continue;
-            for (SpellEffectInfo const& e : si->Effects)
-                if (e.Effect == SPELL_EFFECT_LEARN_SPELL && e.TriggerSpell && !p->HasSpell(e.TriggerSpell) && sSpellMgr->GetSpellInfo(e.TriggerSpell))
+                SpellInfo const* si = sp.SpellId > 0 ? sSpellMgr->GetSpellInfo(sp.SpellId) : nullptr;
+                if (!si)
+                    continue;
+                uint32 learn = 0;
+                for (SpellEffectInfo const& e : si->Effects)
                 {
-                    p->learnSpell(e.TriggerSpell);
+                    if (e.Effect == SPELL_EFFECT_LEARN_SPELL && e.TriggerSpell)
+                        learn = e.TriggerSpell;
+                    else if (!learn && ((e.Effect == SPELL_EFFECT_APPLY_AURA && e.ApplyAuraName == SPELL_AURA_MOUNTED) || (sub == 2 && e.Effect == SPELL_EFFECT_SUMMON)))
+                        learn = si->Id;
+                }
+                if (learn && !p->HasSpell(learn) && sSpellMgr->GetSpellInfo(learn))
+                {
+                    p->learnSpell(learn);
                     ++learned;
                 }
+            }
         }
-        Ok(p, "Learned " + std::to_string(learned) + " pets");
+        return learned;
+    }
+
+    void LearnAllMounts(Player* p)
+    {
+        uint32 m = LearnCollectibles(p, 5), c = LearnCollectibles(p, 2);
+        Ok(p, "Learned " + std::to_string(m) + " mounts and " + std::to_string(c) + " pets");
     }
 
     // REPSEARCH~text~page : factions with your standing
@@ -3147,6 +3238,8 @@ namespace
             Send(p, Join("RPR", hits[i].id, Clean(hits[i].name, 50), hits[i].st));
         Send(p, Join("RPE", total, page, pages));
     }
+
+    void CreateMyGuild(Player* p, std::string name);
 
     // ME~what~arg... : one-click GM helpers on your own character
     void OpMe(Player* p, std::vector<std::string> const& a)
@@ -3199,9 +3292,10 @@ namespace
             else if (k == "lang") RunCommand(p, ".learn all lang");
             else if (k == "skills") { p->UpdateSkillsToMaxSkillsForLevel(); Ok(p, "Skills raised to the maximum"); }
             else if (k == "mounts") LearnAllMounts(p);
-            else if (k == "pets") LearnAllPets(p);
+            else if (k == "pets") LearnAllMounts(p);
             else return Err(p, "Unknown learn option");
         }
+        else if (w == "guild") CreateMyGuild(p, S(a, 3));
         else if (w == "explore")
         {
             for (uint32 i = 0; i < PLAYER_EXPLORED_ZONES_SIZE; ++i)
@@ -3331,6 +3425,72 @@ namespace
     }
 
     // ICONSEARCH~icon~page : items (one per look) whose inventory icon is that texture; answers like ISEARCH
+    // ME~guild~name : makes a guild of that name with you as its leader (for characters that have none)
+    void CreateMyGuild(Player* p, std::string name)
+    {
+        std::string clean;
+        for (char ch : name)
+            if (std::isalpha(uint8(ch)) || ch == ' ')
+                clean += ch;
+        while (!clean.empty() && clean.back() == ' ')
+            clean.pop_back();
+        if (p->GetGuild())
+            return Err(p, "You are already in the guild " + p->GetGuild()->GetName());
+        if (clean.size() < 2 || clean.size() > 24)
+            return Err(p, "Guild names are 2 to 24 letters");
+        if (sGuildMgr->GetGuildByName(clean))
+            return Err(p, "A guild called " + clean + " already exists");
+        Guild* g = new Guild();
+        if (!g->Create(p, clean))
+        {
+            delete g;
+            return Err(p, "Could not create the guild");
+        }
+        sGuildMgr->AddGuild(g);
+        Ok(p, "Guild '" + clean + "' created, you lead it");
+    }
+
+    // wearable items for the "anything" slot: no bags, ammo or quivers, and no potions / quest items (InventoryType 0)
+    bool FitsSlot(ItemTemplate const& it, uint32 slot)
+    {
+        std::set<uint32> const& t = SLOT_TYPES[std::min<uint32>(slot, uint32(SLOT_TYPES.size() - 1))];
+        if (!t.empty())
+            return t.count(it.InventoryType) != 0;
+        return it.InventoryType != INVTYPE_NON_EQUIP && it.InventoryType != INVTYPE_BAG && it.InventoryType != INVTYPE_AMMO && it.InventoryType != INVTYPE_QUIVER;
+    }
+
+    // ICONUSE~page~slot : the icons (lower-case file names) of the looks of wearable items that fit the slot, 12 per
+    // message. The icon window shows only these: the game takes the icon from the item's look, and a look from
+    // another slot (or from a potion) would not work on the new item.
+    void OpIconUse(Player* p, std::vector<std::string> const& a)
+    {
+        static std::map<uint32, std::vector<std::string>> cache;
+        uint32 page = U(a, 2), per = 12, slot = std::min<uint32>(U(a, 3, 14), uint32(SLOT_TYPES.size() - 1));
+        std::vector<std::string>& names = cache[slot];
+        if (!page || names.empty())
+        {
+            std::set<uint32> looks;
+            for (auto const& [id, it] : *sObjectMgr->GetItemTemplateStore())
+                if (it.DisplayInfoID && FitsSlot(it, slot))
+                    looks.insert(it.DisplayInfoID);
+            std::set<std::string> out;
+            for (uint32 d : looks)
+                if (ItemDisplayInfoEntry const* e = sItemDisplayInfoStore.LookupEntry(d))
+                    if (e->inventoryIcon && *e->inventoryIcon)
+                    {
+                        std::string n = Lower(e->inventoryIcon);
+                        size_t c = n.find_last_of("\\/");
+                        out.insert(c == std::string::npos ? n : n.substr(c + 1));
+                    }
+            names.assign(out.begin(), out.end());
+        }
+        uint32 pages = std::max<uint32>(1, (uint32(names.size()) + per - 1) / per);
+        std::string row;
+        for (uint32 i = page * per; i < std::min<uint32>(uint32(names.size()), (page + 1) * per); ++i)
+            row += (row.empty() ? "" : ",") + names[i];
+        Send(p, Join("ICU", page, pages, row.empty() ? "-" : row, slot));
+    }
+
     void OpIconSearch(Player* p, std::vector<std::string> const& a)
     {
         auto base = [](std::string s)
@@ -3340,7 +3500,7 @@ namespace
             return c == std::string::npos ? s : s.substr(c + 1);
         };
         std::string icon = base(S(a, 2));
-        uint32 page = U(a, 3), per = 30;
+        uint32 page = U(a, 3), per = 30, slot = U(a, 4, 14);
         std::set<uint32> good;
         for (uint32 i = 0; i < sItemDisplayInfoStore.GetNumRows(); ++i)
             if (ItemDisplayInfoEntry const* e = sItemDisplayInfoStore.LookupEntry(i))
@@ -3348,7 +3508,7 @@ namespace
                     good.insert(e->ID);
         std::map<uint32, ItemTemplate const*> byLook;
         for (auto const& [id, it] : *sObjectMgr->GetItemTemplateStore())
-            if (good.count(it.DisplayInfoID))
+            if (good.count(it.DisplayInfoID) && FitsSlot(it, slot))
             {
                 auto f = byLook.find(it.DisplayInfoID);
                 if (f == byLook.end() || it.ItemId < f->second->ItemId)
@@ -3630,8 +3790,10 @@ namespace
         if (op == "ILIST") return OpItemList(p);
         if (op == "IGET") return OpItemGet(p, a);
         if (op == "IGIVE") return OpItemGive(p, a);
+        if (op == "IPATCH") return OpItemPatch(p);
         if (op == "ME") return OpMe(p, a);
         if (op == "ICONSEARCH") return OpIconSearch(p, a);
+        if (op == "ICONUSE") return OpIconUse(p, a);
         if (op == "REPSEARCH") return OpRepSearch(p, a);
         if (op == "MORSEARCH") return OpMorphSearch(p, a);
         if (op == "MORPH") return OpMorph(p, a);
@@ -3745,11 +3907,15 @@ public:
     // between map updates: safe to change templates, reload quests/vendors/gossip, spawn and move things
     void OnUpdate(uint32 /*diff*/) override
     {
-        std::vector<std::pair<ObjectGuid, std::string>> work;
+        std::vector<std::pair<ObjectGuid, std::string>> work, patched;
         {
             std::lock_guard<std::mutex> lock(g_queueLock);
             work.swap(g_queue);
+            patched.swap(g_patchDone);
         }
+        for (auto const& [guid, msg] : patched)
+            if (Player* player = ObjectAccessor::FindPlayer(guid))
+                Send(player, Join(msg.rfind('!', 0) == 0 ? "ER" : "OK", Clean(msg.substr(msg.rfind('!', 0) == 0), 400)));   // room for a file path
         for (auto const& [guid, payload] : work)
         {
             Player* player = ObjectAccessor::FindPlayer(guid);
