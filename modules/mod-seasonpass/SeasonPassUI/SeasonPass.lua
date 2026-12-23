@@ -6,9 +6,8 @@
 local BP = {
     points = 0, tier = 0, claimed = 0, claimedEpic = 0,
     perTier = BP_TIER_COST or 100, maxTier = BP_MAX_TIER or 100,
-    weekend = 0, prestige = 0, streak = 0, pity = 0, welcomed = 1, page = 1,
-    prestigeEnabled = 0,
-    renown = 0, renownPoints = 0, renownPer = 100,
+    weekend = 0, streak = 0, pity = 0, welcomed = 1, page = 1,
+    renown = 0, renownPoints = 0, renownPer = 100, renownShards = 0, renownReward = 25,
     supply = nil,
     weekly = {}, rerollFree = 0,
     ach = {},
@@ -16,7 +15,7 @@ local BP = {
 }
 
 local lastTier = nil
-local lastPrestige = nil
+local lastRenown = nil
 
 local CELLS_PER_PAGE = 10
 local NUM_PAGES = math.ceil(BP.maxTier / CELLS_PER_PAGE)
@@ -90,12 +89,12 @@ banner:SetScript("OnUpdate", function(self, elapsed)
     end
 end)
 
-local function TierFanfare(newTier, isPrestige)
+local function TierFanfare(level, isRenown)
     PlaySoundFile("Sound\\Interface\\LevelUp.wav")
-    if isPrestige then
-        bannerText:SetText("|cffFF8800" .. string.format(BPL("fanfare_prestige"), newTier) .. "|r")
+    if isRenown then
+        bannerText:SetText("|cff88CCFF" .. string.format(BPL("fanfare_renown"), level) .. "|r")
     else
-        bannerText:SetText("|cffFFD700" .. string.format(BPL("fanfare"), newTier) .. "|r")
+        bannerText:SetText("|cffFFD700" .. string.format(BPL("fanfare"), level) .. "|r")
     end
     bannerTime = 0
     banner:SetAlpha(1)
@@ -245,7 +244,7 @@ for i = 1, 11 do
 end
 local cRewards, cWeekly, cSet, cEvents, cAch, cChar, cShop =
     contents[1], contents[2], contents[4], contents[5], contents[6], contents[7], contents[9]
-local cPara = contents[11]
+local cRenown = contents[11]
 
 -- ===========================================================================
 --  TAB 1: Belohnungen
@@ -942,7 +941,9 @@ achSub:SetPoint("TOP", achHead, "BOTTOM", 0, -2)
 
 local achRows = {}
 local achIds = {}
-for id in pairs(BP_ACH or {}) do table.insert(achIds, id) end
+for id, def in pairs(BP_ACH or {}) do
+    if def.kind ~= 8 then table.insert(achIds, id) end -- 8: prestige, which this server does not use
+end
 table.sort(achIds)
 
 for idx, id in ipairs(achIds) do
@@ -1024,24 +1025,6 @@ local function RefreshAch()
     achSub:SetText(string.format(BPL("ach_sub"), doneCount, #achRows))
 end
 
-StaticPopupDialogs["BP_PRESTIGE_CONFIRM"] = {
-    text = "?",
-    button1 = YES,
-    button2 = NO,
-    OnAccept = function() SendChatMessage(".bp prestige ja", "SAY") end,
-    timeout = 0,
-    whileDead = 1,
-    hideOnEscape = 1,
-}
-
--- Prestige gehört ans Ende des Belohnungspfads (erscheint im Belohnungen-Tab)
-local prestigeBtn = SK.Button(cRewards, 170, 28, nil, 12)
-prestigeBtn:SetPoint("BOTTOM", 255, 61)
-prestigeBtn:SetScript("OnClick", function()
-    StaticPopupDialogs["BP_PRESTIGE_CONFIRM"].text = BPL("prestige_confirm")
-    StaticPopup_Show("BP_PRESTIGE_CONFIRM")
-end)
-
 -- ===========================================================================
 --  TAB 7: Charakter — Werte & Saison-Statistiken
 -- ===========================================================================
@@ -1121,7 +1104,7 @@ function BP_RefreshChar()
     local function ach(id) return BP.ach[id] or 0 end
     set(1, "cs_points", BP.points)
     set(2, "cs_tier", BP.tier .. " / " .. BP.maxTier)
-    set(3, "cs_prestige", BP.prestige)
+    set(3, "cs_renown", BP.renown)
     set(4, "cs_streak", BP.streak)
     set(5, "cs_crates", ach(23))
     set(6, "cs_boss", ach(8))
@@ -1233,7 +1216,6 @@ local function RefreshExtras()
             b.shopSlot = nil
         end
     end
-    if BP.prestigeEnabled == 1 and BP.tier >= BP.maxTier then prestigeBtn:Enable() else prestigeBtn:Disable() end
 end
 
 shopPrev:SetScript("OnClick", function()
@@ -1248,95 +1230,72 @@ shopNext:SetScript("OnClick", function()
 end)
 
 -- ===========================================================================
---  TAB 11: Traumschmiede (Prestige-Pfad) — Punkte frei verteilen
+--  TAB 11: Renown — the levels after the last tier, what they paid and how to earn them
 -- ===========================================================================
-local pgUI = { rows = {}, per = { 1, 1, 2, 2, 1, 1, 1, 1 },
-    icons = { "Ability_Warrior_InnerRage", "Spell_Arcane_ArcaneTorrent", "Spell_Fire_SelfDestruct",
-              "Ability_Creature_Poison_06", "Spell_Holy_BlessingOfStamina", "Spell_Holy_MagicalSentry",
-              "Spell_Holy_FlashHeal", "INV_Misc_Book_07" } }
-
-pgUI.head = cPara:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-pgUI.head:SetPoint("TOP", 0, -118)
-pgUI.sub = cPara:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-pgUI.sub:SetPoint("TOP", 0, -140)
-pgUI.info = cPara:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-pgUI.info:SetPoint("BOTTOM", 0, 52)
-pgUI.info:SetWidth(620)
-
-for i = 1, 8 do
-    local col = (i - 1) % 2
-    local rowN = math.floor((i - 1) / 2)
-    local row = CreateFrame("Frame", nil, cPara)
-    row:SetWidth(330)
-    row:SetHeight(56)
-    row:SetPoint("TOPLEFT", 55 + col * 350, -166 - rowN * 62)
-    local icon = row:CreateTexture(nil, "ARTWORK")
-    icon:SetWidth(30)
-    icon:SetHeight(30)
-    icon:SetPoint("TOPLEFT", 0, -6)
-    icon:SetTexture("Interface\\Icons\\" .. pgUI.icons[i])
-    icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-    row.name = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    row.name:SetPoint("TOPLEFT", 38, -2)
-    row.desc = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.desc:SetPoint("TOPLEFT", 38, -18)
-    row.pts = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    row.pts:SetPoint("TOPLEFT", 38, -34)
-    local plus = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
-    plus:SetWidth(26)
-    plus:SetHeight(22)
-    plus:SetPoint("TOPRIGHT", 0, -14)
-    plus:SetText("+")
-    plus:SetScript("OnClick", function()
-        PlaySound("igMainMenuOptionCheckBoxOn")
-        SendChatMessage(".bp paragon " .. i, "SAY")
-    end)
-    row.plus = plus
-    pgUI.rows[i] = row
+local rnUI = {}
+rnUI.head = cRenown:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+rnUI.head:SetPoint("TOP", 0, -120)
+rnUI.level = SK.Label(cRenown, 34, ES.GOLD)
+rnUI.level:SetPoint("TOP", 0, -142)
+rnUI.bar = CreateFrame("StatusBar", nil, cRenown)
+rnUI.bar:SetWidth(520)
+rnUI.bar:SetHeight(16)
+rnUI.bar:SetPoint("TOP", 0, -186)
+rnUI.bar:SetStatusBarTexture(ES.WHITE)
+rnUI.bar:SetStatusBarColor(ES.GOLD_DIM[1], ES.GOLD_DIM[2], ES.GOLD_DIM[3])
+ES.Solid(rnUI.bar, "BACKGROUND", { 0, 0, 0 }, 0.6):SetAllPoints()
+ES.Border(rnUI.bar, ES.GOLD_DIM, 0.9)
+rnUI.barText = SK.Label(rnUI.bar, 11, ES.TEXT)
+rnUI.barText:SetPoint("CENTER", 0, 0)
+rnUI.facts = {}
+for i = 1, 3 do
+    local value = SK.Label(cRenown, 18, ES.GOLD)
+    value:SetPoint("TOP", (i - 2) * 220, -216)
+    local label = SK.Label(cRenown, 11, ES.MUTED)
+    label:SetPoint("TOP", value, "BOTTOM", 0, -3)
+    rnUI.facts[i] = { value = value, label = label }
 end
+rnUI.howHead = cRenown:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+rnUI.howHead:SetPoint("TOP", 0, -268)
+rnUI.how = SK.Label(cRenown, 11, ES.MUTED)
+rnUI.how:SetPoint("TOP", 0, -286)
+rnUI.how:SetWidth(660)
+rnUI.sources = {}
+for i = 1, 14 do
+    local x, y = 60 + ((i - 1) % 2) * 340, -324 - math.floor((i - 1) / 2) * 19
+    local label = SK.Label(cRenown, 12, ES.TEXT)
+    label:SetPoint("TOPLEFT", x, y)
+    local points = SK.Label(cRenown, 12, ES.GOLD)
+    points:SetPoint("TOPRIGHT", cRenown, "TOPLEFT", x + 300, y)
+    rnUI.sources[i] = { label = label, points = points }
+end
+rnUI.bonus = SK.Label(cRenown, 11, ES.MUTED)
+rnUI.bonus:SetPoint("TOP", 0, -470)
+rnUI.bonus:SetWidth(660)
 
-StaticPopupDialogs["BP_PARAGON_RESET"] = {
-    text = "?", button1 = YES, button2 = NO,
-    OnAccept = function() SendChatMessage(".bp paragon reset", "SAY") end,
-    timeout = 0, whileDead = 1, hideOnEscape = 1,
-}
-
-pgUI.reset = CreateFrame("Button", nil, cPara, "UIPanelButtonTemplate")
-pgUI.reset:SetWidth(180)
-pgUI.reset:SetHeight(22)
-pgUI.reset:SetPoint("BOTTOM", 0, 78)
-pgUI.reset:SetScript("OnClick", function()
-    StaticPopupDialogs["BP_PARAGON_RESET"].text = BPL("pg_reset_confirm")
-    StaticPopup_Show("BP_PARAGON_RESET")
-end)
-
-local function RefreshParaTab()
-    local pg = BP.pg or { prestige = BP.prestige or 0, max = 300, free = 0, cap = 50, mob = 1,
-                          s = { 0, 0, 0, 0, 0, 0, 0, 0 } }
-    if pg.max == 0 then
-        pgUI.head:SetText(BPL("pg_disabled_head"))
-        pgUI.sub:SetText(BPL("pg_disabled_sub"))
-        pgUI.info:SetText("")
-        pgUI.reset:Disable()
-        for i = 1, 8 do
-            pgUI.rows[i].plus:Disable()
-        end
-        return
+local function RefreshRenownTab()
+    local open = BP.tier >= BP.maxTier
+    rnUI.head:SetText(BPL("rn_head"))
+    rnUI.level:SetText(string.format(BPL("rn_level"), BP.renown))
+    rnUI.bar:SetMinMaxValues(0, BP.renownPer)
+    rnUI.bar:SetValue(open and BP.renownPoints or 0)
+    rnUI.barText:SetText(open
+        and string.format(BPL("rn_progress"), BP.renownPoints, BP.renownPer, BP.renown + 1)
+        or string.format(BPL("rn_locked"), BP.maxTier, BP.tier))
+    local values = { BP.renownReward, BP.renownShards,
+        open and (BP.renownPer - BP.renownPoints) or (BP.maxTier * BP.perTier - BP.points) }
+    for i, fact in ipairs(rnUI.facts) do
+        fact.value:SetText(values[i])
+        fact.label:SetText(BPL(i == 3 and not open and "rn_fact3_locked" or "rn_fact" .. i))
     end
-    pgUI.head:SetText(BPL("pg_head"))
-    pgUI.sub:SetText(string.format(BPL("pg_sub"), pg.prestige, pg.max, pg.free))
-    pgUI.info:SetText("|cff888888" .. string.format(BPL("pg_info"), pg.mob) .. "|r")
-    pgUI.reset:Enable()
-    pgUI.reset:SetText(BPL("pg_reset"))
-    for i = 1, 8 do
-        local row = pgUI.rows[i]
-        local pts = pg.s[i] or 0
-        row.name:SetText("|cffFFD700" .. BPL("pg_stat" .. i) .. "|r")
-        row.desc:SetText(string.format(BPL("pg_desc" .. i), pgUI.per[i]))
-        row.pts:SetText(string.format(BPL("pg_pts"), pts, pg.cap)
-            .. "   " .. string.format(BPL("pg_eff"), pts * pgUI.per[i]))
-        if pg.free > 0 and pts < pg.cap then row.plus:Enable() else row.plus:Disable() end
+    rnUI.howHead:SetText(BPL("rn_how_head"))
+    rnUI.how:SetText(string.format(BPL("rn_how"), BP.maxTier, BP.renownPer))
+    for i, row in ipairs(rnUI.sources) do
+        local source = BP_POINT_SOURCES[i]
+        row.label:SetText(source and source[1] or "")
+        row.points:SetText(source and source[2] or "")
     end
+    rnUI.bonus:SetText(BPL("rn_bonus"))
 end
 
 -- ===========================================================================
@@ -1376,7 +1335,6 @@ function SeasonPass_ApplyTexts()
     for i, tab in pairs(tabs) do
         tab:SetText(BPL("tab" .. i))
     end
-    prestigeBtn:SetText(BPL("prestige_btn"))
     shopLabel:SetText(BPL("shop_head"))
     weeklyHead:SetText(BPL("weekly_head"))
     weeklySub:SetText(BPL("weekly_sub"))
@@ -1414,21 +1372,12 @@ end
 -- ===========================================================================
 RefreshAll = function()
     local into
-    if (BP.prestige or 0) > 0 then
-        -- Prestige-Modus: jede volle Leiste = +1 Prestige
-        into = math.min(BP.points, BP.perTier)
-        bar:SetStatusBarColor(1, 0.60, 0.20)
-        SK.tierLabel:SetText("PRESTIGE")
-        SK.tier:SetText(BP.prestige)
-        barText:SetText(string.format(BPL("bar_prestige"),
-            BP.prestige, (BP.pg and BP.pg.max) or 300, into, BP.perTier))
-    elseif BP.tier >= BP.maxTier then
-        into = BP.perTier
+    if BP.tier >= BP.maxTier then
+        into = BP.renownPoints * BP.perTier / BP.renownPer
         bar:SetStatusBarColor(ES.GOLD[1], ES.GOLD[2], ES.GOLD[3])
-        SK.tierLabel:SetText("TIER")
-        SK.tier:SetText(BP.tier)
-        local capKey = BP.prestigeEnabled == 1 and "bar_max" or "bar_max_no_prestige"
-        barText:SetText(string.format(BPL(capKey), BP.maxTier))
+        SK.tierLabel:SetText("RENOWN")
+        SK.tier:SetText(BP.renown)
+        barText:SetText(string.format(BPL("renown_bar"), BP.renown, BP.renownPoints, BP.renownPer))
     else
         into = BP.points - BP.tier * BP.perTier
         bar:SetStatusBarColor(ES.GOLD[1], ES.GOLD[2], ES.GOLD[3])
@@ -1449,13 +1398,6 @@ RefreshAll = function()
     local bits = {}
     table.insert(bits, "|cffFFD700" .. string.format(BPL("info_points"), BP.points) .. "|r")
     table.insert(bits, "|cff66CCFF" .. string.format(BPL("info_shards"), GetItemCount(BP_CURRENCY) or 0) .. "|r")
-    if BP.prestige > 0 then
-        table.insert(bits, "|cffFF8800" .. string.format(BPL("info_prestige"), BP.prestige) .. "|r")
-    end
-    if BP.renown > 0 or BP.renownPoints > 0 then
-        table.insert(bits, "|cff88CCFF" .. string.format(BPL("info_renown"),
-            BP.renown, BP.renownPoints, BP.renownPer) .. "|r")
-    end
     if BP.streak > 1 then
         table.insert(bits, "|cff88FF88" .. string.format(BPL("info_streak"), BP.streak) .. "|r")
     end
@@ -1471,7 +1413,7 @@ RefreshAll = function()
     RefreshAch()
     RefreshExtras()
     BP_RefreshChar()
-    RefreshParaTab()
+    RefreshRenownTab()
 
     if SeasonPassHUD_Update then
         SeasonPassHUD_Update(BP)
@@ -1555,14 +1497,10 @@ listener:SetScript("OnEvent", function(_, _, msg)
         "^BPSYNC:(%d+):(%d+):(%d+):(%d+):(%d+):(%d+):(%d+):(%d+):(%d+):(%d+):(%d+)")
     if p then
         local newTier = tonumber(t)
-        local newPrestige = tonumber(pr)
-        if lastPrestige and newPrestige > lastPrestige then
-            TierFanfare(newPrestige, true)
-        elseif lastTier and newTier > lastTier then
+        if lastTier and newTier > lastTier then
             TierFanfare(newTier)
         end
         lastTier = newTier
-        lastPrestige = newPrestige
         BP.points      = tonumber(p)
         BP.tier        = newTier
         BP.claimed     = tonumber(cf)
@@ -1570,7 +1508,6 @@ listener:SetScript("OnEvent", function(_, _, msg)
         BP.perTier     = tonumber(per)
         BP.maxTier     = tonumber(mx)
         BP.weekend     = tonumber(wk)
-        BP.prestige    = tonumber(pr)
         BP.streak      = tonumber(st)
         BP.pity        = tonumber(pity)
         BP.welcomed    = tonumber(wel)
@@ -1579,18 +1516,17 @@ listener:SetScript("OnEvent", function(_, _, msg)
         return
     end
 
-    local pe = string.match(msg, "^BPPRESTIGE:([01])$")
-    if pe then
-        BP.prestigeEnabled = tonumber(pe)
-        RefreshAll()
-        return
-    end
-
-    local rn, rp, rper = string.match(msg, "^BPRENOWN:(%d+):(%d+):(%d+)")
+    local rn, rp, rper, rtotal, reach = string.match(msg, "^BPRENOWN:(%d+):(%d+):(%d+):(%d+):(%d+)")
     if rn then
         BP.renown = tonumber(rn)
+        if lastRenown and BP.renown > lastRenown then
+            TierFanfare(BP.renown, true)
+        end
+        lastRenown = BP.renown
         BP.renownPoints = tonumber(rp)
         BP.renownPer = tonumber(rper)
+        BP.renownShards = tonumber(rtotal)
+        BP.renownReward = tonumber(reach)
         if frame:IsShown() then
             RefreshAll()
         elseif SeasonPassHUD_Update then
@@ -1640,20 +1576,6 @@ listener:SetScript("OnEvent", function(_, _, msg)
             BPScanTip:SetHyperlink("item:" .. BP.fish.id)
         end
         if frame:IsShown() then RefreshWeekly() end
-        return
-    end
-
-    local pgRest = string.match(msg, "^BPPG:(.*)")
-    if pgRest then
-        local v = {}
-        for n in string.gmatch(pgRest, "%d+") do
-            table.insert(v, tonumber(n))
-        end
-        if v[13] then
-            BP.pg = { prestige = v[1], max = v[2], free = v[3], cap = v[4], mob = v[5], s = {} }
-            for i = 1, 8 do BP.pg.s[i] = v[5 + i] end
-            if frame:IsShown() then RefreshParaTab() end
-        end
         return
     end
 

@@ -25,6 +25,21 @@ namespace SeasonPass
     // The Dream Path speaks English only; GetLang always answers 1 (the old German texts are never chosen).
     uint8  GetLang(Player* player);
 
+    // Where Dreamshards drop outside the Dream Path itself; amounts are the SeasonPass.Shards.* settings.
+    enum ShardSource : uint8
+    {
+        SHARDS_DAILY_QUEST,
+        SHARDS_WEEKLY_QUEST,
+        SHARDS_BATTLEGROUND_WIN,
+        SHARDS_BATTLEGROUND_LOSS,
+        SHARDS_ARENA_WIN,
+        SHARDS_DUNGEON_BOSS,
+        SHARDS_RAID_BOSS,
+        SHARDS_MANASTORM,
+        SHARD_SOURCES
+    };
+    void   GiveShards(Player* player, ShardSource source); // does nothing for bots and offline (null) players
+
     // Season currency and the Hero set token (tools/dream_path.py)
     uint32 const ITEM_DREAMSHARD = 900200;
     uint32 const ITEM_SIGIL      = 900201;

@@ -617,6 +617,11 @@ def icon_files():
     return out
 
 
+def addon_files():
+    """The Dream Path window: this archive outranks the older ones that carry a copy of it."""
+    return {f"Interface\\AddOns\\SeasonPassUI\\{p.name}": p.read_bytes() for p in (MODULE / "SeasonPassUI").iterdir()}
+
+
 def with_strings(pool, texts):
     """Appends texts to a string pool; returns the new pool and their offsets."""
     pool, offsets = bytearray(pool), []
@@ -683,7 +688,7 @@ def stage(args):
     sys.path.insert(0, str(MODULE.parents[1] / "tools"))
     import cars_mount_pack
     storm = cars_mount_pack.Storm(STORM_DLL)
-    files = icon_files()
+    files = {**icon_files(), **addon_files()}
     storm.create_archive(args.out / ARCHIVE, files)
     handle = storm.open_archive(args.out / ARCHIVE)
     for name, blob in files.items():

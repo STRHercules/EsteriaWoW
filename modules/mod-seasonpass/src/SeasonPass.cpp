@@ -10,6 +10,8 @@
 #include "SeasonPass.h"
 
 #include "ScriptMgr.h"
+#include "AllBattlegroundScript.h"
+#include "Battleground.h"
 #include "Player.h"
 #include "Creature.h"
 #include "Chat.h"
@@ -112,6 +114,7 @@ namespace
         uint32 fishCount    = 0;  // heutige Fänge
         uint32 renown       = 0;
         uint32 renownPoints = 0;
+        uint32 renownShards = 0; // Dreamshards Renown has paid so far this season
         bool   loaded       = false;
         bool   isBot        = false;
         std::unordered_map<ObjectGuid::LowType, uint32> pvpVictims;
@@ -151,6 +154,7 @@ namespace
     bool   g_lvlChestEnable   = true;
     uint32 g_chestGoldPer10   = 50000;
     uint32 const RENOWN_SHARDS = 25;   // Dreamshards per Dream Renown level
+    uint32 g_shards[SeasonPass::SHARD_SOURCES] = { };
     bool   g_internalPrestigeEnable = false;
     bool   g_internalParagonEnable = false;
     bool   g_prestigeMobScalingEnable = false;
@@ -316,11 +320,12 @@ namespace
     {
         CharacterDatabase.Execute(
             "REPLACE INTO character_seasonpass (guid, season, points, claimed_tier, claimed_epic, last_daily, streak, prestige, xprate, lang, chest_pity, welcomed, hardcore, supply_day, start_rune, "
-            "fish_day, fish_count, renown, renown_points) "
-            "VALUES ({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})",
+            "fish_day, fish_count, renown, renown_points, renown_shards) "
+            "VALUES ({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})",
             player->GetGUID().GetCounter(), d.season, d.points, d.claimedTier, d.claimedEpic,
             d.lastDailyDay, d.streak, d.prestige, d.xpRate, d.lang, d.chestPity, d.welcomed ? 1 : 0,
-            d.hardcore, d.supplyDay, d.startRune, d.fishDay, d.fishCount, d.renown, d.renownPoints);
+            d.hardcore, d.supplyDay, d.startRune, d.fishDay, d.fishCount, d.renown, d.renownPoints,
+            d.renownShards);
     }
 
     BPData& GetData(Player* player)
@@ -338,7 +343,7 @@ namespace
             d.season = g_season;
             if (QueryResult result = CharacterDatabase.Query(
                     "SELECT points, claimed_tier, claimed_epic, last_daily, streak, prestige, xprate, lang, chest_pity, welcomed, hardcore, supply_day, start_rune, "
-                    "fish_day, fish_count, renown, renown_points "
+                    "fish_day, fish_count, renown, renown_points, renown_shards "
                     "FROM character_seasonpass WHERE guid = {} AND season = {}",
                     player->GetGUID().GetCounter(), g_season))
             {
@@ -362,6 +367,7 @@ namespace
                 d.fishCount    = f[14].Get<uint32>();
                 d.renown       = f[15].Get<uint32>();
                 d.renownPoints = f[16].Get<uint32>();
+                d.renownShards = f[17].Get<uint32>();
             }
             d.loaded = true;
         }
@@ -532,7 +538,7 @@ namespace
     {
         BPData& d = GetData(player);
         ChatHandler(player->GetSession()).PSendSysMessage(
-            "BPRENOWN:{}:{}:{}", d.renown, d.renownPoints, g_pointsPerTier);
+            "BPRENOWN:{}:{}:{}:{}:{}", d.renown, d.renownPoints, g_pointsPerTier, d.renownShards, RENOWN_SHARDS);
     }
 }
 
@@ -685,6 +691,10 @@ namespace SeasonPass
         else
             d.points = static_cast<uint32>(total);
 
+        // Every Dream Renown level past tier 100 pays Dreamshards.
+        uint32 const renownShards = static_cast<uint32>(std::min<uint64>(completedRenown, 1000)) * RENOWN_SHARDS;
+        d.renownShards += renownShards;
+
         uint32 newTier = TierFromPoints(d.points);
         SaveData(player, d);
 
@@ -701,9 +711,7 @@ namespace SeasonPass
         }
         if (completedRenown > 0)
         {
-            // Every Dream Renown level past tier 100 pays Dreamshards.
-            GrantItemOrMail(player, SeasonPass::ITEM_DREAMSHARD,
-                static_cast<uint32>(std::min<uint64>(completedRenown, 1000)) * RENOWN_SHARDS);
+            GrantItemOrMail(player, SeasonPass::ITEM_DREAMSHARD, renownShards);
             ChatHandler(player->GetSession()).PSendSysMessage(
                 T(player, "|cffFFD700[Traumpfad]|r Traumruhm |cff00FF00{}|r erreicht! ({})",
                           "|cffFFD700[Dream Path]|r Dream Renown |cff00FF00{}|r reached! ({})"),
@@ -711,6 +719,12 @@ namespace SeasonPass
         }
         if (newTier != oldTier || completedRenown > 0 || d.renownPoints != oldRenownPoints)
             SendSync(player);
+    }
+
+    void GiveShards(Player* player, ShardSource source)
+    {
+        if (g_shards[source] && IsTracked(player))
+            GrantItemOrMail(player, ITEM_DREAMSHARD, g_shards[source]);
     }
 
     // The Dream Path's chests are Dream Crates now: an item opened with a Dream Key in the Crates window.
@@ -765,6 +779,16 @@ public:
         g_weekendXP      = sConfigMgr->GetOption<uint32>("SeasonPass.Weekend.XPPercent", 150);
         g_zoneEventMult  = sConfigMgr->GetOption<uint32>("SeasonPass.ZoneEvent.PointsPercent", 200);
         g_chestEnable    = sConfigMgr->GetOption<bool>("SeasonPass.Chest.Enable", true);
+        g_shards[SeasonPass::SHARDS_DAILY_QUEST] = sConfigMgr->GetOption<uint32>("SeasonPass.Shards.DailyQuest", 2);
+        g_shards[SeasonPass::SHARDS_WEEKLY_QUEST] = sConfigMgr->GetOption<uint32>("SeasonPass.Shards.WeeklyQuest", 10);
+        g_shards[SeasonPass::SHARDS_BATTLEGROUND_WIN] =
+            sConfigMgr->GetOption<uint32>("SeasonPass.Shards.BattlegroundWin", 5);
+        g_shards[SeasonPass::SHARDS_BATTLEGROUND_LOSS] =
+            sConfigMgr->GetOption<uint32>("SeasonPass.Shards.BattlegroundLoss", 1);
+        g_shards[SeasonPass::SHARDS_ARENA_WIN] = sConfigMgr->GetOption<uint32>("SeasonPass.Shards.ArenaWin", 3);
+        g_shards[SeasonPass::SHARDS_DUNGEON_BOSS] = sConfigMgr->GetOption<uint32>("SeasonPass.Shards.DungeonBoss", 2);
+        g_shards[SeasonPass::SHARDS_RAID_BOSS] = sConfigMgr->GetOption<uint32>("SeasonPass.Shards.RaidBoss", 5);
+        g_shards[SeasonPass::SHARDS_MANASTORM] = sConfigMgr->GetOption<uint32>("SeasonPass.Shards.ManastormStage", 2);
         g_chestKillPct   = sConfigMgr->GetOption<uint32>("SeasonPass.Chest.DropChanceKillPct", 2);
         g_chestElitePct  = sConfigMgr->GetOption<uint32>("SeasonPass.Chest.DropChanceElitePct", 10);
         g_chestBossPct   = sConfigMgr->GetOption<uint32>("SeasonPass.Chest.DropChanceBossPct", 100);
@@ -914,13 +938,17 @@ public:
             g_cache.erase(player->GetGUID().GetCounter());
     }
 
-    void OnPlayerCompleteQuest(Player* player, Quest const* /*quest*/) override
+    void OnPlayerCompleteQuest(Player* player, Quest const* quest) override
     {
         if (!SeasonPass::IsTracked(player))
             return;
         uint32 pts = g_ptsQuest * MutatorMult(0) / 100;
         SeasonPass::AddPoints(player, pts, T(player, "Quest abgeschlossen", "Quest completed"));
         SeasonPass::WeeklyProgress(player, SeasonPass::WK_QUESTS, 1);
+        if (quest->IsDaily())
+            SeasonPass::GiveShards(player, SeasonPass::SHARDS_DAILY_QUEST);
+        else if (quest->IsWeekly())
+            SeasonPass::GiveShards(player, SeasonPass::SHARDS_WEEKLY_QUEST);
     }
 
     void OnPlayerLevelChanged(Player* player, uint8 oldlevel) override
@@ -1712,8 +1740,48 @@ public:
     }
 };
 
+// Everyone in the instance is paid for a boss, whoever (a pet, a bot) lands the killing blow.
+class SeasonPassBossShards : public UnitScript
+{
+public:
+    SeasonPassBossShards() : UnitScript("SeasonPassBossShards", true, { UNITHOOK_ON_UNIT_DEATH }) { }
+
+    void OnUnitDeath(Unit* unit, Unit* /*killer*/) override
+    {
+        Creature* boss = unit->ToCreature();
+        // Manastorm turns its creatures' loot off and pays per cleared stage instead.
+        if (!boss || !boss->IsDungeonBoss() || boss->IsLootRewardDisabled() || !boss->GetMap()->IsDungeon())
+            return;
+        boss->GetMap()->DoForAllPlayers([boss](Player* player)
+        {
+            if (boss->GetLevel() + 8 >= player->GetLevel())
+                SeasonPass::GiveShards(player, boss->GetMap()->IsRaid() ? SeasonPass::SHARDS_RAID_BOSS :
+                    SeasonPass::SHARDS_DUNGEON_BOSS);
+        });
+    }
+};
+
+class SeasonPassBattlegroundShards : public AllBattlegroundScript
+{
+public:
+    SeasonPassBattlegroundShards() : AllBattlegroundScript("SeasonPassBattlegroundShards",
+        { ALLBATTLEGROUNDHOOK_ON_BATTLEGROUND_END_REWARD }) { }
+
+    void OnBattlegroundEndReward(Battleground* bg, Player* player, TeamId winnerTeamId) override
+    {
+        bool const won = player->GetBgTeamId() == winnerTeamId;
+        if (!bg->isArena())
+            SeasonPass::GiveShards(player, won ? SeasonPass::SHARDS_BATTLEGROUND_WIN :
+                SeasonPass::SHARDS_BATTLEGROUND_LOSS);
+        else if (won && bg->isRated()) // skirmishes could be traded
+            SeasonPass::GiveShards(player, SeasonPass::SHARDS_ARENA_WIN);
+    }
+};
+
 void AddSC_SeasonPass()
 {
+    new SeasonPassBossShards();
+    new SeasonPassBattlegroundShards();
     new SeasonPassWorld();
     new SeasonPassPlayer();
     new SeasonPassParagonUnit();

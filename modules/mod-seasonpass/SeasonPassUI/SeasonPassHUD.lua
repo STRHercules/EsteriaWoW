@@ -41,37 +41,29 @@ BP_LOCALE = {
         char_season = "Season statistics",
         stat1 = "Strength", stat2 = "Agility", stat3 = "Stamina", stat4 = "Intellect", stat5 = "Spirit",
         char_ap = "Attack power", char_crit = "Critical strike chance", char_scrit = "Spell crit chance",
-        cs_points = "Total points", cs_tier = "Dream Path tier", cs_prestige = "Prestige",
+        cs_points = "Total points", cs_tier = "Dream Path tier", cs_renown = "Renown",
         cs_streak = "Login streak (days)", cs_crates = "Dream Crates collected",
         cs_boss = "Season world bosses", cs_bounty = "Bounties", cs_rare = "Rare enemies",
         cs_duel = "Duel wins", cs_weekly = "Weekly goals", cs_dungeon = "Dungeons of the week",
         cs_disc = "Lost places", cs_supply = "Deliveries",
         fish_bonus = "+ Dream Crate!",
-        tab11 = "Prestige",
-        pg_head = "Dream Forge — your prestige path",
-        pg_sub = "Prestige %d / %d   —   Free points: |cff00FF00%d|r",
-        pg_disabled_head = "Dream Forge disabled",
-        pg_disabled_sub = "Paragon progress is disabled for this season.",
-        pg_info = "Every prestige = 2 points, gold and +3%% experience. BUT: enemies gain +%d%% damage and health per prestige — forge yourself stronger!",
-        pg_reset = "Reset points",
-        pg_reset_confirm = "Reset all Dream Forge points and redistribute?",
-        pg_pts = "%d / %d points",
-        pg_eff = "current: |cff00FF00+%d%%|r",
-        pg_stat1 = "Might", pg_desc1 = "+%d%% melee damage per point",
-        pg_stat2 = "Sorcery", pg_desc2 = "+%d%% spell damage per point",
-        pg_stat3 = "Devastation", pg_desc3 = "+%d%% area (AoE) damage per point",
-        pg_stat4 = "Toxins", pg_desc4 = "+%d%% poison & DoT damage per point",
-        pg_stat5 = "Vitality", pg_desc5 = "+%d%% maximum health per point",
-        pg_stat6 = "Soul Power", pg_desc6 = "+%d%% maximum mana per point",
-        pg_stat7 = "Healing Arts", pg_desc7 = "+%d%% healing done per point",
-        pg_stat8 = "Wisdom", pg_desc8 = "+%d%% experience per point",
+        tab11 = "Renown",
+        renown_bar = "Renown %d - %d/%d",
+        rn_head = "Dream Renown", rn_level = "Renown %d",
+        rn_progress = "%d / %d to Renown %d",
+        rn_locked = "Opens at Dream Path tier %d (you are at tier %d)",
+        rn_fact1 = "Dreamshards per Renown level", rn_fact2 = "Dreamshards earned from Renown",
+        rn_fact3 = "points to your next reward", rn_fact3_locked = "points until Renown opens",
+        rn_how_head = "How to earn Renown",
+        rn_how = "Renown continues the Dream Path after tier %d: the same points keep counting, and every %d of them "
+            .. "is a Renown level that pays Dreamshards at once. There is no last level.",
+        rn_bonus = "Points are worth more on weekends (x2), in the event zone (x2) and during a Dream storm (x3). "
+            .. "Enemies more than 8 levels below you give none.",
         oracle_head = "Dream Oracle (AI):",
         oracle1 = "Give me a prophecy!",
         oracle2 = "Tell me about the season",
         oracle3 = "Give me a battle cry!",
         oracle4 = "Joke about my class",
-        prestige_btn = "Start prestige",
-        prestige_confirm = "Prestige resets points and claims to 0 — you keep all rewards. In return: gold, +3% experience and 1 Dream Forge point (Paragon tab) — but enemies grow stronger! Really restart?",
         shop_head = "Season vendor — click to buy:",
         shop_count = "Amount: %d",
         shop_price = "Price: %d Dreamshards", shop_have = "You have %d Dreamshards",
@@ -88,7 +80,6 @@ BP_LOCALE = {
         welcome_claimed = "Claimed!",
         welcome_click = "Click to claim!",
         info_points = "Total points: %d", info_shards = "Dreamshards: %d",
-        info_renown = "Renown %d — %d / %d",
         wait_sync = "(waiting for sync)",
         info_rotation = "World boss rotation:",
         info_worldbuff = "World buff: when a season world boss falls, ALL of Azeroth gets Rallying Cry of the Dragonslayer!",
@@ -98,26 +89,30 @@ BP_LOCALE = {
         ach_sub = "Earned: %d / %d — achievements grant points and are announced server-wide!",
         ach_done = "Earned! (+%d points)",
         pts_suffix = "(+%d pts)",
-        info_prestige = "Prestige %d", info_streak = "Streak: %d days", info_weekend2 = "Bonus weekend!",
+        info_streak = "Streak: %d days", info_weekend2 = "Bonus weekend!",
         fanfare = "Dream Path tier %d!",
-        fanfare_prestige = "Prestige %d!",
-        bar_max = "Max tier %d reached — prestige awaits!",
-        bar_max_no_prestige = "Max tier %d reached — Dream Renown active!",
+        fanfare_renown = "Renown %d!",
         bar_prog = "Tier %d  —  %d / %d",
-        bar_prestige = "Prestige %d / %d  —  %d / %d points",
-        hud_prestige = "Prestige %d  —  %d / %d",
-        hud_renown = "Renown %d — %d / %d",
-        char_prestige = "Prestige %d",
         need_points = "%d more points", already = "Already claimed", claim_now = "Claim now — click!",
         tier_label = "Dream Path tier %d", hero_tag = " (Hero path)",
         hud_name = "Dream Path",
-        hud_max = "Max!", hud_max_no_prestige = "Max! Dream Renown active!",
         hud_level = "Character level %d  —  %d%%",
         tt_tier = "Tier %d / %d  (%d points)", tt_claim = "Rewards ready — open the window to claim!",
         tt_click = "Click: Dream Path window", tt_claimbtn = "Claim rewards!",
         hud_locked = "Season bar locked.", hud_unlocked = "Season bar unlocked — drag it, then /bp hud lock.",
         loaded = "loaded — click the dragon button at the minimap or the season bar!",
     },
+}
+
+-- What fills the Dream Path and Renown (SeasonPass.Points.* on the server).
+BP_POINT_SOURCES = {
+    { "Dungeon, raid or world boss", "100" }, { "Weekly goals", "100 - 700" },
+    { "First login of the day", "50 + streak" }, { "Level up", "50" },
+    { "Rare enemy", "25" }, { "Fishing contract", "daily" },
+    { "Quest", "10" }, { "Supply run", "daily" },
+    { "Enemy player", "10" }, { "Bounty of the day", "daily" },
+    { "Dream Crate found", "10" }, { "Duel won", "5" },
+    { "Elite enemy", "5" }, { "Any other enemy", "1" },
 }
 
 -- English only: the module was German first, its data keeps `name` (and, in older tables, `en`).
@@ -274,8 +269,7 @@ function SeasonPassHUD_SetScale(scale)
 end
 
 local function UpdateXP()
-    -- Mit Prestige verschwindet die Charakter-Level-Zeile: nur noch der Traumpfad zählt
-    if state and (state.prestige or 0) > 0 then
+    if UnitLevel("player") >= 80 then
         xpHolder:Hide()
         hud:SetHeight(18)
         return
@@ -290,59 +284,15 @@ local function UpdateXP()
     xpText:SetText(string.format(BPL("hud_level"), level, math.floor(xp / xpMax * 100)))
 end
 
--- Prestige ersetzt die Levelzahl am Spielerporträt (Paragon-Farbe)
-local function UpdatePlayerLevelText()
-    if not PlayerLevelText then
-        return
-    end
-    if state and (state.prestige or 0) > 0 then
-        PlayerLevelText:SetText(state.prestige)
-        PlayerLevelText:SetTextColor(1, 0.53, 0)
-    else
-        PlayerLevelText:SetTextColor(1, 0.82, 0)
-        PlayerLevelText:SetText(UnitLevel("player"))
-    end
-end
-if hooksecurefunc then
-    hooksecurefunc("PlayerFrame_Update", UpdatePlayerLevelText)
-end
-
--- Prestige ersetzt auch die "Stufe 80"-Zeile im Charakterfenster
-local function UpdateCharSheetLevel()
-    if not CharacterLevelText then
-        return
-    end
-    if state and (state.prestige or 0) > 0 then
-        local race = UnitRace("player") or ""
-        local class = UnitClass("player") or ""
-        CharacterLevelText:SetText("|cffFF8800" .. string.format(BPL("char_prestige"), state.prestige)
-            .. "|r - " .. race .. ", " .. class)
-    end
-end
-if hooksecurefunc then
-    hooksecurefunc("PaperDollFrame_SetLevel", UpdateCharSheetLevel)
-end
-
 function SeasonPassHUD_Update(BP)
     state = BP
 
     local cost = BP.perTier
     local into
-    if (BP.prestige or 0) > 0 then
-        -- Prestige-Modus: Leiste zeigt nur noch den Prestige-Fortschritt (Orange)
-        into = math.min(BP.points, cost)
-        bpBar:SetStatusBarColor(1, 0.53, 0)
-        bpText:SetText(string.format(BPL("hud_prestige"), BP.prestige, into, cost))
-    elseif BP.tier >= BP.maxTier then
-        into = cost
+    if BP.tier >= BP.maxTier then
+        cost, into = BP.renownPer, BP.renownPoints
         bpBar:SetStatusBarColor(1, 0.82, 0)
-        local capKey = BP.prestigeEnabled == 1 and "hud_max" or "hud_max_no_prestige"
-        local text = BPL("hud_name") .. " " .. BP.tier .. "  —  " .. BPL(capKey)
-        if BP.renown > 0 or BP.renownPoints > 0 then
-            text = text .. "  —  " .. string.format(BPL("hud_renown"),
-                BP.renown, BP.renownPoints, BP.renownPer)
-        end
-        bpText:SetText(text)
+        bpText:SetText(string.format(BPL("renown_bar"), BP.renown, BP.renownPoints, BP.renownPer))
     else
         into = BP.points - BP.tier * BP.perTier
         bpBar:SetStatusBarColor(1, 0.82, 0)
@@ -364,8 +314,6 @@ function SeasonPassHUD_Update(BP)
     end
 
     UpdateXP()
-    UpdatePlayerLevelText()
-    UpdateCharSheetLevel()
 end
 
 hud:SetScript("OnDragStart", function(self)
@@ -396,8 +344,8 @@ local function ShowMainTooltip(self)
     if state then
         GameTooltip:AddLine(" ")
         GameTooltip:AddLine(string.format(BPL("tt_tier"), state.tier, state.maxTier, state.points), 1, 1, 1)
-        if state.prestige and state.prestige > 0 then
-            GameTooltip:AddLine(string.format(BPL("info_prestige"), state.prestige), 1, 0.53, 0)
+        if state.tier >= state.maxTier then
+            GameTooltip:AddLine(string.format(BPL("renown_bar"), state.renown, state.renownPoints, state.renownPer), 0.53, 0.8, 1)
         end
         if state.streak and state.streak > 1 then
             GameTooltip:AddLine(string.format(BPL("info_streak"), state.streak), 0.7, 1, 0.7)

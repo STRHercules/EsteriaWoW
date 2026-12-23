@@ -103,6 +103,20 @@ SeasonPass.Chest.DropChanceElitePct = 10
 SeasonPass.Chest.DropChanceBossPct = 100
 
 ########################################
+# Dreamshards from the rest of the game (0 = none)
+# Per turned-in daily or weekly quest, finished battleground, won rated arena match, boss (to everyone in the
+# instance) and cleared Manastorm stage.
+########################################
+SeasonPass.Shards.DailyQuest = 2
+SeasonPass.Shards.WeeklyQuest = 10
+SeasonPass.Shards.BattlegroundWin = 5
+SeasonPass.Shards.BattlegroundLoss = 1
+SeasonPass.Shards.ArenaWin = 3
+SeasonPass.Shards.DungeonBoss = 2
+SeasonPass.Shards.RaidBoss = 5
+SeasonPass.Shards.ManastormStage = 2
+
+########################################
 # Traumsturm (zufaellige 15-Minuten-Stunde: dreifache Punkte)
 ########################################
 SeasonPass.Storm.Enable = 1

@@ -10,6 +10,7 @@
 #include "ManastormRun.h"
 #include "ManastormRewards.h"
 #include "ManastormExperience.h"
+#include "SeasonPass.h"
 #include "ObjectAccessor.h"
 
 namespace
@@ -805,8 +806,11 @@ bool ManastormProgression::RecordStageCompletion(
             rewardPublications);
 
     for (ObjectGuid::LowType guid : run.GetMembers())
-        ManastormExperience::Instance().Settle(
-            ObjectAccessor::FindConnectedPlayer(ObjectGuid::Create<HighGuid::Player>(guid)));
+    {
+        Player* player = ObjectAccessor::FindConnectedPlayer(ObjectGuid::Create<HighGuid::Player>(guid));
+        ManastormExperience::Instance().Settle(player);
+        SeasonPass::GiveShards(player, SeasonPass::SHARDS_MANASTORM);
+    }
 
     return true;
 }

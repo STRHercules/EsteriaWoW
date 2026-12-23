@@ -65,6 +65,19 @@ namespace
     constexpr std::array<uint32, 9> STAFF_EMOTES = {
         9500157, 9500180, 9500190, 9500191, 9500192, 9500194, 9500200, 9500201, 9500202 };
 
+    std::vector<uint32> UnknownSpells(Player* player, uint32 first, uint32 last)
+    {
+        std::vector<uint32> open;
+        for (uint32 spell = first; spell <= last; ++spell)
+            if (sSpellMgr->GetSpellInfo(spell) && !player->HasSpell(spell) &&
+                std::find(STAFF_EMOTES.begin(), STAFF_EMOTES.end(), spell) == STAFF_EMOTES.end())
+                open.push_back(spell);
+        return open;
+    }
+
+    constexpr uint32 WINGS[] = { 970200, 970576 };
+    constexpr uint32 SPELL_EMOTES[] = { 9500103, 9500210 };
+
     // Teaches a random spell in [first, last] the character does not know yet.
     class item_dream_spell_token : public ItemScript
     {
@@ -74,11 +87,7 @@ namespace
 
         bool OnUse(Player* player, Item* item, SpellCastTargets const& /*targets*/) override
         {
-            std::vector<uint32> open;
-            for (uint32 spell = _first; spell <= _last; ++spell)
-                if (sSpellMgr->GetSpellInfo(spell) && !player->HasSpell(spell) &&
-                    std::find(STAFF_EMOTES.begin(), STAFF_EMOTES.end(), spell) == STAFF_EMOTES.end())
-                    open.push_back(spell);
+            std::vector<uint32> const open = UnknownSpells(player, _first, _last);
             if (open.empty())
             {
                 Tell(player, std::string("You already know every ") + _what + ". Keep the token for a friend.");
@@ -117,10 +126,20 @@ namespace
     };
 }
 
+// Used by mod-esteria-crates: whether this unlock token (by its item script) has nothing left to give this player.
+bool IsDreamTokenUsedUp(Player* player, std::string const& script)
+{
+    if (script == "item_dream_wing_token")
+        return UnknownSpells(player, WINGS[0], WINGS[1]).empty();
+    if (script == "item_dream_emote_token")
+        return UnknownSpells(player, SPELL_EMOTES[0], SPELL_EMOTES[1]).empty();
+    return script == "item_dream_incarnation_token" && Incarnations::OwnsAll(player);
+}
+
 void AddSC_SeasonPassDream()
 {
     new item_dream_xp_potion();
-    new item_dream_spell_token("item_dream_wing_token", 970200, 970576, "wing");
-    new item_dream_spell_token("item_dream_emote_token", 9500103, 9500210, "spell emote");
+    new item_dream_spell_token("item_dream_wing_token", WINGS[0], WINGS[1], "wing");
+    new item_dream_spell_token("item_dream_emote_token", SPELL_EMOTES[0], SPELL_EMOTES[1], "spell emote");
     new item_dream_incarnation_token();
 }
