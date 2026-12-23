@@ -804,6 +804,8 @@ Do not let guild membership alone make two Freeborn players friendly.
 
 ## 13. Manual parties and raids
 
+> **Superseded 2026-12-23:** Freeborn, Alliance and Horde share parties and raids freely. The restriction below was removed; Freeborn PvP hostility is unchanged.
+
 Freeborn may manually group only with other Freeborn characters.
 
 Allowed:
@@ -898,6 +900,8 @@ If existing LFG code assumes every player team is Alliance or Horde, adapt the m
 
 ## 15. Guilds
 
+> **Superseded 2026-12-23:** Freeborn, Alliance and Horde share guilds and guild charters freely. The restriction below was removed; Freeborn PvP hostility is unchanged.
+
 Freeborn may only guild with other Freeborn characters.
 
 Allowed:
@@ -940,6 +944,8 @@ Add persistent `teamId` to offline/cache data used during guild invitations so o
 Do not use `GetOriginTeamId()` to determine Freeborn guild eligibility.
 
 ## 16. Arena teams
+
+> **Superseded 2026-12-23:** Freeborn, Alliance and Horde share arena teams freely. The restriction below was removed; Freeborn PvP hostility is unchanged.
 
 Freeborn arena participation is supported.
 

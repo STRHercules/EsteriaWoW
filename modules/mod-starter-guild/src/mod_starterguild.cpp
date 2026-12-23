@@ -30,8 +30,7 @@ void StarterGuild::OnPlayerFirstLogin(Player* player)
 
 void StarterGuild::AddPlayerToGuild(Player* player)
 {
-    // A Freeborn only guilds with other Freeborn, and the starter guilds are native. Skipping here
-    // also keeps this hook from retrying (and logging a failure) on every level-up.
+    // The starter guilds are Horde and Alliance, so a Freeborn is not placed in one automatically.
     if (player->IsFreeborn())
         return;
 

@@ -1055,7 +1055,7 @@ void WorldSession::HandleInspectOpcode(WorldPacket& recv_data)
         return;
     }
 
-    if (GetPlayer()->IsValidAttackTarget(player))
+    if (GetPlayer()->InBattleground() && GetPlayer()->IsValidAttackTarget(player))
     {
         return;
     }
@@ -1097,7 +1097,7 @@ void WorldSession::HandleInspectHonorStatsOpcode(WorldPacket& recv_data)
         return;
     }
 
-    if (GetPlayer()->IsValidAttackTarget(player))
+    if (GetPlayer()->InBattleground() && GetPlayer()->IsValidAttackTarget(player))
     {
         return;
     }
@@ -1667,7 +1667,7 @@ void WorldSession::HandleQueryInspectAchievements(WorldPacket& recv_data)
         return;
     }
 
-    if (GetPlayer()->IsValidAttackTarget(player))
+    if (GetPlayer()->InBattleground() && GetPlayer()->IsValidAttackTarget(player))
     {
         return;
     }

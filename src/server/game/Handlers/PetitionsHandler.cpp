@@ -433,13 +433,6 @@ void WorldSession::HandlePetitionSignOpcode(WorldPacket& recvData)
             return;
         }
 
-        // Freeborn take part in an arena team only with Freeborn, whatever the configuration says.
-        if (ownerTeam && !IsFreebornCooperativeTeamPair(*ownerTeam, GetPlayer()->GetTeamId()))
-        {
-            SendArenaTeamCommandResult(ERR_ARENA_TEAM_INVITE_SS, "", "", ERR_ARENA_TEAM_NOT_ALLIED);
-            return;
-        }
-
         if (_player->GetLevel() < sWorld->getIntConfig(CONFIG_MAX_PLAYER_LEVEL))
         {
             SendArenaTeamCommandResult(ERR_ARENA_TEAM_CREATE_S, "", _player->GetName().c_str(), ERR_ARENA_TEAM_TARGET_TOO_LOW_S);
@@ -467,13 +460,6 @@ void WorldSession::HandlePetitionSignOpcode(WorldPacket& recvData)
         Optional<TeamId> const ownerTeam = sCharacterCache->GetCharacterTeamByGuid(petition->ownerGuid);
         if (!sWorld->getBoolConfig(CONFIG_ALLOW_TWO_SIDE_INTERACTION_GUILD) &&
             (!ownerTeam || GetPlayer()->GetTeamId() != *ownerTeam))
-        {
-            Guild::SendCommandResult(this, GUILD_COMMAND_CREATE, ERR_GUILD_NOT_ALLIED);
-            return;
-        }
-
-        // Freeborn sign only a Freeborn's guild charter, whatever the configuration says.
-        if (ownerTeam && !IsFreebornCooperativeTeamPair(*ownerTeam, GetPlayer()->GetTeamId()))
         {
             Guild::SendCommandResult(this, GUILD_COMMAND_CREATE, ERR_GUILD_NOT_ALLIED);
             return;

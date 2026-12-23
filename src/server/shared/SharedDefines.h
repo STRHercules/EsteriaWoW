@@ -982,16 +982,6 @@ constexpr bool IsFreebornHostilePlayerTeamPair(TeamId teamId, TeamId targetTeamI
         (teamId == TEAM_FREEBORN || targetTeamId == TEAM_FREEBORN);
 }
 
-// Freeborn characters take part in manual groups, guilds and guild charters only with other
-// Freeborn characters: a Freeborn team never shares those structures with a native team. The rule
-// is symmetric, and it compares persistent teams only, so the race origin of either character is
-// irrelevant. Random/LFG groups, battleground/arena groups and battlefield raids are cooperative
-// contexts and do not pass through it.
-constexpr bool IsFreebornCooperativeTeamPair(TeamId teamId, TeamId targetTeamId)
-{
-    return (teamId == TEAM_FREEBORN) == (targetTeamId == TEAM_FREEBORN);
-}
-
 enum Team
 {
     HORDE               = 67,

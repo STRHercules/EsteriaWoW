@@ -34,27 +34,6 @@ TEST(FreebornTeamTest, HostilityIsSymmetricAndLimitedToFreeborn)
     EXPECT_FALSE(IsFreebornHostilePlayerTeamPair(TEAM_FREEBORN, TEAM_NEUTRAL));
 }
 
-// Groups, guilds and guild charters are shared with the same kind of team only: a Freeborn never
-// shares them with a native team, and natives keep sharing them with each other as before.
-TEST(FreebornTeamTest, CooperationIsLimitedToMatchingFreebornState)
-{
-    EXPECT_TRUE(IsFreebornCooperativeTeamPair(TEAM_ALLIANCE, TEAM_ALLIANCE));
-    EXPECT_TRUE(IsFreebornCooperativeTeamPair(TEAM_ALLIANCE, TEAM_HORDE));
-    EXPECT_TRUE(IsFreebornCooperativeTeamPair(TEAM_HORDE, TEAM_ALLIANCE));
-    EXPECT_TRUE(IsFreebornCooperativeTeamPair(TEAM_HORDE, TEAM_HORDE));
-
-    EXPECT_TRUE(IsFreebornCooperativeTeamPair(TEAM_FREEBORN, TEAM_FREEBORN));
-
-    EXPECT_FALSE(IsFreebornCooperativeTeamPair(TEAM_FREEBORN, TEAM_ALLIANCE));
-    EXPECT_FALSE(IsFreebornCooperativeTeamPair(TEAM_ALLIANCE, TEAM_FREEBORN));
-    EXPECT_FALSE(IsFreebornCooperativeTeamPair(TEAM_FREEBORN, TEAM_HORDE));
-    EXPECT_FALSE(IsFreebornCooperativeTeamPair(TEAM_HORDE, TEAM_FREEBORN));
-
-    // TEAM_NEUTRAL never reaches a player structure, but it must not look Freeborn either.
-    EXPECT_TRUE(IsFreebornCooperativeTeamPair(TEAM_NEUTRAL, TEAM_ALLIANCE));
-    EXPECT_FALSE(IsFreebornCooperativeTeamPair(TEAM_NEUTRAL, TEAM_FREEBORN));
-}
-
 // Faction-availability conditions: Esteria is faction-free, so every character satisfies either side.
 TEST(FreebornTeamTest, TeamConditionsAreSatisfiedByBothSides)
 {
