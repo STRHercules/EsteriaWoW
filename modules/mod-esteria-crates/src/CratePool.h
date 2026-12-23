@@ -8,6 +8,15 @@
 
 namespace EsteriaCrates
 {
+    // Sum of a validated pool's weights after the rewards the player owns were set to 0.
+    inline uint32_t Sum(std::vector<uint32_t> const& weights)
+    {
+        uint32_t total = 0;
+        for (uint32_t weight : weights)
+            total += weight;
+        return total;
+    }
+
     // Sum of the weights, or 0 when the pool is empty, has a zero weight, or would overflow.
     inline uint32_t TotalWeight(std::vector<uint32_t> const& weights)
     {
@@ -21,7 +30,7 @@ namespace EsteriaCrates
         return total > std::numeric_limits<uint32_t>::max() ? 0 : uint32_t(total);
     }
 
-    // roll is uniform in [1, TotalWeight]; each index is hit by exactly `weight` roll values.
+    // roll is uniform in [1, TotalWeight]; each index is hit by exactly `weight` roll values (0: never).
     inline size_t Pick(std::vector<uint32_t> const& weights, uint32_t roll)
     {
         for (size_t i = 0; i < weights.size(); ++i)

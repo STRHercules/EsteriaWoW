@@ -8,6 +8,7 @@
 #include "StringConvert.h"
 #include "Tokenize.h"
 
+#include <algorithm>
 #include <map>
 #include <mutex>
 #include <set>
@@ -168,6 +169,13 @@ std::string Incarnations::UnlockRandom(Player* player)
         "VALUES ({}, {}, {})", account, look.first, look.second);
     SendOwned(player);
     return name;
+}
+
+bool Incarnations::OwnsAll(Player* player)
+{
+    std::lock_guard<std::mutex> guard(s_ownedLock);
+    auto const& owned = Owned(player->GetSession()->GetAccountId());
+    return std::all_of(s_looks.begin(), s_looks.end(), [&](auto const& look) { return owned.count(look.first) > 0; });
 }
 
 bool Incarnations::HandleAddonMessage(Player* player, std::string const& msg)

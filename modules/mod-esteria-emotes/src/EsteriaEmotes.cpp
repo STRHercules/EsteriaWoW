@@ -293,6 +293,13 @@ public:
     }
 };
 
+// Used by mod-esteria-crates: a dance token has nothing left to teach this player.
+bool KnowsEveryEsteriaDance(Player* player)
+{
+    return std::all_of(SHIPPED_EMOTES.begin(), SHIPPED_EMOTES.end(),
+        [player](uint32 emote) { return Knows(player, emote); });
+}
+
 // Dream Dance Token (Dream Crate prize): teaches the account a random dance it does not know yet.
 class item_dream_dance_token : public ItemScript
 {

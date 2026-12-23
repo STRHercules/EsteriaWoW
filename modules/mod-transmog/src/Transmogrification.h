@@ -376,5 +376,7 @@ bool TransmogClient_TryOpenWindow(Player* player);
 // Shared by Cosmetics: validated backpack cloak appearances can be changed without a nearby vendor.
 void TransmogClient_ApplyAppearance(Player* player, uint8 slot, uint32 entry);
 bool IsEsteriaBackpackAppearance(uint32 entry);
+// Whether the account already collected this item's look, or the look this backpack token unlocks.
+bool KnowsEsteriaAppearance(Player* player, uint32 item);
 
 #endif

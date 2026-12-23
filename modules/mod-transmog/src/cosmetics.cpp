@@ -262,3 +262,9 @@ bool IsEsteriaBackpackAppearance(uint32 entry)
 {
     return appearances.contains(entry);
 }
+
+bool KnowsEsteriaAppearance(Player* player, uint32 item)
+{
+    auto const token = tokens.find(item);
+    return Knows(player, token == tokens.end() ? item : token->second);
+}

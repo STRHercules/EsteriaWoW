@@ -48,6 +48,8 @@ namespace Incarnations
     bool IsLook(uint32 category, uint32 display, uint8 playerClass);
     /// Unlocks a random look the player's account does not own yet; returns its name, or "" when every look is owned.
     std::string UnlockRandom(Player* player);
+    /// Whether the player's account owns every look, so UnlockRandom would find nothing.
+    bool OwnsAll(Player* player);
     /// Handles one ESTINC envelope; true when the message was ours (the caller must not treat it as chat).
     bool HandleAddonMessage(Player* player, std::string const& msg);
 }

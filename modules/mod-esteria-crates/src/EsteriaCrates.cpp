@@ -29,6 +29,8 @@
  *   P:<req>:<crate>:<qty>:<copper>                    crates bought
  *   E:<req>:<code>                                    refused, nothing changed
  *
+ * A reward the player already owns has weight 0 and known 1: the crate never gives it, and total is what is left.
+ *
  * Before naming an item the server pushes its item query answer once per session, so the window never waits on the
  * client's item cache.
  *
@@ -63,6 +65,11 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+
+// Owned by the modules that hand these cosmetics out.
+bool KnowsEsteriaAppearance(Player* player, uint32 item);               // mod-transmog
+bool KnowsEveryEsteriaDance(Player* player);                            // mod-esteria-emotes
+bool IsDreamTokenUsedUp(Player* player, std::string const& script);     // mod-seasonpass
 
 namespace
 {
@@ -140,6 +147,33 @@ namespace
         return false;
     }
 
+    // Whether opening a crate for this reward would be wasted: a known mount, pet or look, a Unique already carried
+    // or stored, an unused copy, or a token with nothing left to unlock.
+    bool Owns(Player* player, uint32 item)
+    {
+        ItemTemplate const* proto = sObjectMgr->GetItemTemplate(item);
+        if (Knows(player, proto) || KnowsEsteriaAppearance(player, item))
+            return true;
+        bool collectible = proto->MaxCount == 1;
+        for (auto const& spell : proto->Spells)
+            collectible = collectible || (spell.SpellTrigger == ITEM_SPELLTRIGGER_LEARN_SPELL_ID && spell.SpellId > 0);
+        if (collectible && player->GetItemCount(item, true))
+            return true;
+        std::string const& script = sObjectMgr->GetScriptName(proto->ScriptId);
+        return script == "item_dream_dance_token" ? KnowsEveryEsteriaDance(player) :
+            IsDreamTokenUsedUp(player, script);
+    }
+
+    // The edition's weights for this player, 0 for what they own.
+    std::vector<uint32> OpenWeights(Player* player, Edition const& edition)
+    {
+        std::vector<uint32> weights = edition.weights;
+        for (size_t i = 0; i < weights.size(); ++i)
+            if (Owns(player, edition.rewards[i].item))
+                weights[i] = 0;
+        return weights;
+    }
+
     // Answers the client's item query before it has to ask, once per session per item.
     void PushItems(Player* player, std::vector<uint32> const& items)
     {
@@ -166,14 +200,15 @@ namespace
         for (Reward const& reward : edition.rewards)
             items.push_back(reward.item);
         PushItems(player, items);
+        std::vector<uint32> const weights = OpenWeights(player, edition);
         Send(player, Acore::StringFormat("H:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}", edition.crate, edition.key, key.price,
-            player->GetItemCount(edition.crate), player->GetItemCount(edition.key), edition.pool, edition.total,
-            edition.rewards.size(), key.maxPerPurchase, edition.price, key.currency));
+            player->GetItemCount(edition.crate), player->GetItemCount(edition.key), edition.pool,
+            EsteriaCrates::Sum(weights), edition.rewards.size(), key.maxPerPurchase, edition.price, key.currency));
         for (size_t i = 0; i < edition.rewards.size(); ++i)
         {
             Reward const& reward = edition.rewards[i];
             Send(player, Acore::StringFormat("R:{}:{}:{}:{}:{}:{}:{}", edition.crate, i, reward.item, reward.count,
-                reward.weight, reward.rarity, Knows(player, sObjectMgr->GetItemTemplate(reward.item)) ? 1 : 0));
+                weights[i], reward.rarity, weights[i] ? 0 : 1));
         }
         Send(player, Acore::StringFormat("RE:{}", edition.crate));
     }
@@ -281,8 +316,13 @@ namespace
         if (!player->GetItemCount(edition.key))
             return Refuse(player, req, "nokey");
 
-        uint32 const roll = urand(1, edition.total);
-        size_t const index = EsteriaCrates::Pick(edition.weights, roll);
+        std::vector<uint32> const weights = OpenWeights(player, edition);
+        uint32 const total = EsteriaCrates::Sum(weights);
+        if (!total)
+            return Refuse(player, req, "owned");
+
+        uint32 const roll = urand(1, total);
+        size_t const index = EsteriaCrates::Pick(weights, roll);
         Reward const& reward = edition.rewards[index];
 
         // Consumption, the reward and the receipt commit together, so a crash leaves all of them or none.
@@ -301,7 +341,7 @@ namespace
         CharacterDatabase.CommitTransaction(trans);
 
         LOG_INFO("module.crates", "{} opened crate {} (pool {}): roll {}/{} -> item {} x{} (delivery {})",
-            player->GetName(), edition.crate, edition.pool, roll, edition.total, reward.item, reward.count, where);
+            player->GetName(), edition.crate, edition.pool, roll, total, reward.item, reward.count, where);
         Answer(player, req, Acore::StringFormat("W:{}:{}:{}:{}:{}:{}", req, edition.crate, index, reward.item,
             reward.count, where));
         SendDetails(player, edition);
