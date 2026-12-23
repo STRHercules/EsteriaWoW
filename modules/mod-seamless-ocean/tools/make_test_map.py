@@ -92,12 +92,18 @@ def light_rows(db: lib.Dbc) -> list[list[int]]:
     return rows
 
 
+SUN_BAND = 9  # LightIntBand band with the colour of the sun, the moon and their glare
+
+
 def open_sea_skies(light: lib.Dbc, params: lib.Dbc, ints: lib.Dbc, floats: lib.Dbc) -> list[str]:
     """Map-wide lights over open sea draw no skybox. Northrend's default clear weather uses the Howling Fjord skybox
     (Fiord.mdx, cliff walls) that its terrain normally hides; on the Northern Sea (lit by Northrend through the frame
     union) and the corner seas it showed as dark slabs. Each map-wide light of the seas and their lighting maps gets
     a skybox-less copy of its clear-weather params; zone lights keep theirs. Band rows follow the client's numbering
-    (params id * 18 - 17.. in LightIntBand, * 6 - 5.. in LightFloatBand)."""
+    (params id * 18 - 17.. in LightIntBand, * 6 - 5.. in LightFloatBand).
+
+    A light whose skybox has its own sun and moon colours the client's black (band 9). Without the skybox they need a
+    colour again: the copy takes Eastern Kingdoms' (light 1), like the seas lit by it."""
     maps = {s.row_from for s in seas()} | {s.map_id for s in seas()}
     clones: dict[int, int] = {}
     changed = []
@@ -113,7 +119,10 @@ def open_sea_skies(light: lib.Dbc, params: lib.Dbc, ints: lib.Dbc, floats: lib.D
             assert all(ints.get(new * 18 - 17 + k) is None for k in range(18)), new
             assert all(floats.get(new * 6 - 5 + k) is None for k in range(6)), new
             params.rows.append([new, src[1], 0] + list(src[3:]))
-            ints.rows.extend([new * 18 - 17 + k] + list(ints.get(clear * 18 - 17 + k)[1:]) for k in range(18))
+            bands = [list(ints.get(clear * 18 - 17 + k)[1:]) for k in range(18)]
+            if not any(v & 0xFFFFFF for v in bands[SUN_BAND][17:]):
+                bands[SUN_BAND] = list(ints.get(light.get(1)[7] * 18 - 17 + SUN_BAND)[1:])
+            ints.rows.extend([new * 18 - 17 + k] + band for k, band in enumerate(bands))
             floats.rows.extend([new * 6 - 5 + k] + list(floats.get(clear * 6 - 5 + k)[1:]) for k in range(6))
             clones[clear] = new
         light.rows[i] = [row[0], row[1]] + list(row[2:7]) + [clones[clear]] + list(row[8:])
