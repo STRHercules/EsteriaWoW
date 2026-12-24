@@ -1,9 +1,10 @@
 Battlemon = Battlemon or {}
 
 -- Ride Fitter (/bm ridefit): moves the rider on the Pokemon you are riding, live, like the Backpack Fitter. The client
--- exe applies an offset per mount display on top of the model's seat (EsteriaRideSetSeat); GMs save it on the server,
--- which sends it to everyone online and at every login, so it becomes the default seat (src/BattlemonRide.cpp
--- RideSeatCommand). tools/stage_ride_mounts.py later bakes saved seats into the models themselves.
+-- exe applies an offset per mount display on top of the model's seat. A player's save is their own seat, which
+-- everyone sees them in (EsteriaRideSetPlayerSeat); a GM's save is the default for everyone without one of their own
+-- (EsteriaRideSetSeat). The server keeps both and sends them out (src/BattlemonRide.cpp RideSeatCommand);
+-- tools/stage_ride_mounts.py later bakes saved defaults into the models themselves.
 -- The rider also hangs from a bone of the Pokemon: automatic (-1) takes the bone of the body right under the seat, so
 -- moving the seat moves the anchor with it; < and > pick one by hand.
 
@@ -12,8 +13,9 @@ local frame, title, status, saveButton, clearButton, boneText
 local controls = {}
 local current, loading
 local bone = -1    -- the anchor bone being edited; -1 automatic
-local seats = {}   -- display -> { x, y, z, bone } as the server has them
-local editor = false
+local seats = {}   -- display -> { x, y, z, bone }: the defaults, as the server has them
+local mine = {}    -- the same for this player's own seats
+local editor = false   -- a GM, who saves the defaults
 local FIELDS = {
     { "x", "Forward / back" },
     { "y", "Left / right" },
@@ -22,7 +24,7 @@ local FIELDS = {
 local RANGE, STEP = 1.5, 0.005
 
 local function native()
-    return EsteriaRideSeatInfo and EsteriaRideSetSeat
+    return EsteriaRideSeatInfo and EsteriaRideSetSeat and EsteriaRideSetPlayerSeat
 end
 
 local function values()
@@ -43,7 +45,7 @@ local function show(v)
 end
 
 local function savedValues(display)
-    local s = seats[display]
+    local s = mine[display] or seats[display]
     return s and { x = s[1], y = s[2], z = s[3], bone = s[4] } or { x = 0, y = 0, z = 0, bone = -1 }
 end
 
@@ -57,16 +59,17 @@ local function showBone()
     boneText:SetText((bone < 0 and "Automatic: the body under the seat" or ("Bone " .. bone .. " (chosen)")) .. inUse)
 end
 
--- Puts the server's seat (or none) back on this client, for when the panel closes or edits are dropped.
+-- Edits show on this player alone. This puts their saved seat (or none: the default) back, for when the panel closes or
+-- edits are dropped.
 local function applySaved(display)
     if not native() or not display then
         return
     end
-    local s = seats[display]
+    local s = mine[display]
     if s then
-        EsteriaRideSetSeat(display, s[1], s[2], s[3], s[4])
+        EsteriaRideSetPlayerSeat(UnitGUID("player"), display, s[1], s[2], s[3], s[4])
     else
-        EsteriaRideSetSeat(display)
+        EsteriaRideSetPlayerSeat(UnitGUID("player"), display)
     end
 end
 
@@ -95,9 +98,10 @@ local function refresh()
     bone = saved.bone
     show(saved)
     showBone()
-    Battlemon.SetButtonEnabled(saveButton, editor)
-    Battlemon.SetButtonEnabled(clearButton, editor and seats[display] ~= nil)
-    status:SetText(seats[display] and "Saved seat loaded." or "Default seat (from the model).")
+    Battlemon.SetButtonEnabled(saveButton, true)
+    Battlemon.SetButtonEnabled(clearButton, mine[display] ~= nil or (editor and seats[display] ~= nil))
+    status:SetText(mine[display] and "Your own seat, as everyone sees it."
+        or seats[display] and "The default seat for everyone." or "Default seat (from the model).")
 end
 
 local function changed()
@@ -108,10 +112,10 @@ local function changed()
     for _, f in ipairs(FIELDS) do
         controls[f[1]].edit:SetText(("%.3f"):format(v[f[1]]))
     end
-    EsteriaRideSetSeat(current, v.x, v.y, v.z, bone)
+    EsteriaRideSetPlayerSeat(UnitGUID("player"), current, v.x, v.y, v.z, bone)
     showBone()
     status:SetText(editor and "Live preview: unsaved. Save makes it the default for everyone."
-        or "Live preview on your screen only; a GM account saves seats.")
+        or "Live preview: unsaved. Save to keep this seat and show it to everyone.")
 end
 
 local function build()
@@ -209,7 +213,7 @@ local function build()
     status:SetWidth(424)
     status:SetJustifyH("LEFT")
     saveButton = ES.Button(frame, 100, 26, "Save", function()
-        if not current or not editor then
+        if not current then
             return
         end
         local v = values()
@@ -232,7 +236,7 @@ local function build()
     end)
     zero:SetPoint("LEFT", revert, "RIGHT", 8, 0)
     clearButton = ES.Button(frame, 100, 26, "Delete saved", function()
-        if current and editor then
+        if current then
             Battlemon.Send("RIDESEATCLEAR", tostring(current))
         end
     end)
@@ -281,12 +285,12 @@ Battlemon.OnNet("RIDESEAT", function(a)
     if not display or not x or not y or not z then
         return
     end
-    local mine = frame and frame:IsShown() and current == display and status:GetText() == "Saving..."
+    local saving = frame and frame:IsShown() and current == display and status:GetText() == "Saving..."
     seats[display] = { x, y, z, b }
     if native() then
         EsteriaRideSetSeat(display, x, y, z, b)
     end
-    if mine then
+    if saving then
         refresh()
         status:SetText("Saved: this is now the default seat for everyone.")
     end
@@ -304,6 +308,46 @@ Battlemon.OnNet("RIDESEATCLR", function(a)
     if frame and frame:IsShown() and current == display then
         refresh()
         status:SetText("Saved seat deleted: back to the model's own seat.")
+    end
+end)
+
+-- BM RIDESEATP <player guid> <display> <x> <y> <z> <bone>; BM RIDESEATPCLR <player guid> <display>.
+Battlemon.OnNet("RIDESEATP", function(a)
+    local guid, display = a[2], tonumber(a[3])
+    local x, y, z, b = tonumber(a[4]), tonumber(a[5]), tonumber(a[6]), tonumber(a[7]) or -1
+    if not guid or not display or not x or not y or not z then
+        return
+    end
+    if native() then
+        EsteriaRideSetPlayerSeat(guid, display, x, y, z, b)
+    end
+    if guid ~= UnitGUID("player") then
+        return
+    end
+    mine[display] = { x, y, z, b }
+    if frame and frame:IsShown() and current == display then
+        refresh()
+        status:SetText("Saved: everyone sees you in this seat.")
+    end
+end)
+
+Battlemon.OnNet("RIDESEATPCLR", function(a)
+    local guid, display = a[2], tonumber(a[3])
+    if not guid or not display then
+        return
+    end
+    if native() then
+        EsteriaRideSetPlayerSeat(guid, display)
+    end
+    if guid ~= UnitGUID("player") then
+        return
+    end
+    local saving = frame and status:GetText() == "Saving..."
+    mine[display] = nil
+    if frame and frame:IsShown() and current == display then
+        refresh()
+        -- For a GM the new default, which follows, finishes the save.
+        status:SetText(saving and "Saving..." or "Your seat was deleted: back to the default.")
     end
 end)
 

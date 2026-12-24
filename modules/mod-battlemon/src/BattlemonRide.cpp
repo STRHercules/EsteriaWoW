@@ -6,6 +6,7 @@
 #include "GameTime.h"
 #include "Map.h"
 #include "ObjectAccessor.h"
+#include "ObjectMgr.h"
 #include "Player.h"
 #include "PlayerScript.h"
 #include "ScriptMgr.h"
@@ -22,7 +23,8 @@
 
 // Riding Pokemon (Party > MORE > RIDE, /bm ride): instead of the games' Fly, Surf and Cut, a big enough Pokemon of the
 // party carries its trainer as a mount with its own model.
-//  - LAND (Arcanine, Rapidash, Mudsdale...): a fast ground mount anywhere a WoW mount works.
+//  - LAND (Arcanine, Rapidash, Mudsdale...): a fast ground mount anywhere a WoW mount works, the dungeons that allow
+//    mounts (Zul'Farrak...) included. A FLY Pokemon stays on the ground there.
 //  - SURF (Lapras, Gyarados, Wailord...): walks on the water at mount speed; it only starts in or at the water and
 //    lets you off when you reach land. Three badges.
 //  - FLY (Pidgeot, Charizard, Dragonite...): flies, also over the old continents. Five badges.
@@ -135,6 +137,15 @@ void Tell(Player* player, std::string const& text)
     ChatHandler(player->GetSession()).SendSysMessage(text);
 }
 
+// The open world, or a dungeon where WoW mounts work (Spell::CheckCast's rule); never a battleground or arena.
+bool MapAllowsRiding(Map* map)
+{
+    if (!map->Instanceable())
+        return true;
+    InstanceTemplate const* instance = sObjectMgr->GetInstanceTemplate(map->GetId());
+    return map->IsDungeon() && instance && instance->AllowMount;
+}
+
 // Water under or right in front of the player (Surf starts at the shore).
 bool AtWater(Player* player)
 {
@@ -200,7 +211,7 @@ void BattlemonMgr::RidePokemon(Player* player, uint32 ownedId)
         Tell(player, "Only a Pokémon in your party can carry you.");
         return;
     }
-    Ride const kind = KindOf(GetSpecies(row.speciesId));
+    Ride kind = KindOf(GetSpecies(row.speciesId));
     BattlemonForm const* form = GetBattlemonForm(row.formId);
     std::string const name = !row.nickname.empty() ? row.nickname : form ? form->name : "Your Pokémon";
     if (kind == Ride::None)
@@ -214,9 +225,9 @@ void BattlemonMgr::RidePokemon(Player* player, uint32 ownedId)
         return;
     }
     if (player->IsInCombat() || HasActiveEncounter(player) || IsExternallyReserved(player->GetGUID())
-        || player->IsInFlight() || player->GetMap()->Instanceable() || !player->IsOutdoors())
+        || player->IsInFlight() || !MapAllowsRiding(player->GetMap()) || !player->IsOutdoors())
     {
-        Tell(player, "You can't ride a Pokémon here or now: outdoors, in the open world and out of combat.");
+        Tell(player, "You can't ride a Pokémon here or now: outdoors, out of combat and where mounts are allowed.");
         return;
     }
     uint8 const badges = static_cast<uint8>(std::popcount(BadgeMask(guid)));
@@ -235,6 +246,8 @@ void BattlemonMgr::RidePokemon(Player* player, uint32 ownedId)
         Tell(player, name + " needs water to swim in. Stand at the water's edge.");
         return;
     }
+    if (kind == Ride::Fly && player->GetMap()->Instanceable())
+        kind = Ride::Land;
     if (!sSpellMgr->GetSpellInfo(MountSpell))
         return;
     if (player->IsMounted())
@@ -296,7 +309,8 @@ void BattlemonMgr::RideTick(Player* player, uint32 diff)
     uint32 const shown = player->GetUInt32Value(UNIT_FIELD_MOUNTDISPLAYID);
     bool const mounted = player->IsMounted() && r.Shows(shown);
     bool const ashore = r.kind == Ride::Surf && !AtWater(player);
-    if (mounted && !ashore && player->IsAlive())
+    bool const flyingInside = r.kind == Ride::Fly && player->GetMap()->Instanceable(); // flew through the portal
+    if (mounted && !ashore && !flyingInside && player->IsAlive())
     {
         if (r.kind == Ride::Fly && std::fabs(player->GetSpeedRate(MOVE_FLIGHT) - FlySpeedRate) > 0.01f)
             player->SetSpeed(MOVE_FLIGHT, FlySpeedRate, true);
@@ -337,28 +351,63 @@ bool BattlemonMgr::IsRideable(uint32 speciesId) const
 }
 
 // Rider seats: offsets per mount display (RideDisplayOffset + the Pokemon's display) in the mount model's units on top
-// of its attachment 0, and the bone the rider hangs from (-1: the bone under the seat); the addon applies them
-// through the client's EsteriaRideSetSeat. BM RIDESEAT <display> <x> <y> <z> <bone> per seat, then BM RIDESEATEND
-// <1 if the player may edit>; a GM's change goes to everyone online at once
-// (BM RIDESEAT, or BM RIDESEATCLR <display>). tools/stage_ride_mounts.py bakes saved seats into the models.
+// of its attachment 0, and the bone the rider hangs from (-1: the bone under the seat). battlemon_ride_seat has the
+// default seats, which GMs set; battlemon_ride_seat_player has the seats players set for themselves, which win over the
+// default and which everyone sees. The addon applies them through the client's EsteriaRideSetSeat and
+// EsteriaRideSetPlayerSeat. RIDESEATS answers BM RIDESEAT <display> <x> <y> <z> <bone> per default,
+// BM RIDESEATP <player guid> <display> <x> <y> <z> <bone> per online player's own seat, then BM RIDESEATEND <1 for a
+// GM>. A change goes to everyone online at once (those two, or BM RIDESEATCLR <display>,
+// BM RIDESEATPCLR <player guid> <display>). tools/stage_ride_mounts.py bakes saved defaults into the models.
+namespace
+{
+std::string SeatText(uint32 display, float x, float y, float z, int32 bone)
+{
+    return Acore::StringFormat("{}\t{:.4f}\t{:.4f}\t{:.4f}\t{}", display, x, y, z, bone);
+}
+
+// As UnitGUID shows it.
+std::string GuidText(uint32 guid)
+{
+    return Acore::StringFormat("0x{:016X}", ObjectGuid::Create<HighGuid::Player>(guid).GetRawValue());
+}
+}
+
 void BattlemonMgr::RideSeatCommand(Player* player, std::string const& cmd, std::string const& arg)
 {
     bool const gm = player->GetSession()->GetSecurity() >= SEC_GAMEMASTER;
+    uint32 const guid = player->GetGUID().GetCounter();
+    auto everyone = [this](std::string const& message, Player* except = nullptr)
+    {
+        for (auto const& [id, other] : ObjectAccessor::GetPlayers())
+            if (other && other != except && other->IsInWorld())
+                DeliverAddon(other, message);
+    };
     if (cmd == "RIDESEATS")
     {
         if (QueryResult result = WorldDatabase.Query("SELECT display, x, y, z, bone FROM battlemon_ride_seat"))
             do
             {
                 Field* f = result->Fetch();
-                SendAddon(player, Acore::StringFormat("BM\tRIDESEAT\t{}\t{:.4f}\t{:.4f}\t{:.4f}\t{}",
-                                                      f[0].Get<uint32>(), f[1].Get<float>(), f[2].Get<float>(),
-                                                      f[3].Get<float>(), f[4].Get<int32>()));
+                SendAddon(player, "BM\tRIDESEAT\t" + SeatText(f[0].Get<uint32>(), f[1].Get<float>(),
+                                                             f[2].Get<float>(), f[3].Get<float>(), f[4].Get<int32>()));
+            } while (result->NextRow());
+        if (QueryResult result = CharacterDatabase.Query(
+                "SELECT s.guid, s.display, s.x, s.y, s.z, s.bone FROM battlemon_ride_seat_player s "
+                "JOIN characters c ON c.guid = s.guid WHERE c.online = 1 OR s.guid = {}", guid))
+            do
+            {
+                Field* f = result->Fetch();
+                uint32 const rider = f[0].Get<uint32>();
+                std::string const message = "BM\tRIDESEATP\t" + GuidText(rider) + '\t'
+                    + SeatText(f[1].Get<uint32>(), f[2].Get<float>(), f[3].Get<float>(), f[4].Get<float>(),
+                               f[5].Get<int32>());
+                SendAddon(player, message);
+                if (rider == guid)
+                    everyone(message, player); // those already online learn the newcomer's seats
             } while (result->NextRow());
         SendAddon(player, Acore::StringFormat("BM\tRIDESEATEND\t{}", gm ? 1 : 0));
         return;
     }
-    if (!gm)
-        return;
     std::vector<std::string> parts;
     for (std::string_view part : Acore::Tokenize(arg, '\t', true))
         parts.emplace_back(part);
@@ -366,35 +415,59 @@ void BattlemonMgr::RideSeatCommand(Player* player, std::string const& cmd, std::
     // Pokemon displays reach 400979, so their mount displays run to 800979.
     if (display <= RideDisplayOffset || display >= 2 * RideDisplayOffset)
         return;
-    std::string message;
+    std::string const ownCleared = Acore::StringFormat("BM\tRIDESEATPCLR\t{}\t{}", GuidText(guid), display);
     if (cmd == "RIDESEATCLEAR")
     {
-        WorldDatabase.DirectExecute("DELETE FROM battlemon_ride_seat WHERE display = {}", display);
-        message = Acore::StringFormat("BM\tRIDESEATCLR\t{}", display);
-    }
-    else
-    {
-        if (parts.size() < 4)
-            return;
-        float v[3];
-        for (int i = 0; i < 3; ++i)
+        CharacterDatabase.DirectExecute("DELETE FROM battlemon_ride_seat_player WHERE guid = {} AND display = {}", guid,
+                                        display);
+        everyone(ownCleared);
+        if (gm)
         {
-            v[i] = std::strtof(parts[i + 1].c_str(), nullptr);
-            if (!std::isfinite(v[i]) || std::fabs(v[i]) > 3.0f)
-                return;
+            WorldDatabase.DirectExecute("DELETE FROM battlemon_ride_seat WHERE display = {}", display);
+            everyone(Acore::StringFormat("BM\tRIDESEATCLR\t{}", display));
         }
-        int32 const bone = parts.size() > 4 ? static_cast<int32>(std::strtol(parts[4].c_str(), nullptr, 10)) : -1;
-        if (bone < -1 || bone >= 1024)
+        return;
+    }
+    if (parts.size() < 4)
+        return;
+    float const limit = gm ? 3.0f : 1.5f; // the fitter's sliders end at 1.5
+    float v[3];
+    for (int i = 0; i < 3; ++i)
+    {
+        v[i] = std::strtof(parts[i + 1].c_str(), nullptr);
+        if (!std::isfinite(v[i]) || std::fabs(v[i]) > limit)
             return;
+    }
+    int32 const bone = parts.size() > 4 ? static_cast<int32>(std::strtol(parts[4].c_str(), nullptr, 10)) : -1;
+    if (bone < -1 || bone >= 1024)
+        return;
+    std::string const seat = SeatText(display, v[0], v[1], v[2], bone);
+    if (gm)
+    {
         WorldDatabase.DirectExecute("REPLACE INTO battlemon_ride_seat (display, x, y, z, bone, author, updated) "
                                     "VALUES ({}, {}, {}, {}, {}, '{}', {})", display, v[0], v[1], v[2], bone,
                                     player->GetName(), GameTime::GetGameTime().count());
-        message = Acore::StringFormat("BM\tRIDESEAT\t{}\t{:.4f}\t{:.4f}\t{:.4f}\t{}", display, v[0], v[1], v[2],
-                                      bone);
+        // A seat of the GM's own, from before, would hide the new default from them.
+        CharacterDatabase.DirectExecute("DELETE FROM battlemon_ride_seat_player WHERE guid = {} AND display = {}", guid,
+                                        display);
+        everyone(ownCleared);
+        everyone("BM\tRIDESEAT\t" + seat);
+        return;
     }
-    for (auto const& [guid, other] : ObjectAccessor::GetPlayers())
-        if (other && other->IsInWorld())
-            DeliverAddon(other, message);
+    bool riding = false; // only the Pokemon under them, so a player cannot fill the table with made-up displays
+    {
+        std::lock_guard<std::mutex> g(s_lock);
+        auto it = s_riders.find(player->GetGUID());
+        riding = it != s_riders.end() && it->second.Shows(display);
+    }
+    if (!riding)
+    {
+        SendAddon(player, "BM\tMSG\tRide the Pokémon while you save your seat on it.");
+        return;
+    }
+    CharacterDatabase.DirectExecute("REPLACE INTO battlemon_ride_seat_player (guid, display, x, y, z, bone) "
+                                    "VALUES ({}, {}, {}, {}, {}, {})", guid, display, v[0], v[1], v[2], bone);
+    everyone("BM\tRIDESEATP\t" + GuidText(guid) + '\t' + seat);
 }
 
 class BattlemonRidePlayerScript : public PlayerScript

@@ -83,7 +83,7 @@ local function slash(msg)
         Battlemon.Send("RIDE", "0")
         return
     end
-    -- /bm ridefit: move the rider on the Pokemon you ride (GMs save it as the default seat).
+    -- /bm ridefit: move the rider on the Pokemon you ride (everyone sees it; GMs save the default seat).
     if cmd == "ridefit" or cmd == "seat" then
         Battlemon.ToggleRideFitter()
         return

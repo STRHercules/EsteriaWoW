@@ -237,8 +237,8 @@ public:
     void RideTick(Player* player, uint32 diff);
     void RideEnd(Player* player);
     bool IsRideable(uint32 speciesId) const;
-    // Rider seats (the addon's Ride Fitter): RIDESEATS lists them, RIDESEATSET / RIDESEATCLEAR (GMs) change one
-    // for everyone online.
+    // Rider seats (the addon's Ride Fitter): RIDESEATS lists them; RIDESEATSET / RIDESEATCLEAR change the default
+    // for a GM, and the player's own seat, which everyone sees, for anyone else.
     void RideSeatCommand(Player* player, std::string const& cmd, std::string const& arg);
     // Battle Frontier (src/BattlemonFrontier.cpp): the Battle Tower (8 badges and the Champion's title; level-50
     // streaks against random teams) and the ranked ladder (Elo, a season per month).
