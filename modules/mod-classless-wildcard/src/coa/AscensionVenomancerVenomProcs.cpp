@@ -162,7 +162,9 @@ class aura_ascension_venomancer_venom_proc : public AuraScript
         else
         {
             Unit* enemy = SelectEnemy(owner, source, helper);
-            if (!IsEnemy(owner, enemy, helper))
+            // Sap, Pick Pocket and other casts that keep stealth must not poison the target and give the player away.
+            if (!IsEnemy(owner, enemy, helper) ||
+                source->GetSpellInfo()->HasAttribute(SPELL_ATTR1_ALLOW_WHILE_STEALTHED))
                 return;
 
             targets.SetUnitTarget(enemy);
