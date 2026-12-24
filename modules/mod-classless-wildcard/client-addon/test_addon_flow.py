@@ -1689,15 +1689,36 @@ def test_player_panel(h):
     h.rt.execute('SlashCmdList["CLASSLESSWILDCARDBARS"]("show"); SlashCmdList["CLASSLESSWILDCARDBARS"]("energy")')
     h.check(h.sent() == ["BAR 3"], "/cwbars energy makes energy the main resource (%s)" % h.sent())
 
+    swap = 'SlashCmdList["CLASSLESSWILDCARDBARS"]("swap")'
+    h.rt.execute('ClasslessWildcardDB.barsPos = { point = "CENTER", relPoint = "CENTER", x = 5, y = 6 }')
+    h.rt.execute(swap)
+    h.check(main["__w"] == 131 and abs(main["__point"][4] - 126) < 0.01
+            and g.DragonUIUnitframeFrame.PlayerFrameManaText["__alpha"] == 1 and CW.panel.label["__shown"] is False,
+            "/cwbars swap gives DragonUI its row and number back")
+    h.check(bars["__shown"] is True and bars.docked is False and bars["__point"][1] == "CENTER"
+            and all(b["__shown"] is True and b["__w"] == 146 for b in (mana, rage, energy)),
+            "and floats all three pools where they were last dragged")
+    h.rt.execute(swap)
+    h.check(abs(main["__w"] - 43) < 0.01 and bars["__shown"] is False and mana["__shown"] is True
+            and g.ClasslessWildcardDB.barsPos.x == 5, "swapping again returns them to the panel and keeps that spot")
+    h.rt.execute("ClasslessWildcardDB.barsPos = nil")
+
     h.rt.execute("""
         VEHICLE = true
         PlayerFrameManaBar:SetWidth(117)
         ClasslessWildcard_API.UpdateBarsVisibility()
     """)
     h.check(main["__w"] == 117, "a vehicle's own bar is left alone")
+    h.check(bars["__shown"] is False and mana["__shown"] is False, "and the pools do not float while steering")
+    h.rt.execute("ClasslessWildcardDB.floatBars = true; ClasslessWildcard_API.UpdateBarsVisibility()")
+    h.check(bars["__shown"] is True and mana["__shown"] is True, "unless the player chose floating bars")
+    h.rt.execute("ClasslessWildcardDB.floatBars = nil")
     h.rt.execute("""
         UnitPowerType, PlayerFrameManaBar, DragonUIUnitframeFrame, UnitHasVehicleUI, hooksecurefunc, UnitPower, UnitPowerMax =
             unpack(SAVED, 1, 7)
+        -- the harness answers an unknown global with something truthy, so say there is no DragonUI or vehicle
+        DragonUIUnitframeFrame = false
+        function UnitHasVehicleUI() end
         ClasslessWildcard_API.UpdateBarsVisibility()
     """)
     h.check(bars["__shown"] is True and bars.docked is False and mana["__w"] == 146 and mana["__mouse"] is True,

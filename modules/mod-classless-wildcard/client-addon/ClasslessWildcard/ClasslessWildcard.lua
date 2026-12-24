@@ -1969,7 +1969,7 @@ local function BuildHelpText()
 "Open the roll screen any time with the |cffffd100dice crest|r at the top-left of this window.",
 "",
 "|cff40ff40==  Shared by both paths  ==|r",
-"   |cffffd100Universal resources|r -- you carry mana, rage AND energy at once, and each spell draws its own, so nothing is ever unusable. All three sit side by side in your player frame, your main one first; |cffffd100/cwbars mana|r, |cffffd100rage|r or |cffffd100energy|r picks which is main. |cffffd100Settings|r on this panel picks which of them to show, including runes, runic power and combo points; |cffffd100/cwbars|r toggles the lot.",
+"   |cffffd100Universal resources|r -- you carry mana, rage AND energy at once, and each spell draws its own, so nothing is ever unusable. All three sit side by side in your player frame, your main one first; |cffffd100/cwbars mana|r, |cffffd100rage|r or |cffffd100energy|r picks which is main. |cffffd100Settings|r on this panel picks which of them to show, including runes, runic power and combo points; |cffffd100/cwbars swap|r moves them to a floating bar and back; |cffffd100/cwbars|r toggles the lot.",
 "   |cffffd100Primary stats|r -- you get points every level to spend across STR / AGI / STA / INT / SPI, and reallocating them is free at any time. Open the |cffffd100Stats|r button and hover any stat to see exactly what it is doing for your Hero right now.",
 "      |cffffd100Strength|r -- " .. StatPerPoint(1) .. " per point.",
 "      |cffffd100Agility|r -- " .. StatPerPoint(2) .. " per point.",
@@ -3206,9 +3206,10 @@ end)
 -- row belongs to the player frame, which has to stay clickable for targeting.
 CW.panel = {}
 
--- DragonUI's resource bar, or nil when DragonUI is not drawing the player frame
--- or a vehicle has borrowed it.
+-- DragonUI's resource bar, or nil when DragonUI is not drawing the player frame,
+-- a vehicle has borrowed it, or the player chose floating bars (/cwbars swap).
 function CW.PanelBar()
+    if ClasslessWildcardDB and ClasslessWildcardDB.floatBars then return nil end
     if not (DragonUIUnitframeFrame and PlayerFrameManaBar) then return nil end
     if UnitHasVehicleUI and UnitHasVehicleUI("player") then return nil end
     return PlayerFrameManaBar
@@ -3523,8 +3524,12 @@ function CW.UpdateBarsVisibility()
     -- IS unchosen until they pick a path. The server gives every Hero all three
     -- pools at login regardless of mode, so gating on it hid the bars for
     -- exactly the characters seeing them for the first time.
+    -- At a boat's wheel or in a vehicle DragonUI's row shows the vehicle, so
+    -- pools that live in the panel wait rather than float.
+    local riding = DragonUIUnitframeFrame and not ClasslessWildcardDB.floatBars
+        and UnitHasVehicleUI and UnitHasVehicleUI("player")
     local enabled = CW.state.universalResources == 1
-        and ClasslessWildcardDB.hideBars ~= true
+        and ClasslessWildcardDB.hideBars ~= true and not riding
     if enabled then
         barsFrame:Show()
         CW.RefreshBars()
@@ -3872,9 +3877,9 @@ do
     local ROWS = {
         { head = "Resource bars" },
         { key = "frame", label = "Show the bars",
-          tip = "Mana, rage and energy together in your player frame. Off, it shows only your main resource." },
+          tip = "Mana, rage and energy together in your player frame, or in a floating bar: type /cwbars swap to change. Off, you see only your main resource." },
         { key = "lock", label = "Lock in place",
-          tip = "Stops the bars being dragged by accident. Only matters with DragonUI's player frame off, when the bars float." },
+          tip = "Stops the bars being dragged by accident. Only matters while the bars float." },
         { head = "Show a bar for" },
     }
     for _, row in ipairs(BARS.ROWS) do
@@ -4312,6 +4317,17 @@ SlashCmdList["CLASSLESSWILDCARDBARS"] = function(msg)
     elseif cmd == "show" or cmd == "hide" then
         ClasslessWildcardDB.hideBars = (cmd == "hide")
         CW.UpdateBarsVisibility()
+    elseif cmd == "swap" then
+        if not (DragonUIUnitframeFrame and PlayerFrameManaBar) then
+            Print("The bars can only join the player frame when DragonUI draws it.")
+            return
+        end
+        ClasslessWildcardDB.floatBars = (not ClasslessWildcardDB.floatBars) or nil
+        ClasslessWildcardDB.hideBars = nil     -- a swap nobody can see looks broken
+        CW.UpdateBarsVisibility()
+        Print(ClasslessWildcardDB.floatBars
+            and "Resource bars now float. Drag them anywhere; /cwbars swap puts them back in the player frame."
+            or "Resource bars are now in the player frame. /cwbars swap makes them float again.")
     elseif cmd == "mana" or cmd == "rage" or cmd == "energy" then
         for _, info in ipairs(POWER_INFO) do
             if info.key == cmd then Send("BAR " .. info.index) end
@@ -4320,7 +4336,7 @@ SlashCmdList["CLASSLESSWILDCARDBARS"] = function(msg)
         ClasslessWildcardDB.hideBars = not ClasslessWildcardDB.hideBars
         CW.UpdateBarsVisibility()
     else
-        Print("/cwbars, or /cwbars show, hide, mana, rage, energy, lock, unlock, reset.")
+        Print("/cwbars, or /cwbars show, hide, swap, mana, rage, energy, lock, unlock, reset.")
     end
 end
 
