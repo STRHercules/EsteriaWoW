@@ -394,8 +394,8 @@ def main() -> None:
     print(f"minimap: {len(forever_images)} Zephras Isle images")
     trs, seen, added = point_trs(cf.read(TRS), want)
     print(f"minimap: {seen} sea tile lines repointed, {added} added, {len(images)} Retail images, {len(karma)} Karma images")
-    files[TRS], city_images = remaster_minimaps.fix(cf, trs)
-    files.update(city_images)
+    files[TRS], city_files = remaster_minimaps.fix(cf, trs)
+    files.update(city_files)
     if action == "install":
         for image, fdid in images.items():
             img = Image.open(io.BytesIO(st.read_file_id(fdid))).convert("RGB").resize((256, 256), Image.LANCZOS)
