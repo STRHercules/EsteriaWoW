@@ -1930,18 +1930,19 @@ int32 BattlemonMgr::CalcDamage(BattlemonBattler const& atk, BattlemonBattler con
     return dmg;
 }
 
+// A command can also touch another player (a trade partner), so the session only stands in when no player is given.
 ObjectGuid BattlemonMgr::SessionObjectGuid(Player* player) const
 {
-    if (_currentSession)
-        return _currentSession->playerGuid;
-    return player ? player->GetGUID() : ObjectGuid::Empty;
+    if (player)
+        return player->GetGUID();
+    return _currentSession ? _currentSession->playerGuid : ObjectGuid::Empty;
 }
 
 uint32 BattlemonMgr::SessionLowGuid(Player* player) const
 {
-    if (_currentSession)
-        return _currentSession->guid;
-    return player ? player->GetGUID().GetCounter() : 0;
+    if (player)
+        return player->GetGUID().GetCounter();
+    return _currentSession ? _currentSession->guid : 0;
 }
 
 void BattlemonMgr::SendMoveAnimation(Player* player, bool playerSide, std::string const& move)
@@ -1951,7 +1952,7 @@ void BattlemonMgr::SendMoveAnimation(Player* player, bool playerSide, std::strin
 
 void BattlemonMgr::SendAddon(Player* player, std::string const& payload)
 {
-    if (_currentSession)
+    if (_currentSession && (!player || player->GetGUID() == _currentSession->playerGuid))
         _currentSession->outbox.push_back(payload);
     if (!player && _currentSession)
         player = _currentSession->player;
@@ -1968,7 +1969,7 @@ void BattlemonMgr::DeliverAddon(Player* player, std::string const& payload)
         return;
     WorldPacket data;
     ChatHandler::BuildChatPacket(data, CHAT_MSG_WHISPER, payload.c_str(), LANG_ADDON,
-                                 CHAT_TAG_NONE, SessionObjectGuid(player), player->GetName());
+                                 CHAT_TAG_NONE, player->GetGUID(), player->GetName());
     player->SendDirectMessage(&data);
 }
 

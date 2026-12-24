@@ -343,10 +343,21 @@ Battlemon.OnNet("WONDER", function(a)
     Battlemon.RefreshWonder()
 end)
 
--- Slash and button entry point. With no name it uses your target, if that is a player; with neither it opens
--- Wonder Trade.
+local function showInvite(from)
+    local w = buildInvite()
+    w.text:SetText(from .. " wants to trade Pokémon with you.")
+    w.frame:Show()
+    Battlemon.ES.PopIn("bm-tradeinvite", w.frame)
+end
+
+-- Slash and button entry point. With no name it reopens an invitation you have not answered, or else uses your
+-- target, if that is a player; with none of these it opens Wonder Trade.
 function Battlemon.StartTrade(name)
     name = name and string.gsub(name, "^%s*(.-)%s*$", "%1") or ""
+    if name == "" and trade().inviter then
+        showInvite(trade().inviter)
+        return
+    end
     if name == "" and UnitExists and UnitExists("target") and UnitIsPlayer("target") then
         name = UnitName("target") or ""
     end
@@ -362,14 +373,13 @@ end
 -- Server messages -----------------------------------------------------------------------------------------------
 
 Battlemon.OnNet("TRADEINVITE", function(a)
-    local w = buildInvite()
-    w.text:SetText((a[2] or "Someone") .. " wants to trade Pokémon with you.")
-    w.frame:Show()
-    Battlemon.ES.PopIn("bm-tradeinvite", w.frame)
+    trade().inviter = a[2] or "Someone"
+    showInvite(trade().inviter)
 end)
 
 Battlemon.OnNet("TRADE", function(a)
     local t = trade()
+    t.inviter = nil
     t.partner = a[2]
     t.myConfirm = a[3] == "1"
     t.theirConfirm = a[4] == "1"

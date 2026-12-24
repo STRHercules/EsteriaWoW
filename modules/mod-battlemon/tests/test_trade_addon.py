@@ -30,7 +30,13 @@ assert(last()=='TRADE\tINVITE\tBob', last())
 -- An invitation from somebody else opens the answer box; declining answers DECLINE and closes it.
 receive('TRADEINVITE\tAlice')
 assert(BattlemonTradeInvite.bmShown and textOf(BattlemonTradeInvite,'Alice wants to trade'))
+-- Closed without an answer, /bm trade brings it back, as the chat line says.
+BattlemonTradeInvite:Hide(); local sentBefore=#sent
+Battlemon.StartTrade()
+assert(BattlemonTradeInvite.bmShown and #sent==sentBefore)
 click(button('DECLINE')); assert(last()=='TRADE\tDECLINE' and not BattlemonTradeInvite.bmShown)
+receive('TRADEEND\tMe declined.')
+assert(not Battlemon.state.trade.inviter)
 
 -- Accepting, then the server opens the trade window for both sides.
 receive('TRADEINVITE\tBob')
