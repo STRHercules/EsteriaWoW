@@ -3,6 +3,7 @@ portrait menu entry.
 
     python tests/test_card_addon.py "<Battlemon addon dir>"
 """
+import re
 import sys
 from pathlib import Path
 
@@ -45,18 +46,15 @@ for _,f in ipairs(BM_FRAMES) do if f.bmKind=='Button' and f.bmScripts.OnClick an
 slot.bmScripts.OnClick(slot)
 click(button('Lv.20 Pikachu'))
 click(button('Save card'))
-assert(sent[#sent]=='CARDSET'..T..'1'..T..'Gym Challenger'..T..'501'..T..'Hello', sent[#sent])
+assert(sent[#sent]=='CARDSET'..T..'1'..T..'Gym Challenger'..T..'501'..T..'Hello'..T..'0'..T..'0'..T..'0', sent[#sent])
 
 -- A [Battlemon Card: Name] in chat opens that card.
 local _, shown = Battlemon.CardChatFilter(nil, 'CHAT_MSG_SAY', 'look [Battlemon Card: Misty] here')
 assert(shown=='look |cffe8c46b|Hbmcard:Misty|h[Battlemon Card: Misty]|h|r here', shown)
 assert(Battlemon.HandleCardLink('bmcard:Misty') and sent[#sent]=='CARD'..T..'Misty', sent[#sent])
 assert(not Battlemon.HandleCardLink('item:1234'))
--- The portrait menu carries Battlemon > Trainer Card / Trade / Battle.
-if UnitPopupMenus then
- local found=false
- for _,v in ipairs(UnitPopupMenus['PLAYER'] or {}) do if v=='BATTLEMON' then found=true end end
- assert(found, 'Battlemon entry on the player menu')
-end
 """)
+# Writing to the stock portrait menu taints it and blocks Set Focus; the entries belong to our UnitPopup.lua.
+for path in Path(sys.argv[1]).rglob('*.lua'):
+    assert not re.search(r'UnitPopup(Menus|Buttons)', path.read_text(encoding='utf-8')), f'{path} edits the portrait menu'
 print('PASS: trainer card: others read-only, own card edits (title, theme, motto, showcase) saved, chat link, menu.')

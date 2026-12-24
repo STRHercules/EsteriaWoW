@@ -498,42 +498,22 @@ if SetItemRef then
     end
 end
 
--- A player's portrait menu (target, party, raid, chat names): Battlemon > Trainer Card / Trade / Battle.
-if UnitPopupButtons and UnitPopupMenus then
-    UnitPopupButtons["BATTLEMON"] = { text = "Battlemon", dist = 0, nested = 1 }
-    UnitPopupButtons["BATTLEMON_CARD"] = { text = "Trainer Card", dist = 0 }
-    UnitPopupButtons["BATTLEMON_TRADE"] = { text = "Trade", dist = 0 }
-    UnitPopupButtons["BATTLEMON_BATTLE"] = { text = "Battle", dist = 0 }
-    UnitPopupMenus["BATTLEMON"] = { "BATTLEMON_CARD", "BATTLEMON_TRADE", "BATTLEMON_BATTLE" }
-    UnitPopupButtons["BATTLEMON_SELF"] = { text = "Battlemon", dist = 0, nested = 1 }
-    UnitPopupMenus["BATTLEMON_SELF"] = { "BATTLEMON_CARD" }
-    local function add(menu, entry)
-        local list = UnitPopupMenus[menu]
-        if not list then return end
-        for i, v in ipairs(list) do
-            if v == entry then return end
-            if v == "CANCEL" then table.insert(list, i, entry); return end
+-- A player's portrait menu (target, party, raid, chat names): Battlemon > Trainer Card / Trade / Battle. The entries are
+-- in our UnitPopup.lua (wowdecomp Tools/EsteriaShell/build_shell_mpq.py): adding them here taints the menu and the game
+-- blocks Set Focus.
+if hooksecurefunc and UnitPopup_OnClick then
+    hooksecurefunc("UnitPopup_OnClick", function(self)
+        local value = self and self.value
+        if value ~= "BATTLEMON_CARD" and value ~= "BATTLEMON_TRADE" and value ~= "BATTLEMON_BATTLE" then return end
+        local menu = UIDROPDOWNMENU_INIT_MENU or {}
+        local name = menu.name or (menu.unit and UnitName(menu.unit))
+        if not name then return end
+        if value == "BATTLEMON_CARD" then
+            Battlemon.ShowCard(name)
+        elseif value == "BATTLEMON_TRADE" and Battlemon.StartTrade then
+            Battlemon.StartTrade(name)
+        elseif value == "BATTLEMON_BATTLE" and BattlemonBattles and BattlemonBattles.Send then
+            BattlemonBattles.Send("CHALLENGETO\t" .. name)
         end
-        table.insert(list, entry)
-    end
-    for _, menu in ipairs({ "PLAYER", "PARTY", "RAID_PLAYER", "FRIEND", "TARGET" }) do
-        add(menu, "BATTLEMON")
-    end
-    add("SELF", "BATTLEMON_SELF")
-    if hooksecurefunc then
-        hooksecurefunc("UnitPopup_OnClick", function(self)
-            local value = self and self.value
-            if value ~= "BATTLEMON_CARD" and value ~= "BATTLEMON_TRADE" and value ~= "BATTLEMON_BATTLE" then return end
-            local menu = UIDROPDOWNMENU_INIT_MENU or {}
-            local name = menu.name or (menu.unit and UnitName(menu.unit))
-            if not name then return end
-            if value == "BATTLEMON_CARD" then
-                Battlemon.ShowCard(name)
-            elseif value == "BATTLEMON_TRADE" and Battlemon.StartTrade then
-                Battlemon.StartTrade(name)
-            elseif value == "BATTLEMON_BATTLE" and BattlemonBattles and BattlemonBattles.Send then
-                BattlemonBattles.Send("CHALLENGETO\t" .. name)
-            end
-        end)
-    end
+    end)
 end
