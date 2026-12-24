@@ -1170,6 +1170,7 @@ public:
 
     void SendInitialPacketsBeforeAddToMap();
     void SendInitialPacketsAfterAddToMap();
+    void SendWorldClock();
     // Body sliders (see BodyShapeWire.h): loaded at login, announced to every player who gets this one in view.
     void LoadBodyShape(PreparedQueryResult result);
     void SendBodyShapeTo(Player* receiver) const;

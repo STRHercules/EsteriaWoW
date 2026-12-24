@@ -311,14 +311,7 @@ void Eclipse(Player* player, Unit* target, uint32 amount)
 }
 bool Daytime()
 {
-    time_t now = time_t(GameTime::GetGameTime().count());
-    tm local{};
-#ifdef _WIN32
-    localtime_s(&local, &now);
-#else
-    localtime_r(&now, &local);
-#endif
-    return local.tm_hour >= 6 && local.tm_hour < 18;
+    return !GameTime::IsNight();
 }
 void ReleaseSuncharge(Player* player, Unit* target, uint32 stacks)
 {

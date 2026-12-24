@@ -86,7 +86,7 @@ namespace EsteriaPerkFx
 
     // Starting traits never touch a fight between players: off in battlegrounds, arenas, duels and PvP combat.
     bool TraitsActive(Player const* player);
-    bool IsNight();                                             // server clock, 18:00 to 06:00
+    bool IsNight();                                             // world clock, 21:00 to 05:00
     bool IsDamaging(SpellInfo const* spell);
 
     float MoveBonus(Player const* player);                      // fraction added to run speed

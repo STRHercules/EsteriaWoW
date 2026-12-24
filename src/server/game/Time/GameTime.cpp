@@ -60,6 +60,27 @@ namespace GameTime
         return GameTime - StartTime;
     }
 
+    uint32 GetWorldHour()
+    {
+        return WorldSecondOfDay(GameTime) / 3600;
+    }
+
+    bool IsNight()
+    {
+        return IsNightHour(GetWorldHour());
+    }
+
+    time_t GetWorldClock()
+    {
+        uint32 const second = WorldSecondOfDay(GameTime);
+        tm clock = Acore::Time::TimeBreakdown(GameTime.count());
+        clock.tm_hour = second / 3600;
+        clock.tm_min = second / 60 % 60;
+        clock.tm_sec = second % 60;
+        clock.tm_isdst = -1;
+        return mktime(&clock);
+    }
+
     void UpdateGameTimers()
     {
         GameTime = GetEpochTime();

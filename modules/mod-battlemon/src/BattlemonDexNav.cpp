@@ -20,7 +20,6 @@
 #include "ScriptMgr.h"
 #include "StringFormat.h"
 #include "TemporarySummon.h"
-#include "Timer.h"
 #include "Weather.h"
 #include "WorldPacket.h"
 #include "WorldSession.h"
@@ -46,7 +45,7 @@ void Send(Player* player, std::string const& payload)
 BattlemonSpawns::Conditions Now(Player* player)
 {
     BattlemonSpawns::Conditions wild;
-    wild.period = BattlemonWild::PeriodOf(Acore::Time::TimeBreakdown(GameTime::GetGameTime().count()).tm_hour);
+    wild.period = BattlemonWild::PeriodOf(GameTime::GetWorldHour());
     if (Weather* weather = player->GetMap()->GetOrGenerateZoneDefaultWeather(player->GetZoneId()))
         wild.weather = BattlemonWild::WeatherBits(weather->GetState());
     return wild;

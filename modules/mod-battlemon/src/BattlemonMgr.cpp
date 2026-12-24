@@ -674,7 +674,7 @@ BattlemonForm const* BattlemonMgr::PickWildForm(uint32 zoneId, uint32 level, Map
     wild.habitat = habitat;
     if (wildRules)
     {
-        wild.period = BattlemonWild::PeriodOf(Acore::Time::TimeBreakdown(static_cast<time_t>(NowSeconds())).tm_hour);
+        wild.period = BattlemonWild::PeriodOf(GameTime::GetWorldHour());
         // Only zones with weather data have weather; the map is the caller's own (its thread), never another's.
         if (Weather* weather = map ? map->GetOrGenerateZoneDefaultWeather(zoneId) : nullptr)
             wild.weather = BattlemonWild::WeatherBits(weather->GetState());
@@ -865,7 +865,7 @@ void BattlemonMgr::CatchCredit(Player* player, BattlemonOwned const& row)
             for (uint32 i = 0; i < std::size(TYPES); ++i)
                 if (!type.empty() && type == TYPES[i])
                     QuestCredit(player, CREDIT_TYPE_BASE + i);
-    if (BattlemonWild::PeriodOf(Acore::Time::TimeBreakdown(static_cast<time_t>(NowSeconds())).tm_hour)
+    if (BattlemonWild::PeriodOf(GameTime::GetWorldHour())
         == BattlemonWild::NIGHT)
         QuestCredit(player, CREDIT_NIGHT);
     BattlemonSpawns::Outbreak const outbreak = sBattlemonSpawns->CurrentOutbreak();
@@ -4150,7 +4150,7 @@ BattlemonMgr::BallContext BattlemonMgr::MakeBallContext(Player* player, uint32 t
     {
         at.owner = player->GetGUID().GetCounter();
         at.water = player->IsInWater();
-        bool const night = BattlemonWild::PeriodOf(Acore::Time::TimeBreakdown(static_cast<time_t>(NowSeconds())).tm_hour)
+        bool const night = BattlemonWild::PeriodOf(GameTime::GetWorldHour())
             == BattlemonWild::NIGHT;
         at.dark = night || !player->IsOutdoors();
     }

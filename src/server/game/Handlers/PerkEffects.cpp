@@ -121,8 +121,7 @@ namespace EsteriaPerkFx
 
     bool IsNight()
     {
-        int const hour = Acore::Time::TimeBreakdown(GameTime::GetGameTime().count()).tm_hour;
-        return hour >= 18 || hour < 6;
+        return GameTime::IsNight();
     }
 
     bool IsDamaging(SpellInfo const* spell)

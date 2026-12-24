@@ -54,6 +54,30 @@ namespace GameTime
         return (Now() - start) >= duration;
     }
 
+    /// The world's own clock (sky, night creatures, day and night bonuses): a 24-hour world day passes in 3 real
+    /// hours. 05:00-21:00 is day (2 real hours) and 21:00-05:00 is night (1 real hour), as the client's sky shows it.
+    /// Real dates, resets and events keep using GetGameTime().
+    constexpr uint32 WORLD_CLOCK_SPEED = 8;
+
+    constexpr uint32 WorldSecondOfDay(Seconds realTime)
+    {
+        return uint32(realTime.count() * WORLD_CLOCK_SPEED % 86400);
+    }
+
+    constexpr bool IsNightHour(uint32 hour)
+    {
+        return hour >= 21 || hour < 5;
+    }
+
+    /// Hour (0-23) on the world clock
+    AC_GAME_API uint32 GetWorldHour();
+
+    /// Whether it is night on the world clock
+    AC_GAME_API bool IsNight();
+
+    /// Today's real date with the world clock's time of day, for the client's clock
+    AC_GAME_API time_t GetWorldClock();
+
     /// Update all timers
     void UpdateGameTimers();
 }

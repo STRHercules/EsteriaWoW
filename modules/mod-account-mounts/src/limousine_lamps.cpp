@@ -3,7 +3,7 @@
  *
  * The model's lantern glow uses replaceable textures, so the mount has two displays that differ only in them:
  * day 914700 (dark) and night 914701 (lit). Mounting and every tick of the spell's periodic dummy (effect 2) put
- * the display matching the server's hour, which is the time of day the client shows.
+ * the display matching the world clock, which is the time of day the client shows.
  * Data: tools/limousine/install_limousine.py.
  */
 
@@ -13,18 +13,11 @@
 #include "SpellAuraEffects.h"
 #include "SpellScript.h"
 #include "SpellScriptLoader.h"
-#include "Timer.h"
 
 enum LimousineDisplays
 {
     DISPLAY_LIMOUSINE_DAY   = 914700,
     DISPLAY_LIMOUSINE_NIGHT = 914701
-};
-
-enum LimousineHours
-{
-    HOUR_NIGHT_STARTS = 20,
-    HOUR_NIGHT_ENDS   = 6
 };
 
 class spell_lionheart_limousine_lamps : public AuraScript
@@ -33,8 +26,7 @@ class spell_lionheart_limousine_lamps : public AuraScript
 
     static uint32 DisplayForNow()
     {
-        int const hour = Acore::Time::TimeBreakdown(GameTime::GetGameTime().count()).tm_hour;
-        return hour >= HOUR_NIGHT_STARTS || hour < HOUR_NIGHT_ENDS ? DISPLAY_LIMOUSINE_NIGHT : DISPLAY_LIMOUSINE_DAY;
+        return GameTime::IsNight() ? DISPLAY_LIMOUSINE_NIGHT : DISPLAY_LIMOUSINE_DAY;
     }
 
     void UpdateLamps()

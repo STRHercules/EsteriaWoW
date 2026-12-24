@@ -11,8 +11,7 @@ namespace AscensionRealmClock
 {
 inline bool IsNight()
 {
-    uint32 const hour = Acore::Time::GetHours(GameTime::GetGameTime());
-    return hour < 6 || hour >= 18;
+    return GameTime::IsNight();
 }
 }
 

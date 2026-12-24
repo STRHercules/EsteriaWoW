@@ -9,8 +9,8 @@ using namespace BattlemonWild;
 int main()
 {
     // Gen 2 / Gen 4 periods: morning 04-10, day 10-20, night 20-04.
-    assert(PeriodOf(3) == NIGHT && PeriodOf(4) == MORNING && PeriodOf(9) == MORNING);
-    assert(PeriodOf(10) == DAY && PeriodOf(19) == DAY && PeriodOf(20) == NIGHT && PeriodOf(0) == NIGHT);
+    assert(PeriodOf(4) == NIGHT && PeriodOf(5) == MORNING && PeriodOf(9) == MORNING);
+    assert(PeriodOf(10) == DAY && PeriodOf(20) == DAY && PeriodOf(21) == NIGHT && PeriodOf(0) == NIGHT);
 
     // WoW weather states to Sword/Shield weathers; an unknown state is no weather.
     assert(WeatherBits(0) & W_SUN && WeatherBits(0) & W_NORMAL);

@@ -12,18 +12,18 @@
 // written by tools/gen_wild_data.py from PokeAPI's data). No server types here, so tests can include it.
 namespace BattlemonWild
 {
-// time_mask bits: the Gen 2 / Gen 4 periods.
+// time_mask bits, by the world clock (GameTime::GetWorldHour); night is GameTime::IsNight's.
 enum Period : uint8_t
 {
-    MORNING = 1, // 04:00-09:59
-    DAY = 2,     // 10:00-19:59
-    NIGHT = 4    // 20:00-03:59
+    MORNING = 1, // 05:00-09:59
+    DAY = 2,     // 10:00-20:59
+    NIGHT = 4    // 21:00-04:59
 };
 constexpr uint8_t ALL_TIMES = MORNING | DAY | NIGHT;
 
 inline uint8_t PeriodOf(int hour)
 {
-    return hour >= 4 && hour < 10 ? MORNING : hour >= 10 && hour < 20 ? DAY : NIGHT;
+    return hour >= 5 && hour < 10 ? MORNING : hour >= 10 && hour < 21 ? DAY : NIGHT;
 }
 
 inline char const* PeriodName(uint8_t period)

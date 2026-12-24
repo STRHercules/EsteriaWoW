@@ -61,3 +61,12 @@ TEST(GameTimeTest, HasElapsedWithMicroseconds)
     GameTime::UpdateGameTimers();
     EXPECT_TRUE(GameTime::HasElapsed(start, Microseconds(1)));
 }
+
+TEST(GameTimeTest, WorldClockRunsTwoHoursOfDayAndOneOfNight)
+{
+    uint32 night = 0;
+    for (uint32 second = 0; second < 3 * 3600; ++second)
+        night += GameTime::IsNightHour(GameTime::WorldSecondOfDay(Seconds(second)) / 3600);
+    EXPECT_EQ(night, 3600u);
+    EXPECT_EQ(GameTime::WorldSecondOfDay(3h), 0u);
+}

@@ -12383,11 +12383,7 @@ void Player::SendInitialPacketsBeforeAddToMap()
 
     SendEquipmentSetList();
 
-    data.Initialize(SMSG_LOGIN_SETTIMESPEED, 4 + 4 + 4);
-    data.AppendPackedTime(GameTime::GetGameTime().count());
-    data << float(0.01666667f);                             // game speed
-    data << uint32(0);                                      // added in 3.1.2
-    SendDirectMessage(&data);
+    SendWorldClock();
 
     GetReputationMgr().SendForceReactions();                // SMSG_SET_FORCED_REACTIONS
 
@@ -12634,6 +12630,15 @@ bool Player::ToggleRetailForm()
     data.append(_retailLook.data(), _retailLook.size());
     SendMessageToSet(&data, true);
     return true;
+}
+
+void Player::SendWorldClock()
+{
+    WorldPacket data(SMSG_LOGIN_SETTIMESPEED, 4 + 4 + 4);
+    data.AppendPackedTime(GameTime::GetWorldClock());
+    data << float(GameTime::WORLD_CLOCK_SPEED / 60.0f);     // world minutes per real second
+    data << uint32(0);                                      // added in 3.1.2
+    SendDirectMessage(&data);
 }
 
 void Player::SendInitialPacketsAfterAddToMap()

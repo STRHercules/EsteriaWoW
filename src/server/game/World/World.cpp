@@ -1512,6 +1512,12 @@ void World::_UpdateGameTime()
 
     Seconds elapsed = GameTime::GetGameTime() - lastGameTime;
 
+    // A client starts a new date at each world midnight (every 3 real hours): the hourly sync keeps the real date.
+    if (GameTime::GetGameTime().count() / HOUR != lastGameTime.count() / HOUR)
+        for (auto const& [id, session] : sWorldSessionMgr->GetAllSessions())
+            if (Player* player = session->GetPlayer(); player && player->IsInWorld())
+                player->SendWorldClock();
+
     if (_stopRequested && !_stopRequestHandled)
     {
         _stopRequestHandled = true;

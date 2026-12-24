@@ -13,7 +13,6 @@
 #include "Player.h"
 #include "Random.h"
 #include "StringFormat.h"
-#include "Timer.h"
 #include "WorldSession.h"
 
 #include <algorithm>
@@ -577,7 +576,7 @@ void BattlemonSpawns::Update(uint32 now)
 
     // An ordinary species that lives there at this time of day, weighted as it would spawn at the zone's top level.
     Zone const& zone = _zones.at(zoneId);
-    Conditions const now_ = { BattlemonWild::PeriodOf(Acore::Time::TimeBreakdown(static_cast<time_t>(now)).tm_hour), 0 };
+    Conditions const now_ = { BattlemonWild::PeriodOf(GameTime::GetWorldHour()), 0 };
     std::vector<Candidate> candidates;
     float share[3];
     Candidates(zoneId, zone.maxLevel, candidates, share, &now_);

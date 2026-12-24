@@ -3542,7 +3542,7 @@ namespace
         OpMorph(p, b);
     }
 
-    // time of day for everyone online (a client re-syncs when it logs in)
+    // time of day for everyone online (clocks re-sync every hour and at login)
     void SetTimeOfDay(uint32 hour, uint32 minute, float speed)
     {
         time_t now = time(nullptr);
@@ -3603,9 +3603,9 @@ namespace
         std::string w = S(a, 2);
         if (w == "time")
         {
-            float speed = S(a, 5) == "0" ? 0.f : S(a, 5) == "10" ? 0.1666667f : 0.01666667f;
+            float speed = GameTime::WORLD_CLOCK_SPEED / 60.f * (S(a, 5) == "0" ? 0.f : S(a, 5) == "10" ? 10.f : 1.f);
             SetTimeOfDay(U(a, 3), U(a, 4), speed);
-            return Ok(p, "Time set for everyone online (a client re-syncs when it logs in)");
+            return Ok(p, "Time set for everyone online (clocks re-sync every hour and at login)");
         }
         if (w == "weather")
         {

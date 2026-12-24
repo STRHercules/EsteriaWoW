@@ -8,13 +8,13 @@
 #include "BattlemonSql.h"
 
 #include "DatabaseEnv.h"
+#include "GameTime.h"
 #include "Log.h"
 #include "Player.h"
 #include "Random.h"
 #include "StringFormat.h"
 
 #include <algorithm>
-#include <ctime>
 
 // Evolution: level-ups, Rare Candy, evolution items and trades decide that a Pokemon may evolve (BattlemonEvolution.h
 // holds the rules). Level-ups and trades queue an offer that the player answers once the battle is over, exactly like
@@ -24,14 +24,6 @@ namespace Evo = BattlemonEvolution;
 
 namespace
 {
-bool IsDay()
-{
-    std::time_t const now = std::time(nullptr);
-    std::tm const* local = std::localtime(&now);
-    int const hour = local ? local->tm_hour : 12;
-    return hour >= 6 && hour < 18;
-}
-
 // What the player is standing near, for the Eevee and Magneton lines: WoW zones stand in for the games' special rocks.
 std::vector<std::string> FlagsFor(Player* player)
 {
@@ -90,7 +82,7 @@ void BattlemonMgr::BuildEvolutionContext(Player* player, BattlemonOwned const& r
         c.def = BattlemonStats::Calc(sp->def, row.level, row.ind, BattlemonStats::Stat::DEF);
     }
     c.personality = row.id;
-    c.day = IsDay();
+    c.day = !GameTime::IsNight();
     c.heldItem = row.heldItem;
     c.everstone = row.heldItem == "EVERSTONE";
     for (std::string const& move : row.move)

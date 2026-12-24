@@ -21,6 +21,7 @@
 #include "GameEventMgr.h"
 #include "GameObjectAI.h"
 #include "GameObjectScript.h"
+#include "GameTime.h"
 #include "GridNotifiersImpl.h"
 #include "Player.h"
 #include "ScriptedCreature.h"
@@ -1806,9 +1807,7 @@ public:
                 {
                 case EVENT_TIME:
                 {
-                    tzset(); // set timezone for localtime_r() -> fix issues due to daylight time
-                    tm local_tm = Acore::Time::TimeBreakdown();
-                    uint8 _rings = (local_tm.tm_hour) % 12;
+                    uint8 _rings = GameTime::GetWorldHour() % 12; // the hour the players' clock shows
                     _rings = (_rings == 0) ? 12 : _rings; // 00:00 and 12:00
 
                     // Dwarf hourly horn should only play a single time, each time the next hour begins.
