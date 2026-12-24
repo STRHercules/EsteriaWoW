@@ -392,7 +392,8 @@ bool AutoBalance_AllCreatureScript::ResetCreatureIfNeeded(Creature* creature)
         // health
         float currentHealthPercent = (float)creature->GetHealth() / (float)creature->GetMaxHealth();
         creature->SetMaxHealth(origCreatureBaseStats->GenerateHealth(creatureTemplate));
-        creature->SetHealth((float)origCreatureBaseStats->GenerateHealth(creatureTemplate) * currentHealthPercent);
+        // never round a living creature down to 0 health: it would keep fighting and could not be killed
+        creature->SetHealth(std::max<uint32>(1, origCreatureBaseStats->GenerateHealth(creatureTemplate) * currentHealthPercent));
 
         // mana
         if (creature->getPowerType() == POWER_MANA && creature->GetPower(POWER_MANA) >= 0 && creature->GetMaxPower(POWER_MANA) > 0)
@@ -1281,7 +1282,7 @@ void AutoBalance_AllCreatureScript::ModifyCreatureAttributes(Creature* creature)
     {
         if (prevHealth && prevMaxHealth)
         {
-            scaledCurHealth = float(newFinalHealth) / float(prevMaxHealth) * float(prevHealth);
+            scaledCurHealth = std::max<uint32>(1, float(newFinalHealth) / float(prevMaxHealth) * float(prevHealth));
             LOG_DEBUG("module.AutoBalance_StatGeneration", "AutoBalance_AllCreatureScript::ModifyCreatureAttributes: Creature {} ({}) | scaledCurHealth ({}) = float(newFinalHealth) ({}) / float(prevMaxHealth) ({}) * float(prevHealth) ({})",
                 creature->GetName(),
                 creatureABInfo->selectedLevel,
