@@ -25,6 +25,7 @@ enum WorgenRiding
     SPELL_RW_DRAKKIN_JOURNEYMAN = 110051,
     SPELL_RW_WORGEN_APPRENTICE = 110052,
     SPELL_RW_WORGEN_JOURNEYMAN = 110053,
+    SPELL_RW_BLOODMAGE       = 800175, // the Blood Mage skill, always 100%
     RETAIL_FORM_WORGEN_HUMAN = 2, // Player::GetActiveRetailForm()
 };
 
@@ -139,7 +140,12 @@ public:
     void OnPlayerLevelChanged(Player* player, uint8 /*oldLevel*/) override { HandleWorgen(player); }
     void OnPlayerLearnSpell(Player* player, uint32 spellId) override
     {
-        if (spellId == SPELL_APPRENTICE_RIDING || spellId == SPELL_JOURNEYMAN_RIDING)
+        if (spellId == SPELL_APPRENTICE_RIDING || spellId == SPELL_JOURNEYMAN_RIDING || spellId == SPELL_RW_BLOODMAGE)
+            HandleWorgen(player);
+    }
+    void OnPlayerForgotSpell(Player* player, uint32 spellId) override
+    {
+        if (spellId == SPELL_RW_BLOODMAGE)
             HandleWorgen(player);
     }
 
@@ -150,7 +156,8 @@ private:
             && (player->getRace() != RACE_DRAKKIN_ALLIANCE || player->getGender() != GENDER_MALE))
             return;
 
-        // Worgen have Running Wild from level 1, as in retail: the fast rank at 40, no riding skill needed.
+        // Worgen have Running Wild from level 1, as in retail: the fast rank at 40 or with the
+        // Blood Mage skill, no riding skill needed.
         if (player->getRace() == RACE_WORGEN)
         {
             for (uint32 old : { SPELL_RW_APPR_MALE, SPELL_RW_APPR_FEMALE, SPELL_RW_JOURN_MALE, SPELL_RW_JOURN_FEMALE,
@@ -158,7 +165,7 @@ private:
                 if (player->HasSpell(old))
                     player->removeSpell(old, SPEC_MASK_ALL, false);
 
-            bool const fast = player->GetLevel() >= 40;
+            bool const fast = player->GetLevel() >= 40 || player->HasSpell(SPELL_RW_BLOODMAGE);
             uint32 const want = fast ? SPELL_RW_WORGEN_JOURNEYMAN : SPELL_RW_WORGEN_APPRENTICE;
             uint32 const other = fast ? SPELL_RW_WORGEN_APPRENTICE : SPELL_RW_WORGEN_JOURNEYMAN;
             if (player->HasSpell(other))
