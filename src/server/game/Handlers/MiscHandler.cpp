@@ -44,6 +44,7 @@
 #include "OutdoorPvP.h"
 #include "Pet.h"
 #include "Player.h"
+#include "ReputationMgr.h"
 #include "ScriptMgr.h"
 #include "SocialMgr.h"
 #include "Spell.h"
@@ -592,6 +593,11 @@ void WorldSession::HandleSetSelectionOpcode(WorldPacket& recv_data)
     recv_data >> guid;
 
     _player->SetSelection(guid);
+
+    // Merchants, trainers and flight masters open without a gossip hello, so selecting an NPC reveals its faction.
+    if (Creature* creature = ObjectAccessor::GetCreature(*_player, guid))
+        if (FactionTemplateEntry const* factionTemplate = creature->GetFactionTemplateEntry())
+            _player->GetReputationMgr().SetVisible(factionTemplate);
 
     // Change target of current autoshoot spell
     if (guid)
