@@ -1,0 +1,39 @@
+[worldserver]
+
+# Ascendant Skills: endless progress for weapon skills and professions that reached their final cap
+# (mod-esteria-ascendant). 0 stops XP and effects and keeps all data. After switching it with a config reload, online
+# characters keep their critical strike and range bonus, or stay without the system, until they log in again.
+Ascendant.Enable = 1
+
+# The effects of learned nodes, switched separately: weapon trees, and gathering / crafting trees.
+Ascendant.CombatEffects.Enable = 1
+Ascendant.YieldEffects.Enable = 1
+
+# Ascendant XP multipliers.
+Ascendant.XpRate.Weapon = 1
+Ascendant.XpRate.Gather = 1
+Ascendant.XpRate.Craft = 1
+
+# XP to go from level n to n+1 = Base * min(n, FlatAt) ^ Exponent. Levels are endless.
+Ascendant.Curve.Base = 100
+Ascendant.Curve.Exponent = 1.25
+Ascendant.Curve.FlatAt = 100
+
+# Daily soft cap per skill: full rate up to the cap, then OverRatePct percent. 0 disables the cap.
+Ascendant.DailySoftCap = 25000
+Ascendant.DailyOverRatePct = 25
+
+# XP multiplier while a skill is below the best level another character of the account has in it. 1 = off.
+Ascendant.CatchUpRate = 2
+
+# Extra items the yield effects may hand out per skill and day. Rare items are limited to one per skill and day.
+Ascendant.BonusItemsPerDay = 40
+
+# Resetting one skill's tree: the first time is free, then BaseGold * 2 ^ (recent resets), at most MaxGold.
+# The recent count drops by 1 for every DecayDays days since the last reset of that skill.
+Ascendant.RespecBaseGold = 10
+Ascendant.RespecMaxGold = 1000
+Ascendant.RespecDecayDays = 7
+
+# Legacy XP (mod-esteria-legacy) for every Ascendant level gained in a profession. Counts toward its daily cap.
+Ascendant.LegacyXpPerLevel = 250
