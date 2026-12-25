@@ -228,6 +228,7 @@ enum PlayerHook
     PLAYERHOOK_ON_NORMALIZE_ACTION_BUTTON_SPELL,
     PLAYERHOOK_ON_SPELL_COOLDOWN_CALCULATED,
     PLAYERHOOK_CAN_DROP_WILDERNESS_GEAR,
+    PLAYERHOOK_ON_DAMAGE_DEALT,
     PLAYERHOOK_END
 };
 
@@ -888,6 +889,19 @@ public:
      * @param level The level that should be used for XP gain calculations
      */
     virtual void OnPlayerBeforeGetLevelForXPGain(Player const* /*player*/, uint8& /*level*/) {}
+
+    /**
+     * @brief This hook is called when a player's own hit or periodic tick (not a pet's) is about to take health from
+     * another unit. It runs before the victim can die, so a killing blow is reported before OnUnitDeath.
+     *
+     * @param player The player who dealt the damage
+     * @param victim The unit that loses the health
+     * @param damage Health lost: after mitigation and absorbs, never more than the victim has left
+     * @param attackType The weapon used; BASE_ATTACK for spells that use none
+     * @param damageType How the damage was dealt
+     * @param spellInfo The spell that dealt it, nullptr for auto attacks
+     */
+    virtual void OnPlayerDamageDealt(Player* /*player*/, Unit* /*victim*/, uint32 /*damage*/, WeaponAttackType /*attackType*/, DamageEffectType /*damageType*/, SpellInfo const* /*spellInfo*/) {}
 };
 
 #endif

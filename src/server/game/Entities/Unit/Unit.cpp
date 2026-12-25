@@ -1251,6 +1251,20 @@ uint32 Unit::DealDamage(Unit* attacker, Unit* victim, uint32 damage, CleanDamage
             damage = 0;
     }
 
+    // Before the kill below: a killing blow has to be known by the time OnUnitDeath runs.
+    if (attacker && attacker != victim && damage && health && damagetype != NODAMAGE)
+        if (Player* dealer = attacker->ToPlayer())
+        {
+            WeaponAttackType attackType = BASE_ATTACK;
+            if (damageSpell)                    // DealSpellDamage passes BASE_ATTACK in cleanDamage for every spell
+                attackType = damageSpell->GetAttackType();
+            else if (spellProto)
+                attackType = spellProto->DmgClass == SPELL_DAMAGE_CLASS_RANGED ? RANGED_ATTACK : BASE_ATTACK;
+            else if (cleanDamage)
+                attackType = cleanDamage->attackType;
+            sScriptMgr->OnPlayerDamageDealt(dealer, victim, std::min(damage, health), attackType, damagetype, spellProto);
+        }
+
     if (health <= damage)
     {
         LOG_DEBUG("entities.unit", "DealDamage: victim just died");

@@ -797,6 +797,7 @@ public: /* PlayerbotScript */
     void OnPlayerbotCheckPetitionAccount(Player* player, bool& found);
     bool OnPlayerbotCheckUpdatesToSend(Player* player);
     void OnPlayerbotPacketSent(Player* player, WorldPacket const* packet);
+    void OnPlayerDamageDealt(Player* player, Unit* victim, uint32 damage, WeaponAttackType attackType, DamageEffectType damageType, SpellInfo const* spellInfo);
     void OnPlayerbotUpdate(uint32 diff);
     void OnPlayerbotUpdateSessions(Player* player);
     void OnPlayerbotLogout(Player* player);

@@ -1018,6 +1018,13 @@ void ScriptMgr::OnPlayerApplySpellMod(Player* player, SpellInfo const* info, uin
         script->OnPlayerApplySpellMod(player, info, op, spell, temporaryPet, basevalue, totalflat, totalmul, handled));
 }
 
+void ScriptMgr::OnPlayerDamageDealt(Player* player, Unit* victim, uint32 damage, WeaponAttackType attackType,
+    DamageEffectType damageType, SpellInfo const* spellInfo)
+{
+    CALL_ENABLED_HOOKS(PlayerScript, PLAYERHOOK_ON_DAMAGE_DEALT,
+        script->OnPlayerDamageDealt(player, victim, damage, attackType, damageType, spellInfo));
+}
+
 PlayerScript::PlayerScript(char const* name, std::vector<uint16> enabledHooks)
     : ScriptObject(name, PLAYERHOOK_END)
 {

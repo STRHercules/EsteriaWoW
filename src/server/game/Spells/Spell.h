@@ -644,6 +644,7 @@ public:
         m_scriptMeleeAttackType = WeaponAttackType(attackType);
         m_attackType = m_scriptMeleeAttackType;
     }
+    [[nodiscard]] WeaponAttackType GetAttackType() const { return m_attackType; }
     // The caster that started the spell chain; it survives the original caster leaving the world
     ObjectGuid GetOriginalCasterGUID() const { return m_originalCasterGUID; }
     // Scales the weapon percentage of a melee weapon-percent-damage spell. Only before the cast has begun, so the
