@@ -2,6 +2,7 @@
 #include "BattlemonOverworld.h"
 
 #include "Chat.h"
+#include "Containers.h"
 #include "DatabaseEnv.h"
 #include "GameTime.h"
 #include "Map.h"
@@ -21,7 +22,7 @@
 #include <mutex>
 #include <unordered_map>
 
-// Riding Pokemon (Party > MORE > RIDE, /bm ride): instead of the games' Fly, Surf and Cut, a big enough Pokemon of the
+// Riding Pokemon (Party > MORE > RIDE, /bm ride, the Party page's action bar buttons): instead of the games' Fly, Surf and Cut, a big enough Pokemon of the
 // party carries its trainer as a mount with its own model.
 //  - LAND (Arcanine, Rapidash, Mudsdale...): a fast ground mount anywhere a WoW mount works, the dungeons that allow
 //    mounts (Zul'Farrak...) included. A FLY Pokemon stays on the ground there.
@@ -42,6 +43,7 @@ struct Rider
     uint32 display = 0;
     uint32 airDisplay = 0;  // the flying model while airborne (AIR_MODEL species); 0: the same model throughout
     uint32 checkMs = 0;
+    Ride species = Ride::None; // what it is by nature: a flyer in a dungeon has kind Land
 
     bool Shows(uint32 shown) const { return shown == display || (airDisplay && shown == airDisplay); }
 };
@@ -132,6 +134,12 @@ char const* KindName(Ride kind)
     return kind == Ride::Fly ? "flying" : kind == Ride::Surf ? "surfing" : "riding";
 }
 
+// The battlemon_option holding the Pokemon the LAND, SURF or FLY button summons.
+char const* RideOption(Ride kind)
+{
+    return kind == Ride::Fly ? "ridefly" : kind == Ride::Surf ? "ridesurf" : "rideland";
+}
+
 void Tell(Player* player, std::string const& text)
 {
     ChatHandler(player->GetSession()).SendSysMessage(text);
@@ -180,36 +188,91 @@ void Stop(Player* player, Rider const& r, bool fell)
 }
 }
 
-void BattlemonMgr::RidePokemon(Player* player, uint32 ownedId)
+void BattlemonMgr::RidePokemon(Player* player, std::string const& arg)
 {
+    Ride const wanted = arg == "LAND" ? Ride::Land : arg == "SURF" ? Ride::Surf : arg == "FLY" ? Ride::Fly : Ride::None;
+    bool const random = arg == "RANDOM";
+    uint32 ownedId = static_cast<uint32>(std::strtoul(arg.c_str(), nullptr, 10));
+    uint32 const guid = player->GetGUID().GetCounter();
+
+    Rider current;
     {
         std::lock_guard<std::mutex> g(s_lock);
-        auto it = s_riders.find(player->GetGUID());
-        if (it != s_riders.end())
+        if (auto it = s_riders.find(player->GetGUID()); it != s_riders.end())
+            current = it->second;
+    }
+    auto getOff = [&](Ride next)
+    {
+        bool const airborne = player->HasUnitMovementFlag(MOVEMENTFLAG_FLYING);
         {
-            Rider const r = it->second;
-            s_riders.erase(it);
-            Stop(player, r, false);
-            if (!ownedId || ownedId == r.ownedId)
-                return; // RIDE again (or RIDE 0) gets off
+            std::lock_guard<std::mutex> g(s_lock);
+            s_riders.erase(player->GetGUID());
+        }
+        Stop(player, current, false);
+        if (airborne && next != Ride::Fly)
+            player->AddAura(SlowFallSpell, player); // a stray press in the sky must not be deadly
+    };
+    if (current.kind != Ride::None
+        && (wanted != Ride::None ? current.species == wanted : random || !ownedId || ownedId == current.ownedId))
+    {
+        getOff(Ride::None);
+        return;
+    }
+    if (player->IsInCombat() || HasActiveEncounter(player) || IsExternallyReserved(player->GetGUID())
+        || player->IsInFlight() || !MapAllowsRiding(player->GetMap()) || !player->IsOutdoors())
+    {
+        Tell(player, "You can't ride a Pokémon here or now: outdoors, out of combat and where mounts are allowed.");
+        return;
+    }
+    uint8 const badges = static_cast<uint8>(std::popcount(BadgeMask(guid)));
+
+    BattlemonOwned row;
+    if (random || wanted != Ride::None)
+    {
+        if (wanted != Ride::None)
+        {
+            row = LoadOwnedById(static_cast<uint32>(GetOption(guid, RideOption(wanted))));
+            if (row.guid != guid || KindOf(GetSpecies(row.speciesId)) != wanted)
+                row = {}; // none set, or traded away since
+        }
+        if (!row.id)
+        {
+            bool const surf = badges >= SurfBadges && AtWater(player);
+            std::vector<BattlemonOwned> able;
+            for (BattlemonOwned const& owned : LoadOwned(guid))
+            {
+                Ride const kind = KindOf(GetSpecies(owned.speciesId));
+                if (owned.hp && kind != Ride::None
+                    && (random ? kind == Ride::Land || (kind == Ride::Surf && surf)
+                            || (kind == Ride::Fly && badges >= FlyBadges)
+                               : kind == wanted))
+                    able.push_back(owned);
+            }
+            if (able.empty())
+            {
+                Tell(player, random ? "None of your Pokémon can carry you here right now."
+                                    : "You have no healthy Pokémon for " + std::string(KindName(wanted)) + ".");
+                return;
+            }
+            row = Acore::Containers::SelectRandomContainerElement(able);
         }
     }
-    uint32 const guid = player->GetGUID().GetCounter();
-    if (!ownedId)
-        for (uint8 slot = 1; slot <= 6 && !ownedId; ++slot)
-        {
-            BattlemonOwned const row = LoadOwnedById(PartyOwnedId(guid, slot));
-            if (row.id && KindOf(GetSpecies(row.speciesId)) != Ride::None)
-                ownedId = row.id;
-        }
-    BattlemonOwned const row = LoadOwnedById(ownedId);
-    bool inParty = false;
-    for (uint8 slot = 1; slot <= 6; ++slot)
-        inParty = inParty || (row.id && PartyOwnedId(guid, slot) == row.id);
-    if (!row.id || row.guid != guid || !inParty)
+    else
     {
-        Tell(player, "Only a Pokémon in your party can carry you.");
-        return;
+        bool inParty = false;
+        for (uint8 slot = 1; slot <= 6 && !inParty; ++slot)
+        {
+            uint32 const member = PartyOwnedId(guid, slot);
+            if (!member || (ownedId && member != ownedId))
+                continue;
+            row = LoadOwnedById(member);
+            inParty = row.id && row.guid == guid && (ownedId || KindOf(GetSpecies(row.speciesId)) != Ride::None);
+        }
+        if (!inParty)
+        {
+            Tell(player, "Only a Pokémon in your party can carry you.");
+            return;
+        }
     }
     Ride kind = KindOf(GetSpecies(row.speciesId));
     BattlemonForm const* form = GetBattlemonForm(row.formId);
@@ -224,13 +287,6 @@ void BattlemonMgr::RidePokemon(Player* player, uint32 ownedId)
         Tell(player, name + " has fainted and can't carry you.");
         return;
     }
-    if (player->IsInCombat() || HasActiveEncounter(player) || IsExternallyReserved(player->GetGUID())
-        || player->IsInFlight() || !MapAllowsRiding(player->GetMap()) || !player->IsOutdoors())
-    {
-        Tell(player, "You can't ride a Pokémon here or now: outdoors, out of combat and where mounts are allowed.");
-        return;
-    }
-    uint8 const badges = static_cast<uint8>(std::popcount(BadgeMask(guid)));
     if (kind == Ride::Surf && badges < SurfBadges)
     {
         Tell(player, "Riding across the water takes three badges.");
@@ -246,10 +302,13 @@ void BattlemonMgr::RidePokemon(Player* player, uint32 ownedId)
         Tell(player, name + " needs water to swim in. Stand at the water's edge.");
         return;
     }
+    Ride const species = kind;
     if (kind == Ride::Fly && player->GetMap()->Instanceable())
         kind = Ride::Land;
     if (!sSpellMgr->GetSpellInfo(MountSpell))
         return;
+    if (current.kind != Ride::None)
+        getOff(kind);
     if (player->IsMounted())
         player->RemoveAurasByType(SPELL_AURA_MOUNTED);
     player->AddAura(MountSpell, player);
@@ -261,8 +320,8 @@ void BattlemonMgr::RidePokemon(Player* player, uint32 ownedId)
     uint32 const display = RideDisplayOffset + BattlemonOverworld::DisplayId(row.formId, row.shiny);
     player->SetUInt32Value(UNIT_FIELD_MOUNTDISPLAYID, display);
     uint32 airDisplay = 0;
-    if (BattlemonSpecies const* species = GetSpecies(row.speciesId); kind == Ride::Fly && form && species
-        && std::find(std::begin(AIR_MODEL), std::end(AIR_MODEL), species->internalName) != std::end(AIR_MODEL))
+    if (BattlemonSpecies const* sp = GetSpecies(row.speciesId); kind == Ride::Fly && form && sp
+        && std::find(std::begin(AIR_MODEL), std::end(AIR_MODEL), sp->internalName) != std::end(AIR_MODEL))
         if (std::string const want = AirVariant(form->variant); !want.empty())
             for (auto const& [id, other] : _forms)
                 if (other.speciesId == form->speciesId && other.variant == want)
@@ -282,9 +341,34 @@ void BattlemonMgr::RidePokemon(Player* player, uint32 ownedId)
         player->SetWaterWalking(true);
     {
         std::lock_guard<std::mutex> g(s_lock);
-        s_riders[player->GetGUID()] = { kind, row.id, display, airDisplay, airDisplay ? AirCheckMs : 1000 };
+        s_riders[player->GetGUID()] = { kind, row.id, display, airDisplay, airDisplay ? AirCheckMs : 1000,
+                                          species };
     }
     Tell(player, "You are " + std::string(KindName(kind)) + " on " + name + "! Use RIDE again (or dismount) to get off.");
+}
+
+void BattlemonMgr::SetRide(Player* player, uint32 ownedId)
+{
+    uint32 const guid = player->GetGUID().GetCounter();
+    BattlemonOwned const row = LoadOwnedById(ownedId);
+    if (!row.id || row.guid != guid)
+    {
+        Tell(player, "That Pokémon is not yours.");
+        return;
+    }
+    BattlemonForm const* form = GetBattlemonForm(row.formId);
+    std::string const name = !row.nickname.empty() ? row.nickname : form ? form->name : "Your Pokémon";
+    Ride const kind = KindOf(GetSpecies(row.speciesId));
+    if (kind == Ride::None)
+    {
+        Tell(player, name + " isn't big enough to carry you. Arcanine, Lapras and Pidgeot are.");
+        return;
+    }
+    std::string const option = RideOption(kind);
+    bool const clear = GetOption(guid, option) == static_cast<int32>(row.id);
+    SetOption(guid, option, clear ? 0 : static_cast<int32>(row.id));
+    SendAddon(player, "BM\tOPTION\t" + option + '\t' + std::to_string(clear ? 0 : row.id));
+    Tell(player, name + (clear ? " is no longer your " : " is now your ") + KindName(kind) + " Pokémon.");
 }
 
 // Every second while riding (a quarter second for an AIR_MODEL flyer): the mount aura gone (combat, indoors, a WoW

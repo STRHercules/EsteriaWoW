@@ -232,8 +232,11 @@ public:
     void ChallengeFainted(uint32 ownedId);
     void ChallengeBlackout(Player* player);
     void SendChallenge(Player* player);
-    // Riding Pokemon (src/BattlemonRide.cpp): RIDE <owned id> (0: the first rideable party member; again: get off).
-    void RidePokemon(Player* player, uint32 ownedId);
+    // Riding Pokemon (src/BattlemonRide.cpp): RIDE <owned id> (0: the first rideable party member), or
+    // RIDE LAND|SURF|FLY|RANDOM for the action bar buttons, which reach every owned Pokemon. Again: get off.
+    void RidePokemon(Player* player, std::string const& arg);
+    // RIDESET <owned id>: makes it the LAND, SURF or FLY button's Pokemon; again clears it.
+    void SetRide(Player* player, uint32 ownedId);
     void RideTick(Player* player, uint32 diff);
     void RideEnd(Player* player);
     bool IsRideable(uint32 speciesId) const;

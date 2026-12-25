@@ -696,6 +696,9 @@ static constexpr BmOptionSpec BmOptions[] = {
     { "expshare", 1, 1 },    // Gen 6+ party-wide Exp. Share, on by default as in the games
     { "battlespeed", 0, 2 }, // battle playback: 0 normal, 1 fast, 2 fastest (BattlemonBattles::SpeedFactor)
     { "battlestyle", 0, 1 }, // 0 Set, 1 Shift: offered a switch when a trainer sends out its next Pokemon
+    { "rideland", 0, INT32_MAX }, // the owned id each action bar ride button summons (0: a random one of its kind)
+    { "ridesurf", 0, INT32_MAX },
+    { "ridefly", 0, INT32_MAX },
 };
 
 static BmOptionSpec const* FindOption(std::string const& name)
@@ -5196,7 +5199,13 @@ void BattlemonMgr::HandleCommand(BattlemonSession& session, std::string const& m
     if (cmd == "RIDE")
     {
         if (player && ShouldHandle(player))
-            RidePokemon(player, static_cast<uint32>(std::strtoul(arg.c_str(), nullptr, 10)));
+            RidePokemon(player, arg);
+        return;
+    }
+    if (cmd == "RIDESET")
+    {
+        if (player && ShouldHandle(player))
+            SetRide(player, static_cast<uint32>(std::strtoul(arg.c_str(), nullptr, 10)));
         return;
     }
     if (cmd == "CHALLENGE" || cmd == "CHALLENGESET")

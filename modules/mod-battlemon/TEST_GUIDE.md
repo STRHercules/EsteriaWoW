@@ -468,6 +468,8 @@ GM tools help: PLAYERS > give items (balls, nectars, key items) and Pokemon; TUN
       character the window says it is too late.
 - [ ] Riding: Party > MORE > RIDE on an Arcanine (land), a Lapras at the shore (walk on water, off at land, 3 badges),
       a Pidgeot (fly, 5 badges). Check how the model sits under you; combat dismounts.
+- [ ] Ride buttons (Party page, by the search): drag Land, Water, Air and Random to an action bar, relog, press them.
+      MORE > SET RIDE on a boxed Rapidash: Land always summons it. Press again in the air: you float down.
 - [ ] Battle Tower (BATTLE FRONTIER page, after Champion): Enter: an opponent appears, Lv. 50 three-on-three, no bag;
       wins raise the streak and pay points; a loss resets it.
 - [ ] Ranked: two players, one targets the other and presses Challenge target (ranked): the invite says ranked; both

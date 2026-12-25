@@ -228,6 +228,84 @@ local function assignToSlot(slot)
     Battlemon.RefreshParty()
 end
 
+-- The ride buttons: click one to ride, or drag it to an action bar as a macro.
+local RIDES = {
+    { word = "land", send = "LAND", option = "rideland", title = "Ride: Land", icon = "Ability_Mount_RidingHorse" },
+    { word = "water", send = "SURF", option = "ridesurf", title = "Ride: Water", icon = "Ability_Druid_AquaticForm" },
+    { word = "air", send = "FLY", option = "ridefly", title = "Ride: Air", icon = "Ability_Mount_Gryphon_01" },
+    { word = "random", send = "RANDOM", title = "Ride: Random", icon = "INV_Misc_Dice_01" },
+}
+
+-- CreateMacro takes an index into the client's icon list, not a path. 1 is the question mark.
+local function macroIcon(icon)
+    icon = string.lower(icon)
+    for i = 1, GetNumMacroIcons() do
+        if string.match(string.lower(GetMacroIconInfo(i) or ""), "([^\\]+)$") == icon then
+            return i
+        end
+    end
+    return 1
+end
+
+local function rideMacro(ride)
+    -- Blizzard_MacroUI, which sets these limits, loads only when the macro window is first opened.
+    local maxAccount, maxCharacter = MAX_ACCOUNT_MACROS or 36, MAX_CHARACTER_MACROS or 18
+    local body = "/bm ride " .. ride.word
+    local account, character = GetNumMacros()
+    for i = 1, maxAccount + character do
+        if (i <= account or i > maxAccount) and strtrim(GetMacroBody(i) or "") == body then
+            return i
+        end
+    end
+    if account >= maxAccount and character >= maxCharacter then
+        Battlemon.Print("You have no free macro slot. Delete a macro, then drag the button again.")
+        return
+    end
+    return CreateMacro(ride.title:gsub(":", ""), macroIcon(ride.icon), body, account >= maxAccount and 1 or nil)
+end
+
+local function rideButton(parent, ride)
+    local ES = Battlemon.ES
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(26, 26)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetAllPoints()
+    b.icon:SetTexture("Interface\\Icons\\" .. ride.icon)
+    b.lines = ES.Border(b, ES.GOLD_DIM)
+    b.ride = ride
+    b:RegisterForDrag("LeftButton")
+    b:SetScript("OnClick", function() Battlemon.Send("RIDE", ride.send) end)
+    b:SetScript("OnDragStart", function()
+        if InCombatLockdown() then
+            Battlemon.Print("You can't change your action bars in combat.")
+            return
+        end
+        local macro = rideMacro(ride)
+        if macro then
+            PickupMacro(macro)
+        end
+    end)
+    b:SetScript("OnEnter", function(self)
+        ES.Tint(self.lines, ES.GOLD, 1)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+        GameTooltip:SetText(ride.title, 1, 0.82, 0)
+        if ride.option then
+            local row = Battlemon.state.owned[Battlemon.GetServerOption(ride.option, 0)]
+            GameTooltip:AddLine(row and ("Summons " .. Battlemon.OwnedName(row) .. ".")
+                or "Summons a random one you own. Pick a favourite with MORE > SET RIDE.", 1, 1, 1, true)
+        else
+            GameTooltip:AddLine("Summons any Pokémon you own that can carry you where you are.", 1, 1, 1, true)
+        end
+        GameTooltip:AddLine("Click to ride, or drag it to your action bar.", 0.5, 1, 0.5, true)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function(self)
+        ES.Tint(self.lines, ES.GOLD_DIM, 1)
+        GameTooltip:Hide()
+    end)
+    return b
+end
+
 local function build()
     if ui then
         return ui
@@ -258,6 +336,17 @@ local function build()
     end)
     search:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
     search:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+
+    -- Left of the search: the ride buttons, right to left.
+    local beside = search
+    for i = #RIDES, 1, -1 do
+        local b = rideButton(f, RIDES[i])
+        b:SetPoint("RIGHT", beside, "LEFT", beside == search and -14 or -4, 0)
+        beside = b
+    end
+    local rideLabel = ES.Text(f, 10, ES.GOLD)
+    rideLabel:SetPoint("RIGHT", beside, "LEFT", -8, 0)
+    rideLabel:SetText("RIDE")
 
     -- Nickname / box-name field: takes the hint line's place while open.
     local nameEdit = ES.EditBox(f, 300, 22, "BattlemonPartyNameEdit", "Nickname (empty clears it)")
@@ -424,7 +513,7 @@ local function build()
 
     -- MORE opens a small menu above itself: nickname, store in the box being viewed, favourite, Mega look as follower,
     -- and ball it up (a WoW item holding this one Pokemon).
-    local menu = ES.Card(f, BW, 7 * 30 + 12)
+    local menu = ES.Card(f, BW, 8 * 30 + 12)
     menu:SetFrameLevel((f:GetFrameLevel() or 1) + 10)
     menu:Hide()
     local more = action(7, "MORE  ^", function()
@@ -478,6 +567,12 @@ local function build()
     menuButton(7, "RIDE", function()
         if selectedId ~= 0 then
             Battlemon.Send("RIDE", tostring(selectedId))
+        end
+    end)
+    -- Makes it the Pokemon its LAND, WATER or AIR button summons (again: clears it). It need not be in the party.
+    menuButton(8, "SET RIDE", function()
+        if selectedId ~= 0 then
+            Battlemon.Send("RIDESET", tostring(selectedId))
         end
     end)
 

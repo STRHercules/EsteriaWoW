@@ -79,8 +79,10 @@ local function slash(msg)
         return
     end
     -- /bm ride: the first party Pokemon big enough to carry you (again: get off).
+    -- /bm ride land|water|air|random: the Party page's action bar buttons (their macros run this).
     if cmd == "ride" then
-        Battlemon.Send("RIDE", "0")
+        local kinds = { land = "LAND", water = "SURF", air = "FLY", random = "RANDOM" }
+        Battlemon.Send("RIDE", kinds[string.match(msg, "^%S+%s+(%a+)") or ""] or "0")
         return
     end
     -- /bm ridefit: move the rider on the Pokemon you ride (everyone sees it; GMs save the default seat).
