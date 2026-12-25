@@ -1,0 +1,7 @@
+-- The priest "Garments" quests are open to every class, so npc_garments_of_quests takes any healing (a bandage too)
+-- and asks only those who know Power Word: Fortitude for it. The objectives say so. English only.
+UPDATE `quest_template` SET `LogDescription` = 'Find Sentinel Shaya and heal her wounds with any healing spell or a bandage. If you know Power Word: Fortitude, grant it to her as well. Then return to Laurna Morninglight in Dolanaar.' WHERE `ID` = 5621;
+UPDATE `quest_template` SET `LogDescription` = 'Find Guard Roberts and heal his wounds with any healing spell or a bandage. If you know Power Word: Fortitude, grant it to him as well. Then return to Priestess Josetta in Goldshire.' WHERE `ID` = 5624;
+UPDATE `quest_template` SET `LogDescription` = 'Find Mountaineer Dolf and heal his wounds with any healing spell or a bandage. If you know Power Word: Fortitude, grant it to him as well. Then return to Maxan Anvol in Kharanos.' WHERE `ID` = 5625;
+UPDATE `quest_template` SET `LogDescription` = 'Find Grunt Kor''ja and heal her wounds with any healing spell or a bandage. If you know Power Word: Fortitude, grant it to her as well. Then return to Tai''jin at Razor Hill.' WHERE `ID` = 5648;
+UPDATE `quest_template` SET `LogDescription` = 'Find Deathguard Kel and heal his wounds with any healing spell or a bandage. If you know Power Word: Fortitude, grant it to him as well. Then return to Dark Cleric Beryl in Brill.' WHERE `ID` = 5650;

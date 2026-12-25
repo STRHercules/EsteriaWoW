@@ -1180,7 +1180,6 @@ void npc_doctor::npc_doctorAI::UpdateAI(uint32 diff)
 
 enum Garments
 {
-    SPELL_LESSER_HEAL_R2    = 2052,
     SPELL_FORTITUDE_R1      = 1243,
 
     QUEST_MOON              = 5621,
@@ -1237,114 +1236,60 @@ public:
 
         void JustEngagedWith(Unit* /*who*/) override { }
 
+        uint32 GarmentsQuest() const
+        {
+            switch (me->GetEntry())
+            {
+                case ENTRY_SHAYA:   return QUEST_MOON;
+                case ENTRY_ROBERTS: return QUEST_LIGHT_1;
+                case ENTRY_DOLF:    return QUEST_LIGHT_2;
+                case ENTRY_KORJA:   return QUEST_SPIRIT;
+                case ENTRY_DG_KEL:  return QUEST_DARKNESS;
+                default:            return 0;
+            }
+        }
+
+        bool Helps(Player* player) const
+        {
+            return player && !CanRun && !me->IsInCombat()
+                && player->GetQuestStatus(GarmentsQuest()) == QUEST_STATUS_INCOMPLETE;
+        }
+
+        void Finish(Player* player)
+        {
+            CasterGUID = player->GetGUID();
+            Talk(SAY_THANKS, player);
+            CanRun = true;
+            player->TalkedToCreature(me->GetEntry(), me->GetGUID());
+        }
+
+        // Every class can take these quests here, so any healing will do, a bandage included.
+        void HealReceived(Unit* healer, uint32& /*addhealth*/) override
+        {
+            Player* player = healer ? healer->GetCharmerOrOwnerPlayerOrPlayerItself() : nullptr;
+            if (!Helps(player))
+                return;
+
+            if (!IsHealed)
+            {
+                CasterGUID = player->GetGUID();
+                me->SetStandState(UNIT_STAND_STATE_STAND);
+                Talk(SAY_HEALED, player);
+                IsHealed = true;
+            }
+
+            // Only those who know Power Word: Fortitude are asked for it.
+            for (SpellInfo const* rank = sSpellMgr->GetSpellInfo(SPELL_FORTITUDE_R1); rank; rank = rank->GetNextRankSpell())
+                if (player->HasSpell(rank->Id))
+                    return;
+            Finish(player);
+        }
+
         void SpellHit(Unit* caster, SpellInfo const* spell) override
         {
-            if (spell->Id == SPELL_LESSER_HEAL_R2 || spell->Id == SPELL_FORTITUDE_R1)
-            {
-                //not while in combat
-                if (me->IsInCombat())
-                    return;
-
-                //nothing to be done now
-                if (IsHealed && CanRun)
-                    return;
-
-                if (Player* player = caster->ToPlayer())
-                {
-                    switch (me->GetEntry())
-                    {
-                        case ENTRY_SHAYA:
-                            if (player->GetQuestStatus(QUEST_MOON) == QUEST_STATUS_INCOMPLETE)
-                            {
-                                if (IsHealed && !CanRun && spell->Id == SPELL_FORTITUDE_R1)
-                                {
-                                    Talk(SAY_THANKS, caster);
-                                    CanRun = true;
-                                }
-                                else if (!IsHealed && spell->Id == SPELL_LESSER_HEAL_R2)
-                                {
-                                    CasterGUID = caster->GetGUID();
-                                    me->SetStandState(UNIT_STAND_STATE_STAND);
-                                    Talk(SAY_HEALED, caster);
-                                    IsHealed = true;
-                                }
-                            }
-                            break;
-                        case ENTRY_ROBERTS:
-                            if (player->GetQuestStatus(QUEST_LIGHT_1) == QUEST_STATUS_INCOMPLETE)
-                            {
-                                if (IsHealed && !CanRun && spell->Id == SPELL_FORTITUDE_R1)
-                                {
-                                    Talk(SAY_THANKS, caster);
-                                    CanRun = true;
-                                }
-                                else if (!IsHealed && spell->Id == SPELL_LESSER_HEAL_R2)
-                                {
-                                    CasterGUID = caster->GetGUID();
-                                    me->SetStandState(UNIT_STAND_STATE_STAND);
-                                    Talk(SAY_HEALED, caster);
-                                    IsHealed = true;
-                                }
-                            }
-                            break;
-                        case ENTRY_DOLF:
-                            if (player->GetQuestStatus(QUEST_LIGHT_2) == QUEST_STATUS_INCOMPLETE)
-                            {
-                                if (IsHealed && !CanRun && spell->Id == SPELL_FORTITUDE_R1)
-                                {
-                                    Talk(SAY_THANKS, caster);
-                                    CanRun = true;
-                                }
-                                else if (!IsHealed && spell->Id == SPELL_LESSER_HEAL_R2)
-                                {
-                                    CasterGUID = caster->GetGUID();
-                                    me->SetStandState(UNIT_STAND_STATE_STAND);
-                                    Talk(SAY_HEALED, caster);
-                                    IsHealed = true;
-                                }
-                            }
-                            break;
-                        case ENTRY_KORJA:
-                            if (player->GetQuestStatus(QUEST_SPIRIT) == QUEST_STATUS_INCOMPLETE)
-                            {
-                                if (IsHealed && !CanRun && spell->Id == SPELL_FORTITUDE_R1)
-                                {
-                                    Talk(SAY_THANKS, caster);
-                                    CanRun = true;
-                                }
-                                else if (!IsHealed && spell->Id == SPELL_LESSER_HEAL_R2)
-                                {
-                                    CasterGUID = caster->GetGUID();
-                                    me->SetStandState(UNIT_STAND_STATE_STAND);
-                                    Talk(SAY_HEALED, caster);
-                                    IsHealed = true;
-                                }
-                            }
-                            break;
-                        case ENTRY_DG_KEL:
-                            if (player->GetQuestStatus(QUEST_DARKNESS) == QUEST_STATUS_INCOMPLETE)
-                            {
-                                if (IsHealed && !CanRun && spell->Id == SPELL_FORTITUDE_R1)
-                                {
-                                    Talk(SAY_THANKS, caster);
-                                    CanRun = true;
-                                }
-                                else if (!IsHealed && spell->Id == SPELL_LESSER_HEAL_R2)
-                                {
-                                    CasterGUID = caster->GetGUID();
-                                    me->SetStandState(UNIT_STAND_STATE_STAND);
-                                    Talk(SAY_HEALED, caster);
-                                    IsHealed = true;
-                                }
-                            }
-                            break;
-                    }
-
-                    // give quest credit, not expect any special quest objectives
-                    if (CanRun)
-                        player->TalkedToCreature(me->GetEntry(), me->GetGUID());
-                }
-            }
+            Player* player = caster ? caster->ToPlayer() : nullptr;
+            if (IsHealed && spell->GetFirstRankSpell()->Id == SPELL_FORTITUDE_R1 && Helps(player))
+                Finish(player);
         }
 
         using CreatureAI::WaypointReached;
