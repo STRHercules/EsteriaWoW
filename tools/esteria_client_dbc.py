@@ -121,8 +121,10 @@ def main(scratch):
 
     # Worgen Running Wild: the client lists a spell whose first aura is Mounted (78) as a companion mount, not in the spellbook,
     # so the Worgen pair's client rows use the dummy aura; the server still applies the mounted one.
+    # The active icon is what makes a second press cancel it (tools/running_wild_toggle.py for the shipped table).
     for new, src in ((110052, 110050), (110053, 110051)):
         row = list(srows[sid[src]]); row[0] = new; row[ix['EffectAura_1']] = 4
+        row[ix['ActiveIconID']] = row[ix['SpellIconID']]
         put_spell(row, {c: sstr[(sid[src], ix[c])] for c, _ in d.TEXT_COLUMNS if (sid[src], ix[c]) in sstr})
 
     # Tail Swipe: Wing Buffet's row (self-centred knockback) renamed

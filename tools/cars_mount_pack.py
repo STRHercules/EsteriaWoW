@@ -261,7 +261,7 @@ class Storm:
         finally:
             self.dll.SFileCloseArchive(archive)
 
-    def replace_archive_entries(self, path: Path, entries: dict[str, bytes]) -> None:
+    def replace_archive_entries(self, path: Path, entries: dict[str, bytes], compress: bool = False) -> None:
         """Add or replace entries without reading/rebuilding unrelated MPQ files.
 
         Skip byte-identical files so iterative pack builds do not append duplicate
@@ -279,7 +279,8 @@ class Storm:
                 except OSError:
                     pass
                 file_handle = H()
-                flags = 0x80000000  # MPQ_FILE_REPLACEEXISTING
+                # MPQ_FILE_REPLACEEXISTING, and MPQ_FILE_COMPRESS as in create_archive
+                flags = 0x80000000 | (0x00000200 if compress else 0)
                 if not self.dll.SFileCreateFile(
                     archive,
                     name.encode("ascii"),
