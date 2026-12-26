@@ -47,10 +47,6 @@
 - **Native controller support.**
 - **Mobile client.**
 
-### Ambient Night Lights
-
-- Add **ambient fireflies** at night.
-- Raise the **on-screen light source limit** so scenes with many small lights work. The HD renderer currently takes 4 lights per draw and 8 per building.
 
 ### Character Selection: The Living Inn
 
@@ -331,128 +327,6 @@ Separate visual race identity from racial combat choices. A player should not ha
 - Give each culture an optional progression track independent of character race. For example, Dwarven cultural mastery could grant Stoneform access, archaeology knowledge, crafting techniques, furniture recipes, clothing, dialogue and mount appearances.
 - Explore techniques for nonplayable cultures and build on the existing Centaur/Ethereal racials. Keep visual race, faction, culture and ability loadout distinct; settle account versus character unlock scope.
 
-### Ascendant Skills & Expertise Points
-
-> **Core concept:** Grand Master is no longer the end of skill progression. After the conventional maximum (normally 450 in WotLK; adapt to each skill's actual cap), a skill enters its own effectively uncapped **Ascendant** progression track.
-
-| Conventional rank | Illustrative profession skill threshold |
-| --- | ---: |
-| Apprentice | 1 |
-| Journeyman | 50 |
-| Expert | 125 |
-| Artisan | 200 |
-| Master | 275 |
-| Grand Master | 350 |
-| Ascendant | 450 / conventional cap |
-
-- Each eligible skill has independent Ascendant XP, levels and milestones. XP required can increase exponentially or via a configurable growth curve; progression continues indefinitely.
-- Earn XP through meaningful use of that specific skill: level-appropriate combat, gathering, crafting, fishing, sailing and other relevant activity. Trivial repetitions, AFK loops and collusion should not be efficient.
-- Milestones grant **skill-specific Expertise Points**, a persistent currency spent on new effects/functions, passive ranks and specializations for that skill. Display available points, next milestone, earned unlocks, requirements and respec rules in the skill UI.
-- Direct combat power can continue improving within configurable caps or diminishing returns; uncapped levels need not mean uncapped damage, execution chances or resource production.
-- Keep long-term skill recognition, cosmetics and repeatable milestone rewards available beyond power ceilings. Define catch-up, account/character scope and migration of existing skill values.
-
-| Ascendant milestone (illustrative) | Potential reward |
-| ---: | --- |
-| 1 | Track unlocked |
-| 3 | First Expertise ability; Axe may learn Execute |
-| 5 | Additional Expertise Points |
-| 10 | Advanced ability tier |
-| 20 | Specialized effects |
-| 25 | Skill-specific title |
-| 50 | Unique cosmetic |
-| 75 | Advanced specialization |
-| 100 | Prestige title and achievement |
-| 250 | Legendary cosmetic |
-| 500 | Unique visual skill effect |
-| 1,000 | Exceptional mastery recognition |
-
-Additional recurring milestones continue indefinitely. Exact rewards, XP curves and point costs are TBD.
-
-#### Ascendant Weapon Skill Effects
-
-| Skill | Example Expertise unlocks |
-| --- | --- |
-| Axes | Execute, bleeds, armor reduction |
-| Two-Handed Axes | Heavy cleaves, crushing strikes |
-| Swords | Precision, parry, counterattacks |
-| Two-Handed Swords | Sweeping attacks, momentum |
-| Maces | Stagger, armor breaking |
-| Two-Handed Maces | Shockwaves, impact damage |
-| Daggers | Weak-point targeting, poisons |
-| Fist Weapons | Combos, rapid attacks |
-| Staves | Spell channeling, defensive techniques |
-| Polearms | Extended reach, sweeps |
-| Bows | Precision shots, piercing arrows |
-| Guns | Armor penetration, powerful shots |
-| Crossbows | Charged shots, pinning targets |
-| Wands | Magical discharge, elemental effects |
-| Unarmed | Martial arts, disarms |
-| Shields | Deflection, retaliation, protection (custom track if needed) |
-
-**Example: Axe — Execute.** At Ascendant Level 3, the player may spend Expertise Points to learn a passive with a small chance to automatically execute an eligible target below 20% health. Define proc rate, internal cooldown, damage credit, immunity/encounter restrictions, and separate PvP tuning; bosses and competitive targets must not be trivially bypassed.
-
-#### Ascendant Profession Effects
-
-| Skill | Example Expertise unlocks |
-| --- | --- |
-| Mining | Additional ore, rare minerals |
-| Herbalism | Extra herbs, rare seeds |
-| Skinning | Higher-quality leather, rare hides |
-| Blacksmithing | Specialized equipment enhancements |
-| Engineering | Advanced gadgets and automated devices |
-| Alchemy | Potion refinement, additional yields |
-| Jewelcrafting | Specialized gem effects |
-| Enchanting | New enchants and preservation |
-| Tailoring | Unique fabrics and cosmetic patterns |
-| Leatherworking | Advanced armor treatments |
-| Inscription | Specialized scrolls and glyphs |
-| Cooking | Advanced recipes and specialized buffs |
-| Fishing | Treasure, rare species and extra catches |
-| First Aid | Improved bandages and field medicine |
-| Lockpicking | Advanced locks and hidden compartments |
-| Woodworking | Rare timber, furniture quality, ship components and efficient cutting |
-| Sailing | Handling, navigation, salvage and crew utility |
-| Bounty Hunting | Tracker, Investigator, Manhunter, Apprehension, Persistent Pursuit and Dead or Alive; see [CRIME.md](CRIME.md) for licensing and restrictions |
-
-Other new professions may use the same framework. See Section 8 for profession concepts and Section 6 for Nat Pagle's Fishing progression.
-
-### Weapon Expertise / Mastery Trees
-
-Allow players to specialize in a weapon category (Axe, Two-Handed Sword, Mace, Staff, etc.) and unlock a dedicated weapon talent tree. **Ascendant skill represents accumulated lifetime proficiency; Weapon Mastery represents the selected combat style.** Use a bounded mastery talent budget distinct from skill-specific Expertise Points.
-
-- Players can train multiple masteries, but only compatible trees/abilities are active when the corresponding weapon is equipped; define dual-wield, shield and ranged/off-hand behavior.
-- Unlock active attacks, reactions, passives and weapon-specific effects. Offer saved trees, respecs, training NPCs, rare technique manuals, mastery quests, challenge encounters, statistics, achievements and leaderboards.
-- Add weapon-specific attack animations, idle stances and visual effects where custom client support allows.
-- Preserve classless/class talent identity and Paths of FATE. Apply shared power budgets, cooldowns, proc rules and competitive restrictions so overlapping systems cannot multiply without limits.
-
-#### Example Two-Handed Axe Tree
-
-| Branch | Example talent path | Focus |
-| --- | --- | --- |
-| Executioner | Deep Wounds (3/3) → Killing Edge (2/2) → Executioner (1/1) → Final Judgment (1/1) | Bleeds and finishing enemies |
-| Berserker | Rage Unbound (3/3) → Recklessness (2/2) → Blood Frenzy (1/1) → Unstoppable (1/1) | Sustained aggression |
-| Ravager | Armor Breaker (3/3) → Crushing Blow (2/2) → Wide Cleave (1/1) → Earth Splitter (1/1) | Area attacks and armor destruction |
-
-| Weapon | Example technique | Effect |
-| --- | --- | --- |
-| Axe | Execute | Finish eligible weakened targets; coordinate with Ascendant Execute |
-| Sword | Riposte | Counterattack after a successful parry |
-| Two-Handed Sword | Momentum | Successive attacks build offensive momentum |
-| Mace | Skullcracker | Briefly stagger an eligible target |
-| Two-Handed Mace | Earthshatter | Area shockwave |
-| Dagger | Expose Weakness | Reveal weak points |
-| Fist Weapon | Combo Breaker | Chain rapid attacks |
-| Polearm | Impale | Piercing attack |
-| Staff | Arcane Conduit | Empower certain channeled abilities |
-| Bow | Piercing Arrow | Strike eligible enemies in a line |
-| Gun | Deadeye | Prepare a precision shot |
-| Crossbow | Pinning Bolt | Temporarily restrict movement |
-| Wand | Overcharge | Release accumulated magical energy |
-| Shield | Perfect Deflection | Reward timed defensive actions |
-| Unarmed | Counterstance | Retaliate against melee attacks |
-
-> **Technical boundary:** Skills, XP, Expertise currency, mastery allocation, weapon eligibility and effect resolution are server-authoritative. The client needs custom skill and talent views; item familiarity (Section 7) is a separate per-item system.
-
 ### Alternate Advancement & Character Retirement
 
 - **Alternate advancement:** Continue developing after level cap through skills, FATE, mastery, professions, exploration and reputation rather than equipment alone.
@@ -663,30 +537,7 @@ Expand the unified Crime & Justice system ([CRIME.md](CRIME.md)) into the ocean,
 - Feed port inspection, piracy, sanctioned naval combat, theft and impoundment into `CrimeMgr` using a ship/cargo adapter. Preserve warrants, cargo identity, crew attribution and legal encounter state across continent handoffs, disconnects, docking, sinking and recovery. Exactly one active copy of ship/cargo may settle a transfer or warrant.
 - Connect Sailing Expertise, criminal reputation, Woodworking/shipwright services and bounty hunter contracts; offer NPC pirate targets so maritime criminal and enforcement careers are not dependent on live player victims. Prototype coastal gameplay before open-ocean enforcement.
 
-### Mount Bonding & Individual Talent Trees
 
-Reward repeated use of a favorite mount with an individual **bond/proficiency level** and unlockable mount talents.
-
-- Gain bond experience by riding **that specific mount**, not from unrelated mounts or AFK standing still.
-- Give each mount its own talent point progression and configurable tree of utility, traversal, or cosmetic bonuses.
-- Possible perks include improved handling, stamina, terrain behavior, safe passenger seating, special emotes, or appearance effects, subject to PvP and travel balance.
-- Show bond progress, unlocked traits, and respec choices in a dedicated mount collection interface.
-- Track the progression per owned mount identity and define what happens when a mount is shared, traded, or summoned through a differently named item.
-
-#### Riding Ranks, Expertise & Racing
-
-| Rank | Proposed flying speed |
-| --- | ---: |
-| Expert | 150% |
-| Artisan | 280% |
-| Master | 310% |
-| Ascendant | 380% |
-| Legendary | 420% |
-
-- These are proposed flying speed tiers; retain appropriate ground ranks and decide the precise speed convention. Ascendant Riding skill may continue indefinitely beyond the final speed tier without limitless movement speed.
-- Riding Expertise may improve acceleration, mounting time, fall protection, advanced riding stamina, aerial maneuvers, mounted gathering, aquatic movement, racing and cosmetic effects.
-- Extend individual mount bonds with distance/time ridden, races, visited locations, achievements, names, saddles, accessories, armor and unlockable idle animations.
-- Add ground, flying, dragonriding, aquatic, skateboarding and ship races; time trials, ghost recordings, records, seasonal tournaments, obstacle courses and player-designed validated checkpoints. Ensure speed tiers and equipment rules are disclosed for fair comparisons.
 
 ### Multi-Passenger "Bus" Mounts
 
@@ -714,25 +565,6 @@ Reward repeated use of a favorite mount with an individual **bond/proficiency le
 
 - Add a Flightmaster Whistle system or item.
 
-### Roaming Beasts & Bosses
-
-- Spawn powerful hostile creatures across **more than `X` possible locations** in Azeroth.
-- Creatures randomly roam after spawning, making the open world less predictable.
-- Distinguishing visual cues:
-  - Larger creature models.
-  - Visible aura.
-  - Hostile disposition.
-- Scale their levels roughly to the zone average, with some variation above/below it.
-- Allow drops of equipment and recipes, at substantially lower rates than comparable dungeon rewards.
-
-### Adaptive Enemies: Remaining Ideas
-
-> **Already in game:** creatures that kill players become persistent, ranked nemeses with better rewards until they are slain.
-
-- Let NPCs also rank up by defeating **other eligible NPCs**, without rewarding staged kills, allied loops or summoned minions.
-- Use military rank names: **Private, Corporal, Sergeant, Lieutenant, General, Warlord**.
-- Change the NPC's **name color** by rank so adventurers can recognize a veteran before attacking.
-- Add special titles or world-map rumors for unusually high ranks, linked to roaming bosses and hunting contracts.
 
 ### Traveling Caravans
 
