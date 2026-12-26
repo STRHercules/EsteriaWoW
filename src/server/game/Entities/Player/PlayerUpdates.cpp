@@ -2404,7 +2404,7 @@ void Player::UpdateForQuestWorldObjects()
 void Player::UpdateTitansGrip()
 {
     // 10% damage reduce if 2x2h weapons are used
-    if (!CanTitanGrip())
+    if (HasCoATwoHandGrip() || !CanTitanGrip())
         RemoveAurasDueToSpell(49152);
     else if (Aura* aur = GetAura(49152))
         aur->RecalculateAmountOfEffects();

@@ -693,12 +693,14 @@ def main():
     # CoA's class baseline (AscensionCustomClassData.h ClassSpells) and the Felsworn capital rifts, granted with
     # the class (spec 0) like the automatic entries above. Left out: ids Esteria already has (stock Dodge, Block,
     # ...: Esteria's own), spells a sold entry or a taught spell owns (the sync would take away a bought spell).
+    # A spell an entry merely triggers or modifies is still offered: nothing else sells it.
+    sold_spells = {s for e, _ids in pilot for s in e["ranks"]}
     taught_children = {c for _p, c in load_taught(args.coa_core)}
     baseline_count = 0
     for i, (cls, level, sid, baseline, team) in enumerate(class_baseline(args.coa_core)):
         ranks = [(sid, level)] + [(s, max(l, level)) for s, l in chains.get(sid, [])]
         # also left out: a row with broken strings, or an effect/aura past this core's range (SpellMgr asserts)
-        if any(s not in spell.index or s in taken or s in enabled_spells or s in taught_children or
+        if any(s not in spell.index or s in taken or s in sold_spells or s in taught_children or
                not well_formed(spell, s) or any(b.startswith(("effect:", "aura:")) for b in blockers(spell, [s], {}))
                for s, _l in ranks):
             continue

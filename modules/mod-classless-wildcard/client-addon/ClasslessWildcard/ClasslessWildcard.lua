@@ -3338,13 +3338,19 @@ end
 -- With the pools in the panel this frame only holds runes, runic power and combo
 -- points, so it hangs under the panel without a box and cannot be dragged off.
 function CW.DockBars(docked)
-    if (barsFrame.docked or false) == docked then return end
-    barsFrame.docked = docked
+    -- A pet frame in its usual spot under the player frame is where this would hang: go below it instead.
+    local pet = docked and PetFrame and PetFrame:IsShown() and select(2, PetFrame:GetPoint(1)) == PlayerFrame or false
+    if (barsFrame.docked or false) == docked and (barsFrame.belowPet or false) == pet then return end
+    barsFrame.docked, barsFrame.belowPet = docked, pet
     barsFrame:SetBackdropColor(1, 1, 1, docked and 0 or 1)
     barsFrame:SetBackdropBorderColor(1, 1, 1, docked and 0 or 1)
     if docked then
         barsFrame:ClearAllPoints()
-        barsFrame:SetPoint("TOPLEFT", PlayerFrameHealthBar or PlayerFrame, "BOTTOMLEFT", -BARS.PAD, -12)
+        if pet then
+            barsFrame:SetPoint("TOPLEFT", PetFrame, "BOTTOMLEFT", 0, 0)
+        else
+            barsFrame:SetPoint("TOPLEFT", PlayerFrameHealthBar or PlayerFrame, "BOTTOMLEFT", -BARS.PAD, -12)
+        end
     else
         CW.ResetBarsPosition(true)
         CW.RestoreBarsPosition()

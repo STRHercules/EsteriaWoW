@@ -271,7 +271,7 @@ namespace ClasslessWildcard
         // Which CoA classes (bit = CoA class id) the Hero owns anything of.
         // The imported class code asks this on every spell hit, so it is
         // cached and marked dirty wherever an ability or talent changes hands.
-        uint32 coaMask = 0;
+        uint64 coaMask = 0;    // Runemaster is class 32, one past a uint32
         bool coaMaskDirty = true;
         bool loaded = false;
     };

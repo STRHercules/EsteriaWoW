@@ -396,7 +396,10 @@ class aura_ascension_witch_doctor_lifecycle : public AuraScript
         if (IsHex(GetSpellInfo()))
             GetTarget()->RemoveAurasDueToSpell(GrowingDebuff, player->GetGUID());
         if (id == Shadowhunter)
+        {
             player->RemoveAurasDueToSpell(ShadowhunterCost);
+            player->removeSpell(AutoShot, SPEC_MASK_ALL, true); // only the temporary grant, never a bought one
+        }
         if (id == Beast)
             GetTarget()->RemoveAurasDueToSpell(BeastShield, player->GetGUID());
         if ((id == Shadowstalker || id == Mirage) && !player->HasAura(Shadowstalker) && !player->HasAura(Mirage))

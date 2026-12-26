@@ -884,6 +884,9 @@ public:
             if (allowed == spellID)
                 return;
 
+        if (spellID == 75 && player->HasAura(92086))
+            return; // Shadowhunter lends Auto Shot (AscensionWitchDoctorAuras.cpp)
+
         AbilityEntry const* e = sClasslessMgr->FindAbilityBySpell(spellID);
         if (!e)
             return; // not part of the classless library (professions, mounts, ...)

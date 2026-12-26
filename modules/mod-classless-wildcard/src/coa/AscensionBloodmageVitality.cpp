@@ -70,15 +70,15 @@ public:
     {
         Player* player = caster->ToPlayer();
         if (!IsBloodmage(player) || spell->IsTriggered() || info->SpellFamilyName != 26 ||
-            !spell->GetScriptValue(PooledVitality) || spell->GetScriptValue(VitalityForLater))
+            spell->GetScriptValue(VitalityForLater))
             return;
         spell->SetScriptValue(VitalityForLater, 1);
-        if (spell->GetScriptValue(PooledVitalityTalent))
+        if (spell->GetScriptValue(PooledVitality))
         {
             if (player->HasAura(VitalityForLater))
                 player->CastSpell(player, VitalityHeal, true);
         }
-        else if (info->PowerType == POWER_HEALTH && player->HasAura(PooledVitalityTalent))
+        else if (info->PowerType == POWER_HEALTH && spell->GetPowerCost() > 0 && player->HasAura(PooledVitalityTalent))
             player->CastSpell(player, PooledVitality, true);
     }
 

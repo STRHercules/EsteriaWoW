@@ -112,6 +112,12 @@
 //  see: https://github.com/azerothcore/azerothcore-wotlk/issues/9766
 #include "GridNotifiersImpl.h"
 
+enum CoATwoHandGripSpells
+{
+    SPELL_BURNING_COMMANDER = 92089,
+    SPELL_VALKYRS_GRIP      = 707072
+};
+
 enum CharacterFlags
 {
     CHARACTER_FLAG_NONE                 = 0x00000000,
@@ -3765,6 +3771,9 @@ void Player::removeSpell(uint32 spell_id, uint8 removeSpecMask, bool onlyTempora
             }
         }
     }
+
+    if (spell_id == SPELL_BURNING_COMMANDER || spell_id == SPELL_VALKYRS_GRIP)
+        AutoUnequipOffhandIfNeed();
 
     // pussywizard: remove from spell book (can't be replaced by previous rank, because such spells can't be unlearnt)
     if (!onlyTemporary || ((!spellInfo->HasAttribute(SpellAttr0(SPELL_ATTR0_PASSIVE | SPELL_ATTR0_DO_NOT_DISPLAY)) || !spellInfo->HasAnyAura()) && !spellInfo->HasEffect(SPELL_EFFECT_LEARN_SPELL)))
@@ -13584,9 +13593,10 @@ void Player::AutoUnequipOffhandIfNeed(bool force /*= false*/)
     // unequip offhand weapon if player main hand weapon is a polearm or staff or fishing pole
     if (Item* mhWeapon = GetItemByPos(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_MAINHAND))
         if (ItemTemplate const* mhWeaponProto = mhWeapon->GetTemplate())
-            if (mhWeaponProto->SubClass == ITEM_SUBCLASS_WEAPON_POLEARM ||
+            if (!CanTitanGrip(mhWeaponProto) &&
+                (mhWeaponProto->SubClass == ITEM_SUBCLASS_WEAPON_POLEARM ||
                 mhWeaponProto->SubClass == ITEM_SUBCLASS_WEAPON_STAFF ||
-                mhWeaponProto->SubClass == ITEM_SUBCLASS_WEAPON_FISHING_POLE)
+                mhWeaponProto->SubClass == ITEM_SUBCLASS_WEAPON_FISHING_POLE))
                 force = true;
 
     // need unequip offhand for 2h-weapon without TitanGrip (in any from hands)
@@ -14297,6 +14307,23 @@ void Player::SetCanBlock(bool value)
 void Player::SetCanTitanGrip(bool value)
 {
     m_canTitanGrip = value;
+}
+
+bool Player::HasCoATwoHandGrip() const
+{
+    return HasActiveSpell(SPELL_BURNING_COMMANDER) || HasActiveSpell(SPELL_VALKYRS_GRIP);
+}
+
+bool Player::CanTitanGrip(ItemTemplate const* weapon) const
+{
+    bool const coaGrip = HasCoATwoHandGrip();
+    if (!m_canTitanGrip && !coaGrip)
+        return false;
+
+    return !weapon || (weapon->Class == ITEM_CLASS_WEAPON &&
+        weapon->SubClass != ITEM_SUBCLASS_WEAPON_STAFF &&
+        weapon->SubClass != ITEM_SUBCLASS_WEAPON_FISHING_POLE &&
+        (weapon->SubClass != ITEM_SUBCLASS_WEAPON_POLEARM || coaGrip));
 }
 
 bool ItemPosCount::isContainedIn(ItemPosCountVec const& vec) const

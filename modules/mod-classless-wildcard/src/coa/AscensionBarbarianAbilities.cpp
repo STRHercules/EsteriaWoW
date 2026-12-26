@@ -213,7 +213,7 @@ class aura_ascension_barbarian_volley : public AuraScript
             return;
         player->CastSpell(target, GetId() == 707584 ? 520541 : 807236, true, nullptr, effect);
         if (++_shots == 3 && GetId() == 707584)
-            player->GetMotionMaster()->MoveJumpTo(float(M_PI), 15.0f, 7.5f);
+            player->JumpTo(25.0f, 7.5f, false); // the speeds of its Leap Back effect
     }
 
     void Register() override

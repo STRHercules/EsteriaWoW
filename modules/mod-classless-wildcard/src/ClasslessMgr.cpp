@@ -1829,20 +1829,20 @@ void ClasslessMgr::RemoveCoAChoiceSiblings(Player* player, CharState& st, uint32
     }
 }
 
-uint32 ClasslessMgr::OwnedCoAClassMask(Player* player)
+uint64 ClasslessMgr::OwnedCoAClassMask(Player* player)
 {
     CharState* st = FindState(player);
     if (!st)
         return 0;
     if (st->coaMaskDirty)
     {
-        uint32 mask = 0;
+        uint64 mask = 0;
         for (auto const& [firstSpell, owned] : st->abilities)
             if (AbilityEntry const* e = GetAbility(firstSpell); e && e->coaClass)
-                mask |= 1u << e->coaClass;
+                mask |= uint64(1) << e->coaClass;
         for (auto const& [talentId, rank] : st->talents)
             if (TalentPoolEntry const* t = GetTalent(talentId); t && t->coaClass)
-                mask |= 1u << t->coaClass;
+                mask |= uint64(1) << t->coaClass;
         st->coaMask = mask;
         st->coaMaskDirty = false;
     }

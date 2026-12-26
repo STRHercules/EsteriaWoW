@@ -226,8 +226,8 @@ void ApplyCoAWitchHunterContracts(SpellInfo* spellInfo);
 
 bool HasCoAKit(Player const* player, uint8 coaClass)
 {
-    return player && coaClass < 32
-        && (sClasslessMgr->OwnedCoAClassMask(const_cast<Player*>(player)) & (1u << coaClass));
+    return player && coaClass < 64
+        && (sClasslessMgr->OwnedCoAClassMask(const_cast<Player*>(player)) & (uint64(1) << coaClass));
 }
 
 bool HasCoAKit(Unit const* unit, uint8 coaClass)

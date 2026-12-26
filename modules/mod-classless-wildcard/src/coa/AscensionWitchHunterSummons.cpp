@@ -515,29 +515,27 @@ class spell_ascension_witch_hunter_whistle : public SpellScript
 {
     PrepareSpellScript(spell_ascension_witch_hunter_whistle);
 
-    static bool HoundDead(Player* player)
+    static constexpr uint32 RevivePet = 982;
+
+    bool Validate(SpellInfo const*) override
     {
-        if (Pet* pet = player->GetPet())
-            return pet->GetEntry() == 50124 && !pet->IsAlive();
-        PetStable const* stable = player->GetPetStable();
-        if (!stable)
-            return false;
-        PetStable::PetInfo const* hound = Pet::GetLoadPetInfo(*stable, 50124, 0, false).first;
-        return hound && !hound->Health;
+        return ValidateSpellInfo({RevivePet});
     }
 
-    SpellCastResult CheckCast()
+    // CoA leaves a dead hound to Call From The Shadows, which this server does not have, so the whistle revives it
+    void Revive(SpellEffIndex effIndex)
     {
         Player* player = GetCaster()->ToPlayer();
-        if (!player || !HoundDead(player))
-            return SPELL_CAST_OK;
-        player->SendTameFailure(PET_TAME_DEAD);
-        return SPELL_FAILED_DONT_REPORT;
+        Pet* pet = player ? player->GetPet() : nullptr;
+        if (!pet || pet->GetEntry() != 50124 || pet->IsAlive())
+            return;
+        PreventHitDefaultEffect(effIndex);
+        player->CastSpell(player, RevivePet, true);
     }
 
     void Register() override
     {
-        OnCheckCast += SpellCheckCastFn(spell_ascension_witch_hunter_whistle::CheckCast);
+        OnEffectHit += SpellEffectFn(spell_ascension_witch_hunter_whistle::Revive, EFFECT_0, SPELL_EFFECT_SUMMON_PET);
     }
 };
 }

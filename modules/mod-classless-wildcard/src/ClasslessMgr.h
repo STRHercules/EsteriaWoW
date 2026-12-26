@@ -57,7 +57,7 @@ public:
     // Bit N set = the Hero owns an ability or talent of CoA class N. This is
     // what "is this player a Barbarian?" means for a Hero: the imported class
     // code still checks the specific talents and auras on top of it.
-    uint32 OwnedCoAClassMask(Player* player);
+    uint64 OwnedCoAClassMask(Player* player);
     // CoA spells that learning `parent` also teaches (cw_coa_taught).
     std::vector<uint32> const* CoATaught(uint32 parent) const
     {
