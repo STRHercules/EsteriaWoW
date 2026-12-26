@@ -41,6 +41,7 @@ public:
         std::string& error);
 
     bool HandleReleaseAfterWipe(Player* player);
+    void ResumeAfterWipe(Player* player);
 
     bool UseStagePortal(
         Player* player,

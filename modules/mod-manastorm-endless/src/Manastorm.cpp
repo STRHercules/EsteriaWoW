@@ -757,7 +757,8 @@ public:
                 PLAYERHOOK_PASSED_QUEST_KILLED_MONSTER_CREDIT,
                 PLAYERHOOK_ON_BEFORE_CRITERIA_PROGRESS,
                 PLAYERHOOK_ON_SEND_SPELL_CHARGE_STATES,
-                PLAYERHOOK_CAN_REPOP_AT_GRAVEYARD
+                PLAYERHOOK_CAN_REPOP_AT_GRAVEYARD,
+                PLAYERHOOK_ON_PLAYER_RESURRECT
             })
     {
     }
@@ -792,6 +793,12 @@ public:
             return false;
 
         return true;
+    }
+
+    void OnPlayerResurrect(Player* player, float /*restore_percent*/, bool& /*applySickness*/) override
+    {
+        if (ManastormModuleConfig::Enabled())
+            ManastormMgr::Instance().ResumeAfterWipe(player);
     }
 
     void OnPlayerSendSpellChargeStates(Player const* player) override

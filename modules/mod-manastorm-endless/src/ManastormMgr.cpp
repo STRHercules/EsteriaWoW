@@ -3012,6 +3012,29 @@ namespace
             : 1.0;
     }
 
+    bool HasMixedLevels(std::vector<ObjectGuid::LowType> const& members)
+    {
+        uint8 level = 0;
+        for (ObjectGuid::LowType memberGuid : members)
+            if (Player* member = ObjectAccessor::FindConnectedPlayer(ObjectGuid::Create<HighGuid::Player>(memberGuid)))
+            {
+                if (level && member->GetLevel() != level)
+                    return true;
+                level = member->GetLevel();
+            }
+        return false;
+    }
+
+    // What a creature of this kind hits for at `level`, relative to its other levels
+    double GetCreatureDamageAtLevel(Creature const* creature, uint8 level)
+    {
+        CreatureTemplate const* info = creature->GetCreatureTemplate();
+        CreatureBaseStats const* stats = sObjectMgr->GetCreatureBaseStats(level, info->unit_class);
+        uint32 const expansion = std::min<uint32>(info->expansion, 2);
+        return !stats ? 0.0
+            : stats->BaseDamage[expansion] * ManastormExpansionLift(level, info->unit_class, expansion, true);
+    }
+
     uint32 ScaleUnsignedValue(uint32 value, double multiplier)
     {
         if (!value || multiplier == 1.0)
@@ -4560,7 +4583,7 @@ void ManastormMgr::HandlePlayerDeath(
     // in the stage is dead.
     //
     // Keep native membership until Leave/Release, so the death UI remains usable.
-    // This state cannot advance or earn another stage reward.
+    // This state cannot advance or earn another stage reward until someone revives in the stage (ResumeAfterWipe).
     run->SetState(ManastormRunState::AwaitingExit);
     _transitionTimers.erase(run->GetRunId());
     SetEndlessObjectiveSkull(*run, ObjectGuid::Empty);
@@ -4572,7 +4595,7 @@ void ManastormMgr::HandlePlayerDeath(
             ObjectGuid::Create<HighGuid::Player>(guid));
         if (member)
             member->SendSystemMessage(
-                "Manastorm: your run has ended. Leave Manastorm or release spirit to return.");
+                "Manastorm: everyone is down. Revive at your corpse to continue the run, or leave Manastorm.");
     }
 }
 
@@ -6585,6 +6608,13 @@ void ManastormMgr::OnCreatureSelectLevel(
         OnBeforeCreatureSelectLevel(creature, level);
         if (creature->GetLevel() != level)
             creature->SetLevel(level);
+
+        // In a group of mixed levels each member meets the creature at their own level (see ScaleCreatureDamage).
+        Map* map = creature->GetMap();
+        ManastormRun* run = map && map->GetInstanceId()
+            ? GetRunForStage(map->GetId(), map->GetInstanceId()) : nullptr;
+        if (run && HasMixedLevels(run->GetMembers()))
+            creature->SetScaleFrom(1);
         return;
     }
 
@@ -8288,7 +8318,17 @@ uint32 ManastormMgr::ScaleCreatureDamage(
     }
 
     if (!ScalesWithTargetHealth(spellInfo))
+    {
         multiplier *= GetCreatureExpansionLift(creature, true);
+
+        if (creature->ScalesTo(victim))
+        {
+            double const own = GetCreatureDamageAtLevel(creature, creature->GetLevel());
+            double const met = GetCreatureDamageAtLevel(creature, creature->GetLevelAgainst(victim));
+            if (own > 0.0 && met > 0.0)
+                multiplier *= std::min(1.0, met / own);
+        }
+    }
 
     //
     // Chaotic Link increases damage only for the exact objective boss.
@@ -9743,6 +9783,21 @@ bool ManastormMgr::HandleReleaseAfterWipe(Player* player)
 
     FailRun(*run, "All run members are dead.", 0, ManastormFailureExit::FactionHub);
     return true;
+}
+
+// mod-corpse-respawn keeps a released spirit at its corpse, so a wiped member can revive inside the stage: the run goes
+// on from there instead of leaving them in a dungeon without potions, portal or exit.
+void ManastormMgr::ResumeAfterWipe(Player* player)
+{
+    ManastormRun* run = GetRunFor(player);
+    if (!run || run->GetState() != ManastormRunState::AwaitingExit ||
+        player->GetMapId() != run->GetSegment().MapId || player->GetInstanceId() != run->GetInstanceId())
+        return;
+
+    run->SetState(ManastormRunState::Active);
+    SetEndlessObjectiveSkull(*run, run->GetObjectiveCreatureGuid());
+    BroadcastClientState(*run);
+    SyncManastormPotionCharges(player);
 }
 
 bool ManastormMgr::StopRun(Player* player, std::string& error)
