@@ -136,6 +136,10 @@ public:
 
     uint8 getLevelForTarget(WorldObject const* target) const override; // overwrite Unit::getLevelForTarget for boss level support
 
+    // Such a creature has the level of each player it meets, but at least `level`. 0: it keeps its own.
+    void SetScaleFrom(uint8 level) { _scaleFrom = level; }
+    [[nodiscard]] bool ScalesTo(Unit const* opponent) const { return _scaleFrom && opponent && opponent->GetAffectingPlayer() && !GetAffectingPlayer(); }
+
     [[nodiscard]] bool IsInEvadeMode() const { return HasUnitState(UNIT_STATE_EVADE); }
     [[nodiscard]] bool IsEvadingAttacks() const { return IsInEvadeMode() || CanNotReachTarget(); }
 
@@ -476,6 +480,7 @@ protected:
 
     bool _respawnCompatibilityMode{true};
     bool _wildernessScaled = false;
+    uint8 _scaleFrom = 0;
 
     /// Timers
     time_t m_corpseRemoveTime;                          // (secs) timer for death or corpse disappearance

@@ -1948,7 +1948,7 @@ void Unit::CalculateMeleeDamage(Unit* victim, CalcDamageInfo* damageInfo, Weapon
         {
             damageInfo->HitInfo     |= HITINFO_GLANCING;
             damageInfo->TargetState  = VICTIMSTATE_HIT;
-            int32 leveldif = int32(victim->GetLevel()) - int32(GetLevel());
+            int32 leveldif = int32(victim->GetLevelAgainst(this)) - int32(GetLevelAgainst(victim));
             if (leveldif > 3)
                 leveldif = 3;
             float reducePercent = 1 - leveldif * 0.1f;
@@ -2256,6 +2256,12 @@ bool Unit::IsDamageReducedByArmor(SpellSchoolMask schoolMask, SpellInfo const* s
     return true;
 }
 
+uint8 Unit::GetLevelAgainst(Unit const* opponent) const
+{
+    Creature const* creature = ToCreature();
+    return creature && creature->ScalesTo(opponent) ? creature->getLevelForTarget(opponent) : GetLevel();
+}
+
 uint32 Unit::CalcArmorReducedDamage(Unit const* attacker, Unit const* victim, const uint32 damage, SpellInfo const* spellInfo, uint8 attackerLevel, WeaponAttackType /*attackType*/)
 {
     float armor = float(victim->GetArmor());
@@ -2345,7 +2351,10 @@ uint32 Unit::CalcArmorReducedDamage(Unit const* attacker, Unit const* victim, co
     if (armor < 0.0f)
         armor = 0.0f;
 
-    float levelModifier = attacker ? attacker->GetLevel() : attackerLevel;
+    float levelModifier = attacker ? attacker->GetLevelAgainst(victim) : attackerLevel;
+    // A scaling creature keeps the armor of its own level, so that is the level it is weighed at.
+    if (Creature const* creature = victim->ToCreature(); creature && creature->ScalesTo(attacker))
+        levelModifier = creature->GetLevel();
     if (levelModifier > 59)
         levelModifier = levelModifier + (4.5f * (levelModifier - 59));
 
@@ -2380,9 +2389,9 @@ float Unit::GetEffectiveResistChance(Unit const* owner, SpellSchoolMask schoolMa
     victimResistance = std::max(victimResistance, 0.0f);
 
     if (owner && (!spellInfo || !spellInfo->HasAttribute(SPELL_ATTR0_CU_BINARY_SPELL)))
-        victimResistance += std::max(static_cast<float>(victim->GetLevel() - owner->GetLevel()) * 5.0f, 0.0f);
+        victimResistance += std::max(static_cast<float>(victim->GetLevelAgainst(owner) - owner->GetLevelAgainst(victim)) * 5.0f, 0.0f);
 
-    float level = static_cast<float>(victim->GetLevel());
+    float level = static_cast<float>(victim->GetLevelAgainst(owner));
     float resistanceConstant = 0.0f;
 
     if (level > 60.0f)

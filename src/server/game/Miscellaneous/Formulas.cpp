@@ -82,7 +82,11 @@ uint32 Acore::XP::Gain(Player* player, Unit* unit, bool isBattleGround /*= false
 
         uint8 playerLevel = player->GetLevel();
         sScriptMgr->OnPlayerBeforeGetLevelForXPGain(player, playerLevel);
-        gain = BaseGain(playerLevel, unit->GetLevel(), GetContentLevelsForMapAndZone(unit->GetMapId(), unit->GetZoneId()));
+        uint8 const unitLevel = unit->GetLevelAgainst(player);
+        ContentLevels content = GetContentLevelsForMapAndZone(unit->GetMapId(), unit->GetZoneId());
+        if (creature && creature->ScalesTo(player)) // pays like the old world does at that level
+            content = unitLevel > 70 ? CONTENT_71_80 : unitLevel > 60 ? CONTENT_61_70 : CONTENT_1_60;
+        gain = BaseGain(playerLevel, unitLevel, content);
 
         if (gain && creature)
         {

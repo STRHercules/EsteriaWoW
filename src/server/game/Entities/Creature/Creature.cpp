@@ -3222,6 +3222,9 @@ void Creature::AllLootRemovedFromCorpse()
 
 uint8 Creature::getLevelForTarget(WorldObject const* target) const
 {
+    if (!isWorldBoss() && target && ScalesTo(target->ToUnit()))
+        return std::max(_scaleFrom, target->ToUnit()->GetAffectingPlayer()->GetLevel());
+
     if (!isWorldBoss() || !target->ToUnit())
         return Unit::getLevelForTarget(target);
 
