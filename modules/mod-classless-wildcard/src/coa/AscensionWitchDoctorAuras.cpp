@@ -20,6 +20,20 @@ void SyncReplacements(Player* player)
     for (auto const& [id, state] : player->GetSpellMap())
         if (state->State != PLAYERSPELL_REMOVED)
             known.push_back(id);
+
+    // Only the best known Malefic Wrath is swapped: the client adds a copy of the new spell for every rank swapped.
+    SpellInfo const* wrath = nullptr;
+    for (uint32 id : known)
+        if (SpellInfo const* info = sSpellMgr->GetSpellInfo(id); Family(info, 1, 32768) && !IsArrow(info) &&
+            id != HexfireWrath && player->HasActiveSpell(id) && (!wrath || info->SpellLevel > wrath->SpellLevel))
+            wrath = info;
+
+    // The arrow ranks carry no rank chain, so the one that fits is found by spell level.
+    uint32 arrow = 0;
+    if (wrath && (player->HasAura(Shadowhunter) || player->HasAura(ArrowTalent)))
+        for (uint32 rank : ArrowRanks)
+            if (SpellInfo const* info = sSpellMgr->GetSpellInfo(rank); info && (!arrow || info->SpellLevel <= wrath->SpellLevel))
+                arrow = rank;
     for (uint32 id : known)
     {
         SpellInfo const* info = sSpellMgr->GetSpellInfo(id);
@@ -41,19 +55,8 @@ void SyncReplacements(Player* player)
         else if (Family(info, 1, 32768) && !IsArrow(info) && id != HexfireWrath)
         {
             selected = true;
-            if (player->HasAura(HexfireReady))
-                child = HexfireWrath;
-            else if (player->HasAura(Shadowhunter) || player->HasAura(ArrowTalent))
-            {
-                child = Arrow;
-                for (uint32 next = sSpellMgr->GetNextSpellInChain(child); next;
-                     next = sSpellMgr->GetNextSpellInChain(child))
-                {
-                    if (sSpellMgr->GetSpellRank(next) > sSpellMgr->GetSpellRank(id))
-                        break;
-                    child = next;
-                }
-            }
+            if (info == wrath)
+                child = player->HasAura(HexfireReady) ? HexfireWrath : arrow;
         }
         else if (IsBottle(info))
         {
@@ -76,9 +79,19 @@ void SyncReplacements(Player* player)
         if (!selected)
             continue;
         if (child && !player->HasSpell(child))
-            player->learnSpell(child, true);
+        {
+            if (child == arrow)
+                player->learnSpellWithoutAnnouncement(child); // the swap below tells the client
+            else
+                player->learnSpell(child, true);
+        }
         player->SetTemporarySpellReplacement(id, child, child != Volley && child != Umbral);
     }
+
+    // After the swaps above, so action buttons have already moved on.
+    for (uint32 rank : ArrowRanks)
+        if (rank != arrow && player->HasSpell(rank))
+            player->removeSpell(rank, SPEC_MASK_ALL, true); // only the lent ones
 }
 }
 

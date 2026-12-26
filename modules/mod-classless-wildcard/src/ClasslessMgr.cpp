@@ -4163,6 +4163,10 @@ uint32 ClasslessMgr::StripUnearnedSpells(Player* player)
     {
         if (earned.count(spellId) || !player->HasSpell(spellId))
             return;
+        // A temporary spell is on loan from an aura, which would only lend it again.
+        auto known = player->GetSpellMap().find(spellId);
+        if (known != player->GetSpellMap().end() && known->second->State == PLAYERSPELL_TEMPORARY)
+            return;
         player->removeSpell(spellId, SPEC_MASK_ALL, false);
         ++removed;
     };

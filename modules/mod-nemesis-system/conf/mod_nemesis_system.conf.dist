@@ -47,6 +47,7 @@ NemesisSystem.MaxRank = 19
 #
 #    NemesisSystem.NpcKillsPerRank
 #        Description: Different NPCs a creature must kill to gain one rank.
+#                     An NPC that respawns does not count again for a later rank.
 #                     Summons, critters, friendly NPCs, much lower-level NPCs
 #                     and kills a player helped with do not count.
 #        Default:     5

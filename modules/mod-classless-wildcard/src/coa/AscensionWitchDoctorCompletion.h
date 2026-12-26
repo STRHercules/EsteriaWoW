@@ -5,6 +5,7 @@
 #include "ObjectGuid.h"
 #include "CoAPort.h"
 #include "SpellInfo.h"
+#include <array>
 #include <list>
 #include <vector>
 
@@ -368,6 +369,7 @@ inline bool IsHex(SpellInfo const* info)
 {
     return Family(info, 1, 33554432) && info->Id != Umbral;
 }
+constexpr std::array<uint32, 9> ArrowRanks = {Arrow, 680908, 680909, 680910, 573265, 572364, 572365, 570240, 570241};
 inline bool IsArrow(SpellInfo const* info)
 {
     return Family(info, 1, 2147483648);

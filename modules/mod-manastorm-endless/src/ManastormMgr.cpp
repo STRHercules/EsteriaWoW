@@ -7932,6 +7932,11 @@ void ManastormMgr::OnCreatureAddWorld(Creature* creature)
 
         if (existingGuid.IsEmpty())
         {
+            // Rares such as Ragglesnout roll at AI start to despawn half a second after spawning, so a public
+            // dungeon does not always have them. A stage's own objective must stay.
+            creature->m_Events.KillAllEvents(
+                false);
+
             run->SetObjectiveCreatureGuid(
                 guid);
 

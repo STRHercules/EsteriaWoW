@@ -65,6 +65,11 @@ struct SelfTest : WorldScript
         while (next < v.size() && kills < cap * 5 + 15)
         {
             Unit::Kill(killer, v[next++]); ++kills;
+            if (kills == 5)
+            {
+                for (size_t i = 0; i < 5; ++i) { v[i]->Respawn(true); Unit::Kill(killer, v[i]); }
+                CHECK(RankOf(killer) == 1, "victims that respawn do not count again");
+            }
             uint32 const want = std::min(kills / 5, cap), got = RankOf(killer);
             if (kills % 5 == 0 || got != want)
                 CHECK(got == want, Acore::StringFormat("after {} kills rank {} (want {}), hp x{:.2f}, swing x{:.2f}, spell x{:.2f}, weapon ability x{:.2f}, scale x{:.2f}", kills, got, want, float(killer->GetMaxHealth()) / BaseHp, Swing(killer) / swing0, Bolt(killer, v.back(), 585) / bolt0, Bolt(killer, v.back(), 15496) / cleave0, killer->GetObjectScale() / BaseScale));

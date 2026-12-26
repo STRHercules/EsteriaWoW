@@ -33,6 +33,7 @@
 #include <sstream>
 #include <vector>
 #include <unordered_map>
+#include <unordered_set>
 
 #if __has_include("mod-city-siege/src/CitySiegeAPI.h")
 #include "mod-city-siege/src/CitySiegeAPI.h"
@@ -133,9 +134,14 @@ namespace
     uint8 constexpr NEMESIS_RANK_COUNT = NEMESIS_RANK_NAMES.size();
     uint32 constexpr SPELL_NEMESIS_RANK_BASE = 9500210; // + rank: overhead rank icon, 9500211 to 9500229
 
-    // Different NPCs each nemesis candidate has killed since its last promotion.
+    struct NpcKills
+    {
+        std::unordered_set<ObjectGuid::LowType> victims; // every different NPC so far: a respawn counts only once
+        uint32 sinceRank = 0;
+    };
+    // NPCs each nemesis candidate has killed.
     // shortcut: kept in memory, so a restart loses progress towards the next rank; store it if ranks grow too slowly.
-    std::unordered_map<ObjectGuid::LowType, std::vector<ObjectGuid::LowType>> NpcVictims;
+    std::unordered_map<ObjectGuid::LowType, NpcKills> NpcVictims;
 
     Creature* FindLoadedCreatureBySpawnId(Map* map, ObjectGuid::LowType spawnId);
     std::string GetNemesisDisplayName(Map* map, ObjectGuid::LowType spawnId, NemesisState const& state);
@@ -1500,14 +1506,14 @@ namespace
             return false;
 
         std::lock_guard<std::recursive_mutex> lock(NemesisStoreMutex);
-        std::vector<ObjectGuid::LowType>& victims = NpcVictims[killer->GetSpawnId()];
-        if (std::find(victims.begin(), victims.end(), victim->GetSpawnId()) == victims.end())
-            victims.push_back(victim->GetSpawnId());
+        NpcKills& kills = NpcVictims[killer->GetSpawnId()];
+        if (kills.victims.insert(victim->GetSpawnId()).second)
+            ++kills.sinceRank;
 
-        if (victims.size() < killsPerRank || (existed && GetRankUpCooldownRemaining(state) > 0))
+        if (kills.sinceRank < killsPerRank || (existed && GetRankUpCooldownRemaining(state) > 0))
             return false;
 
-        NpcVictims.erase(killer->GetSpawnId());
+        kills.sinceRank = 0;
         return true;
     }
 

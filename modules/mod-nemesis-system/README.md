@@ -104,7 +104,7 @@ Reaching the generals or the marshals is announced to the whole world, and the t
 
 ## NPC kills
 
-- `NemesisSystem.NpcKillsPerRank` (5): different creatures a creature must defeat for each rank; 0 turns this off.
+- `NemesisSystem.NpcKillsPerRank` (5): different creatures a creature must defeat for each rank; one that respawns counts only once. 0 turns this off.
 - `NemesisSystem.NpcMaxRank` (6): the highest rank reachable that way. Beyond it only player kills promote.
 
 Summons, pets, critters, triggers, allies, much weaker creatures, creatures a player has already hit, and the same victim

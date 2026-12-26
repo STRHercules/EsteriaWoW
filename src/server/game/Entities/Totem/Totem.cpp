@@ -68,8 +68,9 @@ void Totem::InitStats(uint32 duration)
             data.SpellID = GetUInt32Value(UNIT_CREATED_BY_SPELL);
             owner->ToPlayer()->SendDirectMessage(data.Write());
 
-            // set display id depending on caster's race
-            SetDisplayId(sObjectMgr->GetModelForTotem(SummonSlot(slot), Races(owner->getRace())));
+            // set display id depending on caster's race; a race without totems of its own keeps the creature's model
+            if (uint32 model = sObjectMgr->GetModelForTotem(SummonSlot(slot), Races(owner->getRace())))
+                SetDisplayId(model);
         }
 
         SetLevel(owner->GetLevel());

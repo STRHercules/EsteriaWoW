@@ -3541,7 +3541,7 @@ void Player::learnSpellWithoutAnnouncement(uint32 spellId, bool temporary /*= tr
     _learnSpell(spellId, temporary, false, false);
 }
 
-void Player::_learnSpell(uint32 spellId, bool temporary, bool learnFromSkill, bool announce)
+void Player::_learnSpell(uint32 spellId, bool temporary, bool /*learnFromSkill*/, bool announce)
 {
     // Xinef: don't allow to learn active spell once more
     PlayerSpellMap::iterator itr = m_spells.find(spellId);
@@ -3554,9 +3554,9 @@ void Player::_learnSpell(uint32 spellId, bool temporary, bool learnFromSkill, bo
 
     uint8 const specMask = GetLearnSpellSpecMask(spellId);
 
-    // A silent learn must also stop Player::_addSpell from announcing a temporary spell, which it does
-    // unless the spell comes from a skill line; otherwise the client holds the spell twice.
-    bool const added = addSpell(spellId, specMask, true, temporary, learnFromSkill || !announce);
+    // Player::_addSpell announces a temporary spell itself unless told it comes from a skill line. The packet is
+    // sent below, or not at all for a silent learn; otherwise the client is told twice.
+    bool const added = addSpell(spellId, specMask, true, temporary, true);
     if (added)
     {
         sScriptMgr->OnPlayerLearnSpell(this, spellId);
