@@ -1,13 +1,49 @@
-# Esteria world population — donor acquisition
+# Esteria world content importer
 
-Started 2026-12-14. Scope: civilian/service NPCs, guards, monsters, rare creatures, critters and aquatic life
-for newly added continents and islands. Do not import expansion quest progression or server implementations.
+Brings the open world of Esteria's imported continents and islands to life: people, monsters, wildlife, objects, loot and
+quests, taken from pinned public databases and rebuilt for Esteria's maps, client and rules. Started 2026-12-14 as donor
+acquisition; quests were added to the scope on 2026-12-25.
+
+**Live since 2026-12-26.** These tools still only build and test, in private containers (`world-test*`; another set with
+`WORLD_TEST_NAME`). Installing on Live is a release of its own and needs approval. The generated SQL and client tables are
+not in this repository, because some donors state no licence. The server must read `quest_template.QuestSortID` as int32.
+What is done and what is missing: `COVERAGE.md`, and `blocked_quests.tsv`, which `report.py` writes and git ignores.
+Levels and rewards that follow the player: `SCALING.md`.
+
+## How it works
+
+```sh
+sh build.sh                                        # donors in, checked SQL out, loaded into the private database
+python -m unittest test_world_population           # numbers, references, same result twice
+python disposable.py boot [worldserver]            # does the real worldserver accept it
+python disposable.py play "Zephras Isle" --race 1,2,28 --relog --clients 3  # real sessions play the quests; each client takes the next race
+python disposable.py scale --clients 2             # level 20 and level 80 at the same creature
+python report.py                                   # COVERAGE.md and blocked_quests.tsv
+python client.py plan FOLDER                       # the client patch on top of the current client; `install FOLDER` publishes it
+```
+
+| Step | What it does |
+|---|---|
+| `acquire_sources.py`, `adapter_*.py` | download pinned donors, read their SQL as data (never execute it) |
+| `ibd.py`, `packages.py` | read raw MySQL table files and Retail's reward packages; no foreign server or program is run |
+| `snapshot.py` | read-only copy of what Live has, to check every number against |
+| `fill.py` | givers, targets, loot and whole quests the main donor lacks, from the other donors and Retail's objectives |
+| `transform.py`, `terrain.py`, `floors.py` | move everything to the sea maps, onto real ground; new numbers in `idmap.json` |
+| `displays.py`, `items.py`, `gear.py` | looks from Esteria's client, original items with 3.3.5 statistics |
+| `repair.py`, `quests.py` | fix or drop broken rows; prove each quest can be finished, else disable it with a reason |
+| `grow.py` | quest gear that grows with its owner; needs `ScalingStatDistribution.dbc` in the client. Also caps vendor prices |
+| `zones.py`, `collide.py`, `export.py` | map zones, no collision with Live, SQL with an undo file |
+
+Rules: `idmap.json` is only ever added to. A quest that cannot be finished stays disabled. "Stand-in" in a script comment marks an
+objective met by speaking or by reaching Retail's map marker, where the original event is not rebuilt.
 
 ## Source acquisition
 
 - `sources.json`: pinned Git commit/blob IDs and release archive sizes, selected WHE population tables,
   LegionCore base world SQL and Zephras-specific ForeverCore updates.
 - `regions.json`: candidate donor priority and source terrain map IDs. These are not verified spawn counts.
+- Donors fetched by hand are under `manual_sources` in `sources.json`: `bfa` and `draconic`, unpacked in `<work>/donors`.
+  Both have no stated licence: what is derived from them stays out of public repositories until that is cleared.
 - `cache/`: ignored raw source files only; never a database update directory. Source license/provenance
   must be reviewed before distributing data or derived outputs.
 - `acquire_sources.py`: default mode verifies existing files; explicit `--download` downloads into cache
@@ -31,7 +67,7 @@ Never run untrusted dump statements without review; do not import auth, characte
 The Zephras update manifest is a starting subset, not a complete dependency chain; audit all subsequent
 Forever updates touching map 2991 and associated entry IDs before deriving a final snapshot.
 
-## Next gate: census
+## Rules for the census
 
 For each donor snapshot and region, count spawn rows, distinct entries, creature types (including critters
 and wild battle pets), visible base-phase rows, unique display IDs, movement paths and missing joins.
@@ -56,5 +92,4 @@ Draenor's current terrain is map 1116, not the separate 6.2 Tanaan map. Harandar
 current sea registry. Argus/Nazjatar are conditional future regions, not current live sea imports.
 
 Only after source census, collision checks and coordinate validation should generated, reversible
-Esteria SQL be staged under data/sql/updates/pending_db_world per repository guidelines. No
-deployment or build is authorized by this acquisition step.
+Esteria SQL be staged. No deployment is authorized by a finished build.

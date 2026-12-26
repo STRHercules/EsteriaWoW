@@ -6,101 +6,157 @@
       "retail_map": 870,
       "donors": [
         "whe:F-133",
-        "tdb_1210"
-      ]
+        "tdb_1210",
+        "draconic"
+      ],
+      "whe": "F-133_mop-pandaria",
+      "whe_map": 870
     },
     {
       "name": "Broken Isles",
       "retail_map": 1220,
       "donors": [
         "whe:F-146",
-        "legion"
-      ]
+        "legion",
+        "draconic"
+      ],
+      "whe": "F-146_broken-isles",
+      "whe_map": 1220
     },
     {
       "name": "Isle of Thunder",
       "retail_map": 1064,
       "donors": [
         "whe:F-158",
-        "dynasty"
+        "dynasty",
+        "draconic"
       ],
-      "note": "WHE exports on map 870; isolate F-158 only and verify original coordinates."
+      "note": "WHE exports on map 870; isolate F-158 only and verify original coordinates.",
+      "whe": "F-158_isle-of-thunder",
+      "whe_map": 870
     },
     {
       "name": "The Wandering Isle",
       "retail_map": 2794,
       "donors": [
         "whe:F-134",
-        "tdb_1210"
+        "tdb_1210",
+        "draconic"
       ],
-      "note": "WHE map 860; compare terrain variant before using spawns."
+      "note": "WHE map 860; compare terrain variant before using spawns.",
+      "whe": "F-134_mop-wandering-isle",
+      "whe_map": 860
     },
     {
       "name": "Exile's Reach",
       "retail_map": 2175,
       "donors": [
         "whe:F-137",
-        "tdb_1210"
+        "tdb_1210",
+        "draconic"
       ],
-      "note": "Exclude tutorial phases, ships and instance spawns."
+      "note": "Exclude tutorial phases, ships and instance spawns.",
+      "whe": "F-137_exiles-reach",
+      "whe_map": 2175
     },
     {
       "name": "Draenor",
       "retail_map": 1116,
       "donors": [
+        "whe:F-145",
         "dynasty",
-        "tdb_1210"
+        "tdb_1210",
+        "draconic"
       ],
-      "note": "Do not merge separate Tanaan map 1464 into source 1116 automatically."
+      "note": "Do not merge separate Tanaan map 1464 into source 1116 automatically.",
+      "whe": "F-145_draenor",
+      "whe_map": 1116
     },
     {
       "name": "Kul Tiras",
       "retail_map": 1643,
       "donors": [
+        "whe:F-147",
         "ashamane",
-        "tdb_1210"
-      ]
+        "tdb_1210",
+        "draconic",
+        "bfa"
+      ],
+      "whe": "F-147_kul-tiras",
+      "whe_map": 1643
     },
     {
       "name": "Zandalar",
       "retail_map": 1642,
       "donors": [
+        "whe:F-148",
         "ashamane",
-        "tdb_1210"
-      ]
+        "tdb_1210",
+        "draconic",
+        "bfa"
+      ],
+      "whe": "F-148_zandalar",
+      "whe_map": 1642
     },
     {
       "name": "Dragon Isles",
       "retail_map": 2444,
       "donors": [
+        "whe:F-155",
         "tdb_1127",
-        "tdb_1210"
-      ]
+        "tdb_1210",
+        "draconic"
+      ],
+      "whe": "F-155_dragon-isles",
+      "whe_map": 2444
     },
     {
       "name": "Khaz Algar",
       "retail_map": 2552,
       "donors": [
+        "whe:F-156",
         "tdb_1127",
-        "tdb_1210"
-      ]
+        "tdb_1210",
+        "draconic"
+      ],
+      "whe": "F-156_khaz-algar",
+      "whe_map": 2552
     },
     {
       "name": "Zephras Isle",
       "retail_map": 2991,
       "donors": [
+        "whe:F-157",
         "forever",
         "forever_updates"
       ],
-      "note": "Replay relevant updates in order in isolated scratch DB; floating terrain and Z offsets must be validated."
+      "note": "Replay relevant updates in order in isolated scratch DB; floating terrain and Z offsets must be validated.",
+      "whe": "F-157_zephras-isle",
+      "whe_map": 2991,
+      "shift": [
+        0,
+        0,
+        -600
+      ],
+      "shift_why": "The island was lowered 600 yd (make_float_mask.py LIFT)."
     },
     {
       "name": "Siren Isle",
       "retail_map": 2127,
       "donors": [
+        "whe:F-168",
         "tdb_1127",
-        "tdb_1210"
-      ]
+        "tdb_1210",
+        "draconic"
+      ],
+      "whe": "F-168_siren-isle",
+      "whe_map": 2552,
+      "shift": [
+        -3200,
+        0,
+        0
+      ],
+      "shift_why": "WHE moved the island six tile rows north on map 2552 (its readme)."
     },
     {
       "name": "Jorundall",
@@ -122,9 +178,11 @@
       "name": "Whispering Reef",
       "retail_map": 1883,
       "donors": [
-        "ashamane",
-        "tdb_1210"
-      ]
+        "bfa"
+      ],
+      "whe_map": 1883,
+      "no_pack": true,
+      "note": "No main donor has the expedition islands; bfa alone has this one."
     },
     {
       "name": "Verdant Wilds",
