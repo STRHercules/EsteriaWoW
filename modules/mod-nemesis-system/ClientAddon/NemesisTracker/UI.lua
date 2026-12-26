@@ -77,7 +77,7 @@ local function threatColor(threat)
 end
 
 local function getMarkerTexCoord(rank)
-    local iconIndex = math.max(0, math.min(7, (rank or 1) - 1))
+    local iconIndex = math.max(0, math.min(7, math.floor(((rank or 1) - 1) / 2.5)))
     local left = iconIndex * 0.125
     return left, left + 0.125, 0, 0.125
 end
@@ -494,9 +494,9 @@ function UI:RefreshMap()
             local tr, tg, tb = threatColor(nemesis.threatClass)
             marker.texture:SetVertexColor((r + tr) / 2, (g + tg) / 2, (b + tb) / 2)
             if NT.data.selectedSpawnId == nemesis.spawnId then
-                marker:SetScale(1.1 + ((nemesis.rank or 1) * 0.08))
+                marker:SetScale(1.1 + ((nemesis.rank or 1) * 0.02))
             else
-                marker:SetScale(0.9 + ((nemesis.rank or 1) * 0.05))
+                marker:SetScale(0.9 + ((nemesis.rank or 1) * 0.015))
             end
         end
     end

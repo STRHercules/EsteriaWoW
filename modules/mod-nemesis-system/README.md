@@ -18,13 +18,14 @@ and installed cleanly whether `mod-city-siege` is present or not.
 This scaffold implements the first vertical slice:
 
 - player-death trigger using `OnPlayerKilledByCreature`
+- promotions for creatures that defeat other creatures (see NPC kills)
 - persistent `character_nemesis` storage in the characters database
-- rank-based size, health, and melee/ranged damage scaling
+- nineteen military ranks with size, health, and damage scaling
 - affix rolling with runtime behavior hooks
-- configurable rank-based visual aura support for active nemeses
+- an overhead rank icon for active nemeses, and names coloured by rank in the Esteria client
 - re-application on `OnCreatureAddWorld`
 - cleanup when a tracked nemesis dies
-- decay for stale nemesis records
+- optional decay for stale nemesis records (off by default: only death clears a rank)
 - direct revenge and bounty rewards on kill
 - GM commands for testing and state control
 - configurable announcements for creation, rank-up, and kill events
@@ -37,9 +38,13 @@ This scaffold implements the first vertical slice:
 ## Files
 
 - `src/NemesisSystem.cpp`: initial gameplay and persistence logic
+- `src/RoamingBosses.cpp`: roaming beasts and bosses
 - `src/nemesis_system_loader.cpp`: module loader entrypoint
 - `conf/mod_nemesis_system.conf.dist`: module configuration
 - `data/sql/db-characters/base/nemesis_system.sql`: characters database schema
+- `data/sql/db-world/roaming_bosses.sql`: the boss roster, templates and loot
+- `data/sql/db-world/nemesis_rank_spells.sql`: the rank auras (generated)
+- `tools/stage_ranks.py`: ships the rank auras to the realm SQL and the client
 - `doc/companion-addon-spec.md`: companion addon design and message contract
 - `ClientAddon/NemesisTracker/`: WoW 3.3.5a addon scaffold
 
@@ -49,8 +54,9 @@ This scaffold implements the first vertical slice:
 2. Import `data/sql/db-characters/base/nemesis_system.sql` into the characters database.
   - Existing installs should also apply `data/sql/db-characters/updates/2026_03_22_00_nemesis_last_seen.sql`.
   - Existing installs should also apply `data/sql/db-characters/updates/2026_04_05_00_nemesis_monthly_kills.sql`.
-3. Copy `conf/mod_nemesis_system.conf.dist` to your server config directory if needed.
-4. Restart `worldserver`.
+3. Import both files in `data/sql/db-world/` into the world database.
+4. Copy `conf/mod_nemesis_system.conf.dist` to your server config directory if needed.
+5. Restart `worldserver`.
 
 ## Current Behavior
 
@@ -58,11 +64,10 @@ This scaffold implements the first vertical slice:
 - Only DB-backed creature spawns are eligible.
 - Critters, pets, dungeon bosses, world bosses, and sanctuary deaths are excluded.
 - Creature eligibility is configurable by absolute creature level, rank type, and player-versus-creature level windows.
-- Initial ranks affect size, health, and weapon damage.
-- Rank 1 rolls one affix. Rank 3+ rolls a second affix.
+- Ranks raise health and all damage from 1.5x (Private) to 12x (Grand Marshal), and size from 1.2x to 1.6x.
+- Rank 1 rolls one affix. Officers (rank 7) roll a second and marshals (rank 16) a third.
 - Implemented affixes: `Vampiric`, `Swift`, `Juggernaut`, `Savage`, `Spellward`, `Enraged`, `Regenerating`.
-- Rank 5+ rolls a third affix.
-- Active nemeses also carry a configurable rank-based visual aura by default.
+- Active nemeses carry the overhead icon of their rank (spells 9500211 to 9500229). Only a promotion replaces it and only death clears it, along with every boost and affix.
 
 Additional affix behavior:
 
@@ -84,20 +89,37 @@ Additional affix behavior:
 - `NemesisSystem.TrivialKillLevelDelta`
 - `NemesisSystem.CitySiegeIntegration.Enable`
 - `NemesisSystem.CitySiegeIntegration.Chance`
-- `NemesisSystem.VisualAuraSpell`
-- `NemesisSystem.VisualAuraSpellRank1`
-- `NemesisSystem.VisualAuraSpellRank2`
-- `NemesisSystem.VisualAuraSpellRank3`
-- `NemesisSystem.VisualAuraSpellRank4`
-- `NemesisSystem.VisualAuraSpellRank5`
 
-Default visual ladder:
+## Ranks
 
-- Rank 1: shield visual level 1
-- Rank 2: shield visual level 2
-- Rank 3: shield visual level 3
-- Rank 4: shield visual level 3 + static lightning visual
-- Rank 5+: shield visual level 3 + Thaddius lightning visual
+| Group | Ranks | Name colour |
+|-------|-------|-------------|
+| Enlisted | 1 Private, 2 Private First Class, 3 Corporal | bronze |
+| Sergeants | 4 Sergeant, 5 Sergeant First Class, 6 Sergeant Major | silver |
+| Officers | 7 Lieutenant, 8 Captain, 9 Major, 10 Lieutenant Colonel, 11 Colonel | turquoise |
+| Generals | 12 Brigadier General, 13 Major General, 14 Lieutenant General, 15 General | purple |
+| Marshals | 16 Commander, 17 Marshal, 18 Field Marshal, 19 Grand Marshal | orange |
+
+Reaching the generals or the marshals is announced to the whole world, and the tracker shows those nemeses to everyone.
+
+## NPC kills
+
+- `NemesisSystem.NpcKillsPerRank` (5): different creatures a creature must defeat for each rank; 0 turns this off.
+- `NemesisSystem.NpcMaxRank` (6): the highest rank reachable that way. Beyond it only player kills promote.
+
+Summons, pets, critters, triggers, allies, much weaker creatures, creatures a player has already hit, and the same victim
+twice do not count. Progress towards the next rank is kept in memory and starts again after a restart.
+
+## Roaming beasts and bosses
+
+Six named hostile creatures are alive at a time, four solo beasts and two bosses for three to five players, picked from
+79 in the world table `roaming_boss`. Each appears at one of the spawn points of an ordinary creature of its zone (3,884
+places in all), roams between them, and is announced when it appears and when it dies. A slain one is replaced by another
+after 30 to 60 minutes; one nobody fights leaves after three hours.
+
+Everyone who fought it and their nearby group get 5 to 10 Dreamshards, a 5% chance of a Dream Crate and a 1% chance of a
+Dream token, unless it is grey to them. Its corpse has a chance of zone-level gear and recipes. The server log has a `.go`
+command for each one that appears. `RoamingBosses.Enable = 0` stops new ones.
 
 ## Anti-Feed Config
 
@@ -121,7 +143,7 @@ Anti-feed cooldown state is now persisted with each nemesis record, so cooldowns
 Announcement behavior:
 
 - Create, rank-up, and kill announcements are sent to the nemesis creature's current zone.
-- Rank-up announcements are promoted to server-wide only when a nemesis reaches rank 5.
+- Rank-up announcements are promoted to server-wide only when a nemesis reaches the generals (rank 12) or the marshals (rank 16).
 - Announcement text includes nemesis location coordinates.
 
 Reward scaling config:
@@ -160,7 +182,7 @@ The addon now embeds the Ace3 libraries it uses, so it no longer depends on a se
 
 Current addon/server bridge behavior:
 
-- `.nemesis addon bootstrap`: player-safe command that sends a filtered addon bootstrap containing recent, relation-matched, and rank 5 nemeses.
+- `.nemesis addon bootstrap`: player-safe command that sends a filtered addon bootstrap containing recent, relation-matched, and rank 12 or higher nemeses.
 - `.nemesis addon report <spawnId>`: player-safe command used by the addon to submit a validated local sighting for a known nemesis.
 - `.nemesis addon sync`: GM-only command that sends the full active nemesis snapshot for debugging.
 - Server payload prefix: `Nemesis`
@@ -190,7 +212,7 @@ Current addon scaffold behavior:
 
 Current addon location model:
 
-- reaching rank 5 broadcasts a rounded last-known location realm-wide
+- reaching rank 12 broadcasts a rounded last-known location realm-wide
 - recent and relation-matched nemeses are restored via filtered bootstrap instead of full snapshot reloads
 - lower-rank location refresh is driven by validated local sightings and addon-to-addon sharing
 - promotion events now also emit live addon upserts for non-rank-5 nemeses so trackers populate faster
@@ -213,9 +235,13 @@ Current addon file layout:
 - `ClientAddon/NemesisTracker/UI.lua`: tracker frame, list, detail panel, and map marker rendering
 - `ClientAddon/NemesisTracker/Libs/`: embedded Ace3 runtime libraries required by the addon
 
+## Self-test
+
+`tests/selftest.cpp` ranks a creature up to the cap, kills it, and spawns every boss. It needs a private realm: see its header.
+
 ## Next Steps
 
-1. Add additional affixes and spell-driven visuals.
+1. Add additional affixes.
 2. Add richer reward presentation and optional reward messaging.
 3. Integrate with optional autobalance hooks.
 

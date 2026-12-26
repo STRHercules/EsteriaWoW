@@ -15,6 +15,7 @@
 #include "Player.h"
 #include "Random.h"
 #include "ScriptMgr.h"
+#include "SpellInfo.h"
 #include "UnitScript.h"
 #include "WorldPacket.h"
 #include "WorldSessionMgr.h"
@@ -121,14 +122,20 @@ namespace
 
     std::string constexpr NEMESIS_ADDON_PREFIX = "Nemesis";
     size_t constexpr NEMESIS_ADDON_CHUNK_SIZE = 220;
-    std::array<uint32, 5> constexpr NEMESIS_DEFAULT_VISUAL_AURA_SPELLS =
+    std::array<char const*, 19> constexpr NEMESIS_RANK_NAMES =
     {
-        63130, // Trial of the Champion shield visual level 1
-        63131, // Trial of the Champion shield visual level 2
-        63132, // Trial of the Champion shield visual level 3
-        45265, // Akil'zon static visual
-        28136  // Thaddius visual lightning
+        "Private", "Private First Class", "Corporal",
+        "Sergeant", "Sergeant First Class", "Sergeant Major",
+        "Lieutenant", "Captain", "Major", "Lieutenant Colonel", "Colonel",
+        "Brigadier General", "Major General", "Lieutenant General", "General",
+        "Commander", "Marshal", "Field Marshal", "Grand Marshal"
     };
+    uint8 constexpr NEMESIS_RANK_COUNT = NEMESIS_RANK_NAMES.size();
+    uint32 constexpr SPELL_NEMESIS_RANK_BASE = 9500210; // + rank: overhead rank icon, 9500211 to 9500229
+
+    // Different NPCs each nemesis candidate has killed since its last promotion.
+    // shortcut: kept in memory, so a restart loses progress towards the next rank; store it if ranks grow too slowly.
+    std::unordered_map<ObjectGuid::LowType, std::vector<ObjectGuid::LowType>> NpcVictims;
 
     Creature* FindLoadedCreatureBySpawnId(Map* map, ObjectGuid::LowType spawnId);
     std::string GetNemesisDisplayName(Map* map, ObjectGuid::LowType spawnId, NemesisState const& state);
@@ -152,7 +159,7 @@ namespace
 
     uint8 GetMaxRank()
     {
-        return std::max<uint8>(1, sConfigMgr->GetOption<uint8>("NemesisSystem.MaxRank", 5));
+        return std::clamp<uint8>(sConfigMgr->GetOption<uint8>("NemesisSystem.MaxRank", NEMESIS_RANK_COUNT), 1, NEMESIS_RANK_COUNT);
     }
 
     uint8 GetMinCreatureLevel()
@@ -192,7 +199,7 @@ namespace
 
     uint32 GetDecayHours()
     {
-        return sConfigMgr->GetOption<uint32>("NemesisSystem.DecayHours", 48);
+        return sConfigMgr->GetOption<uint32>("NemesisSystem.DecayHours", 0);
     }
 
     uint32 GetRankUpCooldownSeconds()
@@ -245,101 +252,21 @@ namespace
         return std::max<uint8>(1, sConfigMgr->GetOption<uint8>("NemesisSystem.AnnounceMinRank", 1));
     }
 
-    uint8 GetVisualAuraTier(uint8 rank)
+    // Rank group: 1 enlisted, 2 sergeants, 3 officers, 4 generals, 5 marshals. The client colours names by the same groups.
+    uint8 GetRankTier(uint8 rank)
     {
-        if (rank <= 1)
-            return 1;
-
-        return std::min<uint8>(rank, uint8(NEMESIS_DEFAULT_VISUAL_AURA_SPELLS.size()));
+        return rank <= 3 ? 1 : rank <= 6 ? 2 : rank <= 11 ? 3 : rank <= 15 ? 4 : 5;
     }
 
-    uint32 GetVisualAuraSpell(uint8 rank)
+    char const* GetRankName(uint8 rank)
     {
-        if (uint32 overrideSpell = sConfigMgr->GetOption<uint32>("NemesisSystem.VisualAuraSpell", 0))
-            return overrideSpell;
-
-        uint8 const tier = GetVisualAuraTier(rank);
-        std::string const configKey = Acore::StringFormat("NemesisSystem.VisualAuraSpellRank{}", uint32(tier));
-        return sConfigMgr->GetOption<uint32>(configKey, NEMESIS_DEFAULT_VISUAL_AURA_SPELLS[tier - 1]);
-    }
-
-    void AppendUniqueAuraSpell(std::vector<uint32>& auraSpells, uint32 auraSpell)
-    {
-        if (!auraSpell)
-            return;
-
-        if (std::find(auraSpells.begin(), auraSpells.end(), auraSpell) == auraSpells.end())
-            auraSpells.push_back(auraSpell);
-    }
-
-    std::vector<uint32> GetVisualAuraSpellsForRank(uint8 rank)
-    {
-        std::vector<uint32> auraSpells;
-
-        if (uint32 overrideSpell = sConfigMgr->GetOption<uint32>("NemesisSystem.VisualAuraSpell", 0))
-        {
-            auraSpells.push_back(overrideSpell);
-            return auraSpells;
-        }
-
-        uint32 const primaryAuraSpell = GetVisualAuraSpell(rank);
-
-        if (rank >= 4)
-            AppendUniqueAuraSpell(auraSpells, GetVisualAuraSpell(3));
-
-        AppendUniqueAuraSpell(auraSpells, primaryAuraSpell);
-        return auraSpells;
+        return NEMESIS_RANK_NAMES[std::clamp<uint8>(rank, 1, NEMESIS_RANK_COUNT) - 1];
     }
 
     void RemoveNemesisVisualAuras(Creature* creature)
     {
-        if (!creature)
-            return;
-
-        std::array<uint32, 6> auraSpells =
-        {
-            sConfigMgr->GetOption<uint32>("NemesisSystem.VisualAuraSpell", 0),
-            GetVisualAuraSpell(1),
-            GetVisualAuraSpell(2),
-            GetVisualAuraSpell(3),
-            GetVisualAuraSpell(4),
-            GetVisualAuraSpell(5)
-        };
-
-        for (size_t i = 0; i < auraSpells.size(); ++i)
-        {
-            uint32 const auraSpell = auraSpells[i];
-            if (!auraSpell)
-                continue;
-
-            bool duplicate = false;
-            for (size_t j = 0; j < i; ++j)
-            {
-                if (auraSpells[j] == auraSpell)
-                {
-                    duplicate = true;
-                    break;
-                }
-            }
-
-            if (!duplicate)
-                creature->RemoveAurasDueToSpell(auraSpell);
-        }
-    }
-
-    void ApplyNemesisVisualAuras(Creature* creature, uint8 rank)
-    {
-        if (!creature)
-            return;
-
-        std::vector<uint32> const auraSpells = GetVisualAuraSpellsForRank(rank);
-        for (uint32 const auraSpell : auraSpells)
-        {
-            if (creature->HasAura(auraSpell))
-                continue;
-
-            creature->CastSpell(creature, auraSpell, TRIGGERED_FULL_MASK);
-        }
+        for (uint8 rank = 1; rank <= NEMESIS_RANK_COUNT; ++rank)
+            creature->RemoveAurasDueToSpell(SPELL_NEMESIS_RANK_BASE + rank);
     }
 
     uint32 GetAddonBootstrapRecentHours()
@@ -424,26 +351,13 @@ namespace
 
     float GetScaleMultiplier(uint8 rank)
     {
-        switch (rank)
-        {
-            case 1: return 1.20f;
-            case 2: return 1.30f;
-            case 3: return 1.40f;
-            case 4: return 1.50f;
-            default: return 1.60f;
-        }
+        return 1.2f + 0.4f * float(rank - 1) / float(NEMESIS_RANK_COUNT - 1);
     }
 
+    // 1.5x at Private to 12x at Grand Marshal, about 12% more per promotion.
     float GetHealthMultiplier(uint8 rank)
     {
-        switch (rank)
-        {
-            case 1: return 1.50f;
-            case 2: return 2.00f;
-            case 3: return 3.00f;
-            case 4: return 4.50f;
-            default: return 6.00f;
-        }
+        return 1.5f * std::pow(8.0f, float(rank - 1) / float(NEMESIS_RANK_COUNT - 1));
     }
 
     float GetDamageMultiplier(uint8 rank)
@@ -564,18 +478,6 @@ namespace
         return std::round(value * scale) / scale;
     }
 
-    std::string GetRankTierLabel(uint8 rank)
-    {
-        switch (rank)
-        {
-            case 1: return "Marked";
-            case 2: return "Hated";
-            case 3: return "Relentless";
-            case 4: return "Legendary";
-            default: return "Mythic";
-        }
-    }
-
     std::string GetZoneName(uint32 zoneId)
     {
         if (!zoneId)
@@ -689,7 +591,7 @@ namespace
 
     std::string GetThreatClassForPlayer(Player* player, NemesisState const& state, uint8 creatureLevel)
     {
-        uint32 score = state.rank;
+        uint32 score = GetRankTier(state.rank);
         if (std::popcount(state.affixMask) >= 2)
             ++score;
 
@@ -724,7 +626,7 @@ namespace
         view.y = state.homeY;
         view.z = state.homeZ;
         view.rank = state.rank;
-        view.rankTier = GetRankTierLabel(state.rank);
+        view.rankTier = GetRankName(state.rank);
         view.affixMask = state.affixMask;
         view.affixText = SanitizeAddonField(GetAffixList(state.affixMask));
         view.targetGuid = state.targetGuid;
@@ -813,7 +715,7 @@ namespace
 
     bool ShouldIncludeNemesisInBootstrap(Player* player, NemesisState const& state)
     {
-        if (state.rank >= 5)
+        if (GetRankTier(state.rank) >= 4)
             return true;
 
         if (GetRelationForPlayer(player, state) != "public")
@@ -928,7 +830,7 @@ namespace
 
     void BroadcastNemesisUpsert(ObjectGuid::LowType spawnId, NemesisState const& state)
     {
-        if (!spawnId || state.rank >= 5)
+        if (!spawnId || GetRankTier(state.rank) >= 4)
             return;
 
         ForEachOnlinePlayer([&](Player* player)
@@ -940,9 +842,9 @@ namespace
         });
     }
 
-    void BroadcastRankFiveNemesis(ObjectGuid::LowType spawnId, NemesisState const& state)
+    void BroadcastHighRankNemesis(ObjectGuid::LowType spawnId, NemesisState const& state)
     {
-        if (state.rank < 5)
+        if (GetRankTier(state.rank) < 4)
             return;
 
         ForEachOnlinePlayer([&](Player* player)
@@ -1280,15 +1182,15 @@ namespace
         return true;
     }
 
-    void BroadcastRankFiveNemesisIfPersistent(Creature* creature, NemesisState const& state)
+    void BroadcastHighRankNemesisIfPersistent(Creature* creature, NemesisState const& state)
     {
         if (!creature || !creature->GetSpawnId())
             return;
 
-        BroadcastRankFiveNemesis(creature->GetSpawnId(), state);
+        BroadcastHighRankNemesis(creature->GetSpawnId(), state);
     }
 
-    NemesisState BuildInitialNemesisState(Creature* killer, Player* killed)
+    NemesisState BuildInitialNemesisState(Creature* killer, uint32 targetGuid)
     {
         NemesisState state;
         state.creatureEntry = killer->GetEntry();
@@ -1308,7 +1210,7 @@ namespace
         state.baseAttackTime = killer->GetCreatureTemplate()->BaseAttackTime;
         state.baseRangeAttackTime = killer->GetCreatureTemplate()->RangeAttackTime;
         state.baseRunSpeedRate = killer->GetSpeedRate(MOVE_RUN);
-        state.targetGuid = killed->GetGUID().GetCounter();
+        state.targetGuid = targetGuid;
         state.createdAt = uint32(GameTime::GetGameTime().count());
         state.lastSeenAt = state.createdAt;
         return state;
@@ -1318,7 +1220,7 @@ namespace
     {
         std::array<uint32, 7> const affixes = { NEMESIS_AFFIX_VAMPIRIC, NEMESIS_AFFIX_SWIFT, NEMESIS_AFFIX_JUGGERNAUT, NEMESIS_AFFIX_SAVAGE, NEMESIS_AFFIX_SPELLWARD, NEMESIS_AFFIX_ENRAGED, NEMESIS_AFFIX_REGEN };
         uint32 affixMask = state.affixMask;
-        uint32 const desiredAffixCount = state.rank >= 5 ? 3u : (state.rank >= 3 ? 2u : 1u);
+        uint32 const desiredAffixCount = GetRankTier(state.rank) >= 5 ? 3u : (GetRankTier(state.rank) >= 3 ? 2u : 1u);
 
         while (static_cast<uint32>(std::popcount(affixMask)) < desiredAffixCount)
             affixMask |= affixes[urand(0, affixes.size() - 1)];
@@ -1346,6 +1248,27 @@ namespace
         creature->ApplySpellImmune(placeholderId, IMMUNITY_EFFECT, SPELL_EFFECT_KNOCK_BACK_DEST, apply);
     }
 
+    // Covers the attack power part of a swing too, which scaling the weapon's own damage leaves out.
+    void SetWeaponDamageMultiplier(Creature* creature, float multiplier)
+    {
+        for (UnitMods mod : { UNIT_MOD_DAMAGE_MAINHAND, UNIT_MOD_DAMAGE_OFFHAND, UNIT_MOD_DAMAGE_RANGED })
+            creature->SetStatPctModifier(mod, BASE_PCT, multiplier);
+    }
+
+    // Rank multiplier for spells and damage over time. Weapon abilities already carry it.
+    float GetSpellDamageMultiplier(Unit* attacker, Unit* target, SpellInfo const* spellInfo, bool periodic)
+    {
+        if (!attacker || !target || !spellInfo || !attacker->IsCreature() || attacker->IsFriendlyTo(target))
+            return 1.0f;
+
+        if (!periodic && (spellInfo->HasEffect(SPELL_EFFECT_WEAPON_DAMAGE) || spellInfo->HasEffect(SPELL_EFFECT_WEAPON_DAMAGE_NOSCHOOL)
+            || spellInfo->HasEffect(SPELL_EFFECT_WEAPON_PERCENT_DAMAGE) || spellInfo->HasEffect(SPELL_EFFECT_NORMALIZED_WEAPON_DMG)))
+            return 1.0f;
+
+        NemesisState state;
+        return TryGetNemesisState(attacker->ToCreature(), state) ? GetDamageMultiplier(state.rank) : 1.0f;
+    }
+
     void ResetCreatureToBaseState(Creature* creature, NemesisState const& state)
     {
         if (!creature)
@@ -1367,6 +1290,7 @@ namespace
         creature->SetSpeedRate(MOVE_RUN, state.baseRunSpeedRate);
         creature->UpdateSpeed(MOVE_RUN, true);
         ApplyJuggernautImmunity(creature, false);
+        SetWeaponDamageMultiplier(creature, 1.0f);
 
         RemoveNemesisVisualAuras(creature);
 
@@ -1535,6 +1459,58 @@ namespace
             uint32(state.rank));
     }
 
+    bool IsEligibleKiller(Creature* killer)
+    {
+        if (!killer->IsInWorld() || !killer->IsAlive() || !killer->GetSpawnId())
+            return false;
+
+        Map* map = killer->GetMap();
+        if (map->IsDungeon() || map->IsBattlegroundOrArena() || map->IsRaid())
+            return false;
+
+        if (killer->IsPet() || killer->IsCritter() || killer->IsControlledByPlayer())
+            return false;
+
+        if (killer->GetLevel() < GetMinCreatureLevel() || killer->GetLevel() > GetMaxCreatureLevel())
+            return false;
+
+        if (!IsAllowedCreatureRank(killer->GetCreatureTemplate()->rank) || killer->IsDungeonBoss())
+            return false;
+
+        return !killer->isWorldBoss() || sConfigMgr->GetOption<bool>("NemesisSystem.AllowWorldBoss", false);
+    }
+
+    // Records an NPC victim and returns true once the killer has earned a promotion from NPC kills.
+    bool EarnsNpcPromotion(Creature* killer, Creature* victim)
+    {
+        uint32 const killsPerRank = sConfigMgr->GetOption<uint32>("NemesisSystem.NpcKillsPerRank", 5);
+        if (!IsEnabled() || !killsPerRank || !IsEligibleKiller(killer))
+            return false;
+
+        // No spawn id means a summon. A loot recipient means a player helped, which would allow staged kills.
+        if (!victim->GetSpawnId() || victim->IsPet() || victim->IsCritter() || victim->IsTrigger() || victim->hasLootRecipient())
+            return false;
+
+        if (killer->IsFriendlyTo(victim) || victim->GetLevel() + GetTrivialKillLevelDelta() < killer->GetLevel())
+            return false;
+
+        NemesisState state;
+        bool const existed = TryGetNemesisState(killer, state);
+        if (existed && state.rank >= std::min<uint8>(GetMaxRank(), sConfigMgr->GetOption<uint8>("NemesisSystem.NpcMaxRank", 6)))
+            return false;
+
+        std::lock_guard<std::recursive_mutex> lock(NemesisStoreMutex);
+        std::vector<ObjectGuid::LowType>& victims = NpcVictims[killer->GetSpawnId()];
+        if (std::find(victims.begin(), victims.end(), victim->GetSpawnId()) == victims.end())
+            victims.push_back(victim->GetSpawnId());
+
+        if (victims.size() < killsPerRank || (existed && GetRankUpCooldownRemaining(state) > 0))
+            return false;
+
+        NpcVictims.erase(killer->GetSpawnId());
+        return true;
+    }
+
     bool IsEligibleNemesisKill(Creature* killer, Player* killed)
     {
         if (!IsEnabled() || !killer || !killed)
@@ -1559,20 +1535,7 @@ namespace
             return chance > 0.0f && (chance >= 100.0f || roll_chance_f(chance));
         }
 
-        if (!killer->IsInWorld() || !killer->GetSpawnId())
-            return false;
-
-        Map* map = killer->GetMap();
-        if (!map || map->IsDungeon() || map->IsBattlegroundOrArena() || map->IsRaid())
-            return false;
-
-        if (killed->IsInSanctuary())
-            return false;
-
-        if (killer->IsPet() || killer->IsCritter())
-            return false;
-
-        if (killer->GetLevel() < GetMinCreatureLevel() || killer->GetLevel() > GetMaxCreatureLevel())
+        if (!IsEligibleKiller(killer) || killed->IsInSanctuary())
             return false;
 
         int32 levelDiff = int32(killer->GetLevel()) - int32(killed->GetLevel());
@@ -1580,15 +1543,6 @@ namespace
             levelDiff = -levelDiff;
 
         if (levelDiff > GetPromotionLevelDiffMax())
-            return false;
-
-        if (!IsAllowedCreatureRank(killer->GetCreatureTemplate()->rank))
-            return false;
-
-        if (killer->IsDungeonBoss())
-            return false;
-
-        if (killer->isWorldBoss() && !sConfigMgr->GetOption<bool>("NemesisSystem.AllowWorldBoss", false))
             return false;
 
         if ((killer->GetLevel() + GetTrivialKillLevelDelta()) < killed->GetLevel())
@@ -1615,28 +1569,26 @@ namespace
         RemoveNemesisVisualAuras(creature);
 
         uint32 const scaledHealth = std::max<uint32>(1, uint32(float(state.baseHealth) * GetHealthMultiplier(state.rank)));
-        float const meleeMinDamage = std::max<float>(BASE_MINDAMAGE, state.baseMeleeMinDamage * GetDamageMultiplier(state.rank));
-        float const meleeMaxDamage = std::max<float>(BASE_MAXDAMAGE, state.baseMeleeMaxDamage * GetDamageMultiplier(state.rank));
-        float const rangedMinDamage = std::max<float>(0.0f, state.baseRangedMinDamage * GetDamageMultiplier(state.rank));
-        float const rangedMaxDamage = std::max<float>(0.0f, state.baseRangedMaxDamage * GetDamageMultiplier(state.rank));
 
         creature->SetObjectScale(state.baseScale * GetScaleMultiplier(state.rank));
         creature->SetCreateHealth(scaledHealth);
         creature->SetStatFlatModifier(UNIT_MOD_HEALTH, BASE_VALUE, float(scaledHealth));
         creature->SetMaxHealth(scaledHealth);
-        creature->SetBaseWeaponDamage(BASE_ATTACK, MINDAMAGE, meleeMinDamage, 0);
-        creature->SetBaseWeaponDamage(BASE_ATTACK, MAXDAMAGE, meleeMaxDamage, 0);
-        creature->SetBaseWeaponDamage(OFF_ATTACK, MINDAMAGE, meleeMinDamage, 0);
-        creature->SetBaseWeaponDamage(OFF_ATTACK, MAXDAMAGE, meleeMaxDamage, 0);
+        creature->SetBaseWeaponDamage(BASE_ATTACK, MINDAMAGE, state.baseMeleeMinDamage, 0);
+        creature->SetBaseWeaponDamage(BASE_ATTACK, MAXDAMAGE, state.baseMeleeMaxDamage, 0);
+        creature->SetBaseWeaponDamage(OFF_ATTACK, MINDAMAGE, state.baseMeleeMinDamage, 0);
+        creature->SetBaseWeaponDamage(OFF_ATTACK, MAXDAMAGE, state.baseMeleeMaxDamage, 0);
         creature->SetAttackTime(BASE_ATTACK, state.baseAttackTime);
         creature->SetAttackTime(OFF_ATTACK, state.baseAttackTime);
         creature->SetAttackTime(RANGED_ATTACK, state.baseRangeAttackTime);
 
         if (state.baseRangedMinDamage > 0.0f || state.baseRangedMaxDamage > 0.0f)
         {
-            creature->SetBaseWeaponDamage(RANGED_ATTACK, MINDAMAGE, rangedMinDamage, 0);
-            creature->SetBaseWeaponDamage(RANGED_ATTACK, MAXDAMAGE, rangedMaxDamage, 0);
+            creature->SetBaseWeaponDamage(RANGED_ATTACK, MINDAMAGE, state.baseRangedMinDamage, 0);
+            creature->SetBaseWeaponDamage(RANGED_ATTACK, MAXDAMAGE, state.baseRangedMaxDamage, 0);
         }
+
+        SetWeaponDamageMultiplier(creature, GetDamageMultiplier(state.rank));
 
         creature->SetSpeedRate(MOVE_RUN, state.baseRunSpeedRate);
         creature->UpdateSpeed(MOVE_RUN, true);
@@ -1661,7 +1613,7 @@ namespace
         else
             creature->SetHealth(std::min<uint32>(creature->GetHealth(), scaledHealth));
 
-        ApplyNemesisVisualAuras(creature, state.rank);
+        creature->CastSpell(creature, SPELL_NEMESIS_RANK_BASE + state.rank, TRIGGERED_FULL_MASK);
     }
 
     bool IsBelowEnrageThreshold(Creature* creature)
@@ -1673,8 +1625,9 @@ namespace
         return healthPct <= GetEnragedHealthPctThreshold();
     }
 
-    void PromoteNemesis(Creature* killer, Player* killed)
+    void PromoteNemesis(Creature* killer, Unit* killed)
     {
+        uint32 const playerGuid = killed->IsPlayer() ? killed->GetGUID().GetCounter() : 0;
         NemesisState state;
         bool const existed = TryGetNemesisState(killer, state);
         uint8 const previousRank = state.rank;
@@ -1686,14 +1639,17 @@ namespace
                 ++state.rank;
         }
         else
-            state = BuildInitialNemesisState(killer, killed);
+            state = BuildInitialNemesisState(killer, playerGuid);
 
         state.creatureEntry = killer->GetEntry();
         state.mapId = killer->GetMapId();
         state.zoneId = killer->GetZoneId();
-        state.targetGuid = killed->GetGUID().GetCounter();
+        if (playerGuid)
+        {
+            state.targetGuid = playerGuid;
+            state.lastVictimGuid = playerGuid;
+        }
         state.lastPromotionAt = now;
-        state.lastVictimGuid = killed->GetGUID().GetCounter();
         state.createdAt = now;
         state.lastSeenAt = now;
         RollAffixes(state);
@@ -1703,15 +1659,16 @@ namespace
         killer->SetFullHealth();
         if (ObjectGuid::LowType const spawnId = killer->GetSpawnId())
             BroadcastNemesisUpsert(spawnId, state);
-        BroadcastRankFiveNemesisIfPersistent(killer, state);
+        BroadcastHighRankNemesisIfPersistent(killer, state);
 
-        if (ShouldAnnounceCreate() && state.rank >= GetAnnounceMinRank())
+        if (ShouldAnnounceCreate() && state.rank >= GetAnnounceMinRank() && (!existed || state.rank > previousRank))
         {
-            bool const reachedRankFive = existed && previousRank < 5 && state.rank >= 5;
+            // Entering the generals or the marshals is news for the whole world.
+            bool const worldNews = existed && GetRankTier(state.rank) >= 4 && GetRankTier(state.rank) > GetRankTier(previousRank);
             std::string message = existed
-                ? Acore::StringFormat("[Nemesis]: {} has reached rank {} at ({}). Affixes: {}.", killer->GetName(), state.rank, GetNemesisCoordinates(killer), GetAffixList(state.affixMask))
-                : Acore::StringFormat("[Nemesis]: {} has become a nemesis after slaying {} at ({}). Affixes: {}.", killer->GetName(), killed->GetName(), GetNemesisCoordinates(killer), GetAffixList(state.affixMask));
-            BroadcastNemesisMessage(killer, message, reachedRankFive);
+                ? Acore::StringFormat("[Nemesis]: {} has been promoted to {} in {} at ({}). Affixes: {}.", killer->GetName(), GetRankName(state.rank), GetZoneName(state.zoneId), GetNemesisCoordinates(killer), GetAffixList(state.affixMask))
+                : Acore::StringFormat("[Nemesis]: {} has become a nemesis, rank {}, after slaying {} at ({}). Affixes: {}.", killer->GetName(), GetRankName(state.rank), killed->GetName(), GetNemesisCoordinates(killer), GetAffixList(state.affixMask));
+            BroadcastNemesisMessage(killer, message, worldNews);
         }
     }
 }
@@ -1750,8 +1707,8 @@ public:
         if (ShouldAnnounceKill() && state.rank >= GetAnnounceMinRank())
         {
             std::string message = revenge
-                ? Acore::StringFormat("[Nemesis]: {} claimed revenge on {} at rank {} near ({}).", killer->GetName(), killed->GetName(), state.rank, GetNemesisCoordinates(killed))
-                : Acore::StringFormat("[Nemesis]: {} claimed the bounty on {} at rank {} near ({}).", killer->GetName(), killed->GetName(), state.rank, GetNemesisCoordinates(killed));
+                ? Acore::StringFormat("[Nemesis]: {} claimed revenge on {} {} near ({}).", killer->GetName(), GetRankName(state.rank), killed->GetName(), GetNemesisCoordinates(killed))
+                : Acore::StringFormat("[Nemesis]: {} claimed the bounty on {} {} near ({}).", killer->GetName(), GetRankName(state.rank), killed->GetName(), GetNemesisCoordinates(killed));
             BroadcastNemesisMessage(killed, message);
         }
     }
@@ -1810,6 +1767,7 @@ public:
             return;
 
         EraseRegenAccumulator(creature);
+        ResetCreatureToBaseState(creature, state); // respawning restores level stats, but not size, speed, immunities or the rank icon
         DeleteNemesisState(creature, "dead");
     }
 };
@@ -1817,7 +1775,24 @@ public:
 class NemesisSystemUnitScript : public UnitScript
 {
 public:
-    NemesisSystemUnitScript() : UnitScript("NemesisSystemUnitScript", true, { UNITHOOK_ON_DAMAGE, UNITHOOK_MODIFY_SPELL_DAMAGE_TAKEN, UNITHOOK_ON_UNIT_UPDATE }) { }
+    NemesisSystemUnitScript() : UnitScript("NemesisSystemUnitScript", true, { UNITHOOK_ON_DAMAGE, UNITHOOK_MODIFY_SPELL_DAMAGE_TAKEN, UNITHOOK_MODIFY_PERIODIC_DAMAGE_AURAS_TICK, UNITHOOK_ON_UNIT_UPDATE, UNITHOOK_ON_UNIT_DEATH }) { }
+
+    void OnUnitDeath(Unit* unit, Unit* killer) override
+    {
+        Creature* victim = unit->ToCreature();
+        if (!victim)
+            return;
+
+        if (victim->GetSpawnId())
+        {
+            std::lock_guard<std::recursive_mutex> lock(NemesisStoreMutex);
+            NpcVictims.erase(victim->GetSpawnId());
+        }
+
+        Creature* creature = killer ? killer->ToCreature() : nullptr;
+        if (creature && creature != victim && EarnsNpcPromotion(creature, victim))
+            PromoteNemesis(creature, victim);
+    }
 
     void OnDamage(Unit* attacker, Unit* /*victim*/, uint32& damage) override
     {
@@ -1843,9 +1818,18 @@ public:
         creature->ModifyHealth(int32(healAmount));
     }
 
-    void ModifySpellDamageTaken(Unit* target, Unit* attacker, int32& damage, SpellInfo const* /*spellInfo*/) override
+    void ModifyPeriodicDamageAurasTick(Unit* target, Unit* attacker, uint32& damage, SpellInfo const* spellInfo) override
     {
-        if (!target || !attacker || damage <= 0 || !target->IsCreature())
+        damage = uint32(float(damage) * GetSpellDamageMultiplier(attacker, target, spellInfo, true));
+    }
+
+    void ModifySpellDamageTaken(Unit* target, Unit* attacker, int32& damage, SpellInfo const* spellInfo) override
+    {
+        if (!target || !attacker || damage <= 0)
+            return;
+
+        damage = int32(float(damage) * GetSpellDamageMultiplier(attacker, target, spellInfo, false));
+        if (!target->IsCreature())
             return;
 
         Creature* creature = target->ToCreature();
@@ -2009,7 +1993,7 @@ public:
             return true;
         }
 
-        handler->PSendSysMessage("Rank {} | Affixes {} | TargetGuid {}", state.rank, GetAffixList(state.affixMask), state.targetGuid);
+        handler->PSendSysMessage("Rank {} ({}) | Affixes {} | TargetGuid {}", state.rank, GetRankName(state.rank), GetAffixList(state.affixMask), state.targetGuid);
         handler->PSendSysMessage("Health {} / {} | Scale {}", target->GetHealth(), target->GetMaxHealth(), target->GetObjectScale());
         handler->PSendSysMessage("Main damage {} - {}", target->GetWeaponDamageRange(BASE_ATTACK, MINDAMAGE), target->GetWeaponDamageRange(BASE_ATTACK, MAXDAMAGE));
         handler->PSendSysMessage("Rank-up cooldown remaining {}s | Same victim cooldown remaining {}s", GetRankUpCooldownRemaining(state), GetSameVictimCooldownRemaining(state, state.targetGuid));
@@ -2058,7 +2042,7 @@ public:
 
         NemesisState state;
         if (!TryGetNemesisState(target, state))
-            state = BuildInitialNemesisState(target, player);
+            state = BuildInitialNemesisState(target, player->GetGUID().GetCounter());
 
         uint8 rank = state.rank;
         if (rankArg)
@@ -2073,7 +2057,7 @@ public:
         SaveNemesisState(target, state);
         ApplyNemesisState(target, state);
         target->SetFullHealth();
-        BroadcastRankFiveNemesisIfPersistent(target, state);
+        BroadcastHighRankNemesisIfPersistent(target, state);
         handler->PSendSysMessage("Marked {} as nemesis rank {} with affixes {}.", target->GetName(), state.rank, GetAffixList(state.affixMask));
         return true;
     }

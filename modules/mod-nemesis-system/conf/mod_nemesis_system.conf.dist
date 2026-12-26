@@ -37,11 +37,32 @@ NemesisSystem.CitySiegeIntegration.Chance = 10.0
 
 #
 #    NemesisSystem.MaxRank
-#        Description: Maximum rank a nemesis can reach.
-#        Default:     5
+#        Description: Maximum rank a nemesis can reach, from 1 (Private) to
+#                     19 (Grand Marshal).
+#        Default:     19
 #
 
-NemesisSystem.MaxRank = 5
+NemesisSystem.MaxRank = 19
+
+#
+#    NemesisSystem.NpcKillsPerRank
+#        Description: Different NPCs a creature must kill to gain one rank.
+#                     Summons, critters, friendly NPCs, much lower-level NPCs
+#                     and kills a player helped with do not count.
+#        Default:     5
+#                     0 - NPC kills never give ranks
+#
+
+NemesisSystem.NpcKillsPerRank = 5
+
+#
+#    NemesisSystem.NpcMaxRank
+#        Description: Highest rank reachable through NPC kills alone. Higher
+#                     ranks need player kills.
+#        Default:     6 (Sergeant Major)
+#
+
+NemesisSystem.NpcMaxRank = 6
 
 #
 #    NemesisSystem.MinCreatureLevel
@@ -146,10 +167,10 @@ NemesisSystem.TrivialKillLevelDelta = 5
 #    NemesisSystem.DecayHours
 #        Description: Deletes inactive nemesis state after this many hours.
 #                     Set to 0 to disable decay.
-#        Default:     48
+#        Default:     0 (only death clears a nemesis)
 #
 
-NemesisSystem.DecayHours = 48
+NemesisSystem.DecayHours = 0
 
 #
 #    NemesisSystem.RevengeRewardItem
@@ -298,7 +319,8 @@ NemesisSystem.RegenerationHealthPct = 3.0
 #
 #    NemesisSystem.AnnounceOnCreate
 #        Description: Sends nemesis creation and rank-up announcements to the
-#                     nemesis zone. Reaching rank 5 is announced server-wide.
+#                     nemesis zone. Becoming a general or a marshal is
+#                     announced server-wide.
 #        Default:     1 - enabled
 #                     0 - disabled
 #
@@ -323,64 +345,9 @@ NemesisSystem.AnnounceOnKill = 1
 NemesisSystem.AnnounceMinRank = 1
 
 #
-#    NemesisSystem.VisualAuraSpell
-#        Description: Optional global aura override applied to active nemeses.
-#                     When set to 0, rank-based aura settings below are used.
-#                     Set to a spell id to force the same aura on every rank.
-#        Default:     0 (disabled; use rank-based visuals)
-#
-
-NemesisSystem.VisualAuraSpell = 0
-
-#
-#    NemesisSystem.VisualAuraSpellRank1
-#        Description: Aura spell used for rank 1 nemeses when the global
-#                     visual aura override is disabled.
-#        Default:     63130 (Trial of the Champion shield visual level 1)
-#
-
-NemesisSystem.VisualAuraSpellRank1 = 63130
-
-#
-#    NemesisSystem.VisualAuraSpellRank2
-#        Description: Aura spell used for rank 2 nemeses when the global
-#                     visual aura override is disabled.
-#        Default:     63131 (Trial of the Champion shield visual level 2)
-#
-
-NemesisSystem.VisualAuraSpellRank2 = 63131
-
-#
-#    NemesisSystem.VisualAuraSpellRank3
-#        Description: Aura spell used for rank 3 nemeses when the global
-#                     visual aura override is disabled.
-#        Default:     63132 (Trial of the Champion shield visual level 3)
-#
-
-NemesisSystem.VisualAuraSpellRank3 = 63132
-
-#
-#    NemesisSystem.VisualAuraSpellRank4
-#        Description: Aura spell used for rank 4 nemeses when the global
-#                     visual aura override is disabled.
-#        Default:     45265 (Akil'zon static visual)
-#
-
-NemesisSystem.VisualAuraSpellRank4 = 45265
-
-#
-#    NemesisSystem.VisualAuraSpellRank5
-#        Description: Aura spell used for rank 5 and higher nemeses when the
-#                     global visual aura override is disabled.
-#        Default:     28136 (Thaddius visual lightning)
-#
-
-NemesisSystem.VisualAuraSpellRank5 = 28136
-
-#
 #    NemesisSystem.AddonBootstrapRecentHours
 #        Description: Recent nemeses within this many hours are included in
-#                     player addon bootstrap responses, alongside rank 5 and
+#                     player addon bootstrap responses, alongside generals, marshals and
 #                     relation-matched nemeses.
 #        Default:     24
 #
@@ -404,3 +371,13 @@ NemesisSystem.AddonBootstrapMaxEntries = 100
 #
 
 NemesisSystem.AddonReportCooldownSeconds = 30
+
+#
+#    RoamingBosses.Enable
+#        Description: Keeps four roaming beasts and two roaming bosses alive in
+#                     the world. The roster is in the world table roaming_boss.
+#        Default:     1 - enabled
+#                     0 - disabled (living ones stay until killed or 3 hours old)
+#
+
+RoamingBosses.Enable = 1
