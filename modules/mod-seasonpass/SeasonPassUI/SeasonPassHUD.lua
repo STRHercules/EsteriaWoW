@@ -271,11 +271,12 @@ end
 local function UpdateXP()
     if UnitLevel("player") >= 80 then
         xpHolder:Hide()
-        hud:SetHeight(18)
+        -- The frame hangs from its bottom edge: shrinking it would drop the bar behind the action bar.
+        hud:SetHitRectInsets(0, 0, 0, 15)
         return
     end
     xpHolder:Show()
-    hud:SetHeight(33)
+    hud:SetHitRectInsets(0, 0, 0, 0)
     local level = UnitLevel("player") or 1
     local xp, xpMax = UnitXP("player") or 0, UnitXPMax("player") or 1
     if xpMax < 1 then xpMax = 1 end

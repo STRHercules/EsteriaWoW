@@ -19,6 +19,7 @@ function methods:SetText(t) self.text = t end
 function methods:GetText() return self.text end
 function methods:SetWidth(w) self.w = w end
 function methods:SetHeight(h) self.h = h end
+function methods:SetHitRectInsets(l, r, t, b) self.insetBottom = b end
 function methods:GetWidth() return self.w or 100 end
 function methods:GetHeight() return self.h or 20 end
 function methods:SetValue(v) self.value = v end
@@ -92,7 +93,8 @@ def main():
                     'return true end end end)()'), "the bar shows only the Renown level"
     assert find("35 / 100 to Renown 73") and find("Dreamshards earned from Renown")
     assert lua.eval('(function() for _, o in ipairs(regions) do if rawget(o, "text") == 75 then return true end end end)()')
-    assert lua.eval("SeasonPassHUDFrame.h") == 18, "no character level bar at 80"
+    assert lua.eval("SeasonPassHUDFrame.h") == 33, "the bar stays where it was, clear of the action bar"
+    assert lua.eval("SeasonPassHUDFrame.insetBottom") == 15, "the empty level row takes no clicks at 80"
     assert not find("restige"), "nothing in the window mentions prestige"
     print("SeasonPassUI: all checks passed")
 
