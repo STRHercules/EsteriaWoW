@@ -160,6 +160,8 @@ bool SeamlessAutopilot(Player* player);
 bool SeamlessSetCourse(Player* player);
 bool SeamlessTakeHelm(Player* player);
 bool SeamlessSpawnShip(Player* player, Position const& pos, uint32 entry);
+// On a border tile the sea on the far side lies ahead, also where this map has no terrain for it.
+bool SeamlessBorderTile(uint32 mapId, float x, float y);
 void SeamlessDespawnShip(Player* player);
 uint32 SeamlessShipCounter(Player* player); // the fixed GUID counter of the player's ship (and its mounts)
 

@@ -619,6 +619,12 @@ void SeamlessRestoreShip(Player* player, uint32 entry, uint32 mapId, uint32 phas
             LOG_ERROR("module.seamless", "Cannot restore hull {} on map {}", entry, mapId);
 }
 
+bool SeamlessBorderTile(uint32 mapId, float x, float y)
+{
+    return Acore::IsValidMapCoord(x, y) &&
+        Boundaries.count(BoundaryKey(mapId, uint32(32.0f - y / AdtSize), uint32(32.0f - x / AdtSize)));
+}
+
 bool SeamlessSpawnShip(Player* player, Position const& pos, uint32 entry)
 {
     return SpawnShip(player, pos, entry);

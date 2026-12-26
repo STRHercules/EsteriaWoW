@@ -169,6 +169,12 @@ bool SafeCourse(Unit* ship, Position& destination, Contact* hit = nullptr)
 
             LiquidData liquid = ship->GetMap()->GetLiquidData(ship->GetPhaseMask(), x, y, level + 2.0f, 2.0f,
                 MAP_LIQUID_TYPE_WATER | MAP_LIQUID_TYPE_OCEAN);
+
+            // The bow crosses a map border before the captain does, onto tiles only the next map has.
+            if (liquid.Status == LIQUID_MAP_NO_WATER && SeamlessBorderTile(ship->GetMapId(), x, y) &&
+                ship->GetMap()->GetGridHeight(x, y) <= INVALID_HEIGHT)
+                return true;
+
             if (liquid.Status == LIQUID_MAP_NO_WATER || liquid.Level - liquid.DepthLevel < draft ||
                 std::abs(liquid.Level - level) > 3.0f) // retail seas join ours up to 2 yards higher
             {
