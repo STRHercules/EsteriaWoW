@@ -186,6 +186,8 @@ def rival_team(rosters):
 
 # Battlemon Stewards (heal, shop, party, Day Care): the Center's services in a WoW-modelled NPC by every gym.
 STEWARDS = {'A': (951201, 'Steward Ellie Brightwater', 5444), 'H': (951202, 'Steward Grenna Ashmane', 5706)}
+# Beside the leader is inside a wall in Gar'Thok's keep, so this one stands behind her instead.
+STEWARD_SPOTS = {'Brakka the Unbroken': (1, 273.2, -4710.98, 17.572, 5.672)}
 
 def query(sql):
     out = subprocess.run(
@@ -405,7 +407,7 @@ def build(report):
         placed_positions.append(leader)
         guid += 1
         steward = STEWARDS[faction]
-        lines.append(spawn(guid, steward[0], offset(pos, 3.0, 3.0), 0))
+        lines.append(spawn(guid, steward[0], STEWARD_SPOTS.get(name, offset(pos, 3.0, 3.0)), 0))
         guid += 1
         placed.append(f'gym {gym}{faction} {name} beside {anchor[0]} (map {leader[0]} {leader[1]:.0f}, {leader[2]:.0f})')
         lines.append('')

@@ -467,6 +467,10 @@ public:
                 me->GetExactDist(player) <= 5.0f && player->GetCityWarrant().GuardResponse() != Acore::Crime::Response::None))
                 return;
 
+            // Both halves of the city are open where the factions group together
+            if (sWorld->getBoolConfig(CONFIG_ALLOW_TWO_SIDE_INTERACTION_GROUP))
+                return;
+
             switch (me->GetEntry())
             {
                 case NPC_SILVER_COVENANT_GUARDIAN_MAGE:
