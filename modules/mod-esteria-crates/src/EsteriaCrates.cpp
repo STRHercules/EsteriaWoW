@@ -10,7 +10,7 @@
  * client -> server
  *   HI                                  the addon is loaded
  *   L                                   every crate on offer (LC..., LE)
- *   D:<crate>                           crate details (H, R..., RE)
+ *   D:<crate>                           crate details (H, S..., N..., RE)
  *   O:<crate>:<req>                     open one crate with one matching key
  *   B:<crate>:<qty>:<unitPrice>:<req>   buy keys for this crate at the price the client showed
  *   C:<crate>:<qty>:<unitPrice>:<req>   buy the crate itself, when its edition has a price
@@ -21,7 +21,9 @@
  *   LE
  *   H:<crate>:<key>:<price>:<crates>:<keys>:<pool>:<total>:<rewards>:<maxBuy>:<cratePrice>:<keyCurrency>
  *                                                     keyCurrency: 0 when keys cost copper, else the item they cost
- *   R:<crate>:<idx>:<item>:<count>:<weight>:<rarity>:<known>
+ *   S:<crate>:<item>,<count>,<weight>,<rarity>;...    the reward list in index order, once per HI
+ *   N:<crate>:<why>:<idx>;...                         rewards this player cannot win now: why 1 already owned,
+ *                                                     2 cannot be learned yet (level, riding, profession, reputation)
  *   RE:<crate>
  *   W:<req>:<crate>:<idx>:<item>:<count>:<where>      the committed result; where 0 bags, 1 mail, 2 storage,
  *                                                     3 mail because a Unique is already carried
@@ -29,15 +31,16 @@
  *   P:<req>:<crate>:<qty>:<copper>                    crates bought
  *   E:<req>:<code>                                    refused, nothing changed
  *
- * A reward the player already owns has weight 0 and known 1: the crate never gives it, and total is what is left.
+ * The crate never gives a reward listed in N, and total is what is left without them.
  *
  * Before naming an item the server pushes its item query answer once per session, so the window never waits on the
- * client's item cache.
+ * client's item cache. A long reward list is not pushed: the window asks for the few items it shows.
  *
  * An edition is a crate item pinned to one pool version; see data/sql/db-world/esteria_crates.sql.
  */
 #include "CratePool.h"
 
+#include "Bag.h"
 #include "Chat.h"
 #include "DatabaseEnv.h"
 #include "Field.h"
@@ -78,6 +81,8 @@ namespace
     constexpr char PREFIX_OUT[] = "ECRS\t";
     constexpr char ITEM_SCRIPT[] = "item_esteria_crate";
     constexpr size_t REPLAY_DEPTH = 8;
+    constexpr size_t MAX_BODY = 240;    // an addon message stops at 255 bytes, prefix included
+    constexpr size_t PUSH_LIMIT = 100;  // longer reward lists are not pushed into the client's item cache
     constexpr auto MIN_REQUEST_GAP = std::chrono::milliseconds(200);
 
     struct Reward
@@ -116,6 +121,7 @@ namespace
         std::chrono::steady_clock::time_point last;
         std::deque<std::pair<std::string, std::vector<std::string>>> replies;
         std::unordered_set<uint32> cached; // items whose query answer this session already received
+        std::unordered_set<uint32> listed; // crates whose reward list the loaded addon already holds
     };
 
     std::mutex sessionLock;
@@ -126,6 +132,25 @@ namespace
         WorldPacket data;
         ChatHandler::BuildChatPacket(data, CHAT_MSG_WHISPER, LANG_ADDON, player, player, PREFIX_OUT + body);
         player->SendDirectMessage(&data);
+    }
+
+    // Sends the parts joined by ';' in as few messages as fit, each starting with head.
+    void SendJoined(Player* player, std::string const& head, std::vector<std::string> const& parts)
+    {
+        std::string line = head;
+        for (std::string const& part : parts)
+        {
+            if (line.size() > head.size() && line.size() + 1 + part.size() > MAX_BODY)
+            {
+                Send(player, line);
+                line = head;
+            }
+            if (line.size() > head.size())
+                line += ';';
+            line += part;
+        }
+        if (line.size() > head.size())
+            Send(player, line);
     }
 
     bool ValidRequest(std::string_view req)
@@ -147,29 +172,82 @@ namespace
         return false;
     }
 
+    bool Teaches(ItemTemplate const* proto)
+    {
+        for (auto const& spell : proto->Spells)
+            if (spell.SpellTrigger == ITEM_SPELLTRIGGER_LEARN_SPELL_ID && spell.SpellId > 0)
+                return true;
+        return false;
+    }
+
+    // Every item entry the player carries or stores, read once because a pool can hold thousands of rewards.
+    std::unordered_set<uint32> HeldItems(Player* player)
+    {
+        std::unordered_set<uint32> held;
+        for (Item const* item : player->GetDigitalInventory().Items())
+            held.insert(item->GetEntry());
+        for (uint8 slot = EQUIPMENT_SLOT_START; slot < CURRENCYTOKEN_SLOT_END; ++slot)
+        {
+            Item* item = player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot);
+            if (!item)
+                continue;
+            held.insert(item->GetEntry());
+            if (Bag* bag = item->ToBag())
+                for (uint32 i = 0; i < bag->GetBagSize(); ++i)
+                    if (Item* inside = bag->GetItemByPos(i))
+                        held.insert(inside->GetEntry());
+        }
+        return held;
+    }
+
     // Whether opening a crate for this reward would be wasted: a known mount, pet or look, a Unique already carried
     // or stored, an unused copy, or a token with nothing left to unlock.
-    bool Owns(Player* player, uint32 item)
+    bool Owns(Player* player, ItemTemplate const* proto, std::unordered_set<uint32> const& held)
     {
-        ItemTemplate const* proto = sObjectMgr->GetItemTemplate(item);
-        if (Knows(player, proto) || KnowsEsteriaAppearance(player, item))
+        if (Knows(player, proto) || KnowsEsteriaAppearance(player, proto->ItemId))
             return true;
-        bool collectible = proto->MaxCount == 1;
-        for (auto const& spell : proto->Spells)
-            collectible = collectible || (spell.SpellTrigger == ITEM_SPELLTRIGGER_LEARN_SPELL_ID && spell.SpellId > 0);
-        if (collectible && player->GetItemCount(item, true))
+        if ((proto->MaxCount == 1 || Teaches(proto)) && held.contains(proto->ItemId))
             return true;
         std::string const& script = sObjectMgr->GetScriptName(proto->ScriptId);
         return script == "item_dream_dance_token" ? KnowsEveryEsteriaDance(player) :
             IsDreamTokenUsedUp(player, script);
     }
 
-    // The edition's weights for this player, 0 for what they own.
-    std::vector<uint32> OpenWeights(Player* player, Edition const& edition)
+    // A mount or pet this player could not learn if the crate gave it now.
+    bool CannotLearn(Player* player, ItemTemplate const* proto)
+    {
+        return Teaches(proto) && (player->CanUseItem(proto) != EQUIP_ERR_OK || (proto->RequiredReputationFaction &&
+            uint32(player->GetReputationRank(proto->RequiredReputationFaction)) < proto->RequiredReputationRank));
+    }
+
+    enum Blocked : uint8
+    {
+        BLOCKED_NO = 0,
+        BLOCKED_OWNED = 1,
+        BLOCKED_CANNOT_LEARN = 2
+    };
+
+    // Per reward, why this player cannot win it.
+    std::vector<Blocked> BlockedRewards(Player* player, Edition const& edition)
+    {
+        std::unordered_set<uint32> const held = HeldItems(player);
+        std::vector<Blocked> blocked;
+        blocked.reserve(edition.rewards.size());
+        for (Reward const& reward : edition.rewards)
+        {
+            ItemTemplate const* proto = sObjectMgr->GetItemTemplate(reward.item);
+            blocked.push_back(Owns(player, proto, held) ? BLOCKED_OWNED :
+                CannotLearn(player, proto) ? BLOCKED_CANNOT_LEARN : BLOCKED_NO);
+        }
+        return blocked;
+    }
+
+    // The edition's weights for this player, 0 for what they cannot win.
+    std::vector<uint32> OpenWeights(Edition const& edition, std::vector<Blocked> const& blocked)
     {
         std::vector<uint32> weights = edition.weights;
         for (size_t i = 0; i < weights.size(); ++i)
-            if (Owns(player, edition.rewards[i].item))
+            if (blocked[i] != BLOCKED_NO)
                 weights[i] = 0;
         return weights;
     }
@@ -197,18 +275,36 @@ namespace
     {
         Key const& key = keys.at(edition.key);
         std::vector<uint32> items{ edition.crate, edition.key };
-        for (Reward const& reward : edition.rewards)
-            items.push_back(reward.item);
+        if (edition.rewards.size() <= PUSH_LIMIT)
+            for (Reward const& reward : edition.rewards)
+                items.push_back(reward.item);
         PushItems(player, items);
-        std::vector<uint32> const weights = OpenWeights(player, edition);
+        std::vector<Blocked> const blocked = BlockedRewards(player, edition);
         Send(player, Acore::StringFormat("H:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}", edition.crate, edition.key, key.price,
             player->GetItemCount(edition.crate), player->GetItemCount(edition.key), edition.pool,
-            EsteriaCrates::Sum(weights), edition.rewards.size(), key.maxPerPurchase, edition.price, key.currency));
-        for (size_t i = 0; i < edition.rewards.size(); ++i)
+            EsteriaCrates::Sum(OpenWeights(edition, blocked)), edition.rewards.size(), key.maxPerPurchase,
+            edition.price, key.currency));
+
+        bool list;
         {
-            Reward const& reward = edition.rewards[i];
-            Send(player, Acore::StringFormat("R:{}:{}:{}:{}:{}:{}:{}", edition.crate, i, reward.item, reward.count,
-                weights[i], reward.rarity, weights[i] ? 0 : 1));
+            std::lock_guard<std::mutex> guard(sessionLock);
+            list = sessions[player->GetGUID()].listed.insert(edition.crate).second;
+        }
+        if (list)
+        {
+            std::vector<std::string> rewards;
+            for (Reward const& reward : edition.rewards)
+                rewards.push_back(Acore::StringFormat("{},{},{},{}", reward.item, reward.count, reward.weight,
+                    reward.rarity));
+            SendJoined(player, Acore::StringFormat("S:{}:", edition.crate), rewards);
+        }
+        for (Blocked why : { BLOCKED_OWNED, BLOCKED_CANNOT_LEARN })
+        {
+            std::vector<std::string> indexes;
+            for (size_t i = 0; i < blocked.size(); ++i)
+                if (blocked[i] == why)
+                    indexes.push_back(std::to_string(i));
+            SendJoined(player, Acore::StringFormat("N:{}:{}:", edition.crate, uint32(why)), indexes);
         }
         Send(player, Acore::StringFormat("RE:{}", edition.crate));
     }
@@ -316,7 +412,7 @@ namespace
         if (!player->GetItemCount(edition.key))
             return Refuse(player, req, "nokey");
 
-        std::vector<uint32> const weights = OpenWeights(player, edition);
+        std::vector<uint32> const weights = OpenWeights(edition, BlockedRewards(player, edition));
         uint32 const total = EsteriaCrates::Sum(weights);
         if (!total)
             return Refuse(player, req, "owned");
@@ -342,6 +438,7 @@ namespace
 
         LOG_INFO("module.crates", "{} opened crate {} (pool {}): roll {}/{} -> item {} x{} (delivery {})",
             player->GetName(), edition.crate, edition.pool, roll, total, reward.item, reward.count, where);
+        PushItems(player, { reward.item });
         Answer(player, req, Acore::StringFormat("W:{}:{}:{}:{}:{}:{}", req, edition.crate, index, reward.item,
             reward.count, where));
         SendDetails(player, edition);
@@ -403,7 +500,9 @@ namespace
         if (args[0] == "HI")
         {
             std::lock_guard<std::mutex> guard(sessionLock);
-            sessions[player->GetGUID()].addon = true;
+            Session& session = sessions[player->GetGUID()];
+            session.addon = true;
+            session.listed.clear();
             return;
         }
         if (args[0] == "L")

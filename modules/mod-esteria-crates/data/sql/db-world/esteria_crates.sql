@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS `esteria_crate_edition` (
 
 CREATE TABLE IF NOT EXISTS `esteria_crate_reward` (
     `pool` INT UNSIGNED NOT NULL,
-    `idx` TINYINT UNSIGNED NOT NULL COMMENT 'display order',
+    `idx` SMALLINT UNSIGNED NOT NULL COMMENT 'display order',
     `item` INT UNSIGNED NOT NULL,
     `count` INT UNSIGNED NOT NULL DEFAULT 1,
     `weight` INT UNSIGNED NOT NULL,

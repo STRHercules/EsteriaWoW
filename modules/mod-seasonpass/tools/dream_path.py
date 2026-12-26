@@ -600,13 +600,13 @@ def current_registry():
     return CLIENT / "Data/Retail" / values["tables"], config
 
 
-def icon_files():
+def icon_files(crate_art=CRATE_ART):
     """The crate and key icons (128px BLP), the art padded square on transparency."""
     sys.path.insert(0, str(WOWDECOMP / "Tools/CosmeticsPack"))
     from backpack_icons import blp_bytes
     from PIL import Image
     out = {}
-    for entry, source in CRATE_ART.items():
+    for entry, source in crate_art.items():
         image = Image.open(source).convert("RGBA")
         side = max(image.size)
         square = Image.new("RGBA", (side, side), (0, 0, 0, 0))
@@ -633,11 +633,11 @@ def with_strings(pool, texts):
     return pool, offsets
 
 
-def patch_displays(registry):
+def patch_displays(registry, crate_art=CRATE_ART):
     rows, pool = wdbc((registry / "itemdisplayinfo.dbc").read_bytes(), 25)
-    keep = [r for r in rows if r[0] not in CRATE_ART]
-    pool, offsets = with_strings(pool, [f"EsteriaCrate-{e}" for e in CRATE_ART])
-    added = [[e, 0, 0, 0, 0, off] + [0] * 19 for e, off in zip(CRATE_ART, offsets)]
+    keep = [r for r in rows if r[0] not in crate_art]
+    pool, offsets = with_strings(pool, [f"EsteriaCrate-{e}" for e in crate_art])
+    added = [[e, 0, 0, 0, 0, off] + [0] * 19 for e, off in zip(crate_art, offsets)]
     data = pack(25, keep + added, pool)
     assert wdbc(data, 25)[0][:len(keep)] == keep
     return data
