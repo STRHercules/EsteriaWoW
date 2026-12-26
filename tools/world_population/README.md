@@ -5,9 +5,10 @@ quests, taken from pinned public databases and rebuilt for Esteria's maps, clien
 acquisition; quests were added to the scope on 2026-12-25.
 
 **Live since 2026-12-26.** These tools still only build and test, in private containers (`world-test*`; another set with
-`WORLD_TEST_NAME`). Installing on Live is a release of its own and needs approval. The generated SQL and client tables are
-not in this repository, because some donors state no licence. The server must read `quest_template.QuestSortID` as int32.
-What is done and what is missing: `COVERAGE.md`, and `blocked_quests.tsv`, which `report.py` writes and git ignores.
+`WORLD_TEST_NAME`). Installing on Live is a release of its own and needs approval. `generated/` holds exactly what was
+released: the SQL in the order it loads, `sql/undo` (run in reverse, `90_quest_zones.sql` last) and the client patch. Its
+sources and their licences, two of them unstated, are in `sources.json`. The server never loads this folder by itself, and
+must read `quest_template.QuestSortID` as int32. What is done and what is missing: `COVERAGE.md`, `blocked_quests.tsv`.
 Levels and rewards that follow the player: `SCALING.md`.
 
 ## How it works
@@ -43,7 +44,7 @@ objective met by speaking or by reaching Retail's map marker, where the original
   LegionCore base world SQL and Zephras-specific ForeverCore updates.
 - `regions.json`: candidate donor priority and source terrain map IDs. These are not verified spawn counts.
 - Donors fetched by hand are under `manual_sources` in `sources.json`: `bfa` and `draconic`, unpacked in `<work>/donors`.
-  Both have no stated licence: what is derived from them stays out of public repositories until that is cleared.
+  Neither states a licence. The owner chose on 2026-12-26 to publish what is derived from them in `generated/`.
 - `cache/`: ignored raw source files only; never a database update directory. Source license/provenance
   must be reviewed before distributing data or derived outputs.
 - `acquire_sources.py`: default mode verifies existing files; explicit `--download` downloads into cache
