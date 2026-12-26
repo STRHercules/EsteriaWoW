@@ -229,7 +229,7 @@ Offer these choices while creating a character:
 
 ### Character Biography
 
-- Add an **optional Biography screen** during character creation; players may leave it blank or skip it.
+- Add an **optional Biography screen** during character creation; players may leave it blank/skip it.
 - Fields:
   - Birth city.
   - Parents' names.
@@ -538,7 +538,6 @@ Expand the unified Crime & Justice system ([CRIME.md](CRIME.md)) into the ocean,
 - Connect Sailing Expertise, criminal reputation, Woodworking/shipwright services and bounty hunter contracts; offer NPC pirate targets so maritime criminal and enforcement careers are not dependent on live player victims. Prototype coastal gameplay before open-ocean enforcement.
 
 
-
 ### Multi-Passenger "Bus" Mounts
 
 - Add large mounts or rideable vehicles with **a driver plus five or more passengers**.
@@ -664,36 +663,6 @@ Instead of death being only a grayscale run to a corpse, introduce an **optional
 See also [Deployable Camps & Garrisons](#deployable-camps--garrisons) and [Housing Perks](#housing-perks).
 
 ---
-
-## 5. PvP, Duels & Crime
-
-### Expanded Duels — Friendly, Gold & Blood
-
-When selecting **Duel** in another player's portrait menu, present three primary options: Friendly Duel, Gold Duel and Blood Duel. Show the rules before acceptance, and keep additional Honor/Training modes optional.
-
-#### Friendly Duel
-
-- Traditional non-lethal duel; no murder, wager or criminal penalty. Optional rematches, spectators, duel history and post-match damage/healing statistics.
-
-#### Gold Duel
-
-- Challenger enters an in-game gold wager; the opponent must explicitly accept and match it. Display each stake and the combined pot.
-- Hold both stakes in server-side escrow before the duel begins. The winner receives the full pot directly into their gold balance/inventory; define safe handling if a currency cap is reached.
-- Refund unstarted/cancelled duels; publish rules for draws, disconnects, forfeits and server crashes. Settle exactly once, using the same transaction principles as casino games and player contracts.
-- Track gold won/lost, win/loss history and an optional leaderboard. Prevent staged matches, alternate-account laundering and repeated farming; no real-money or cash-out wagering.
-
-#### Blood Duel
-
-- A mutually agreed **duel to the death**; combat ends on death or a formal forfeit. Both players must explicitly consent and understand the consequences.
-- A sanctioned Blood Duel death does **not** count as murder, does not increase Wanted level and should not create an automatic criminal bounty. Normal resurrection remains available; define interaction with Wilderness loot and Ears before enabling overlapping rules.
-- Add a Blood Duel leaderboard on the **Honor/PvP screen**, with seasonal/lifetime records, repeat-opponent restrictions and anti-collusion measures.
-- The current leader automatically receives and displays the **dark-red title `the Bloody`**. Revoke it automatically when leadership changes. See Dynamic Titles in Section 2 for title priority, ties and optional cosmetic recognition.
-
-#### Optional Honor & Training Duels
-
-- **Honor:** Competitive rating/matchmaking, standardized equipment options, consumable restrictions, seasonal/class/weapon rankings and cosmetics.
-- **Training:** Practice-only matches with optional cooldown resets, damage/healing breakdowns, no durability loss, practice resource rules and no ranked rewards.
-- Support player-run tournaments, automatic brackets, announcements, permitted in-game entry fees/prizes, spectators, seating, scoreboards, rematches and recorded summaries; integrate private housing arenas without automatically granting official rank.
 
 ### Crime & Justice
 

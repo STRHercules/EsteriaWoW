@@ -1,0 +1,22 @@
+[worldserver]
+
+###################################################################################################
+# mod-esteria-duels: Gold Duels (matched stakes) and Blood Duels (to the death). Friendly Duels always work.
+#
+#    EsteriaDuels.Enable
+#        Description: Opens Gold and Blood Duels. Needs the characters and world SQL from
+#                     modules/mod-esteria-duels/data/sql applied first. Gold Duels also need
+#                     CharacterDatabase.WorkerThreads = 1, so gold commits stay in order.
+#        Default:     1 - (Enabled)
+#
+#    EsteriaDuels.MinStake
+#    EsteriaDuels.MaxStake
+#        Description: Smallest and largest stake per player, in copper. MaxStake can not pass 100,000 gold, so the
+#                     pot always fits one payment.
+#        Default:     10000 (1 gold), 100000000 (10,000 gold)
+#
+###################################################################################################
+
+EsteriaDuels.Enable = 1
+EsteriaDuels.MinStake = 10000
+EsteriaDuels.MaxStake = 100000000

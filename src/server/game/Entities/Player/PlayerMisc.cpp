@@ -469,6 +469,38 @@ void Player::UpdateDuelFlag(time_t currTime)
         duel->State = DUEL_STATE_IN_PROGRESS;
         duel->Opponent->duel->State = DUEL_STATE_IN_PROGRESS;
     }
+    // Ended here and not where the outsider struck, which may be in the middle of an aura update
+    else if (duel && duel->Interfered && duel->Type != DuelType::Friendly && duel->State == DUEL_STATE_IN_PROGRESS)
+    {
+        duel->Opponent->CombatStopWithPets(true);
+        CombatStopWithPets(true);
+        DuelComplete(DUEL_INTERRUPTED);
+    }
+}
+
+void Player::StartDuelCountdown()
+{
+    time_t const start = GameTime::GetGameTime().count() + 3;
+    for (Player* duellist : { this, duel->Opponent })
+    {
+        duellist->duel->StartTime = start;
+        duellist->duel->State = DUEL_STATE_COUNTDOWN;
+        duellist->SendDuelCountdown(3000);
+    }
+}
+
+void Player::RecordDuelEffect(Player const* source, uint32 amount, bool healing)
+{
+    if (!duel || duel->State != DUEL_STATE_IN_PROGRESS || !source || !amount)
+        return;
+
+    DuelInfo& theirs = *duel->Opponent->duel;
+    if (source != this && source != duel->Opponent)
+        duel->Interfered = theirs.Interfered = true;
+    else if (healing && source == this)
+        duel->HealingDone += amount;
+    else if (!healing && source == duel->Opponent)
+        theirs.DamageDone += amount;
 }
 
 /*********************************************************/

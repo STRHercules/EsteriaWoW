@@ -1163,7 +1163,13 @@ uint32 Unit::DealDamage(Unit* attacker, Unit* victim, uint32 damage, CleanDamage
     // duel ends when player has 1 or less hp
     bool duel_hasEnded = false;
     bool duel_wasMounted = false;
-    if (victim->IsPlayer() && victim->ToPlayer()->duel && damage >= (health - 1))
+    // Esteria: a Blood Duel is to the death, and only the opponent's blow ends a Gold Duel
+    Player* const duellist = victim->ToPlayer();
+    bool const wageredDuel = duellist && duellist->duel && duellist->duel->Type != DuelType::Friendly;
+    bool const nonLethalDuel = duellist && duellist->duel && (!wageredDuel ||
+        (duellist->IsFightingDuel(DuelType::Gold) && (!attacker || duellist->duel->Opponent == attacker ||
+            duellist->duel->Opponent->GetGUID() == attacker->GetOwnerGUID())));
+    if (nonLethalDuel && damage >= (health - 1))
     {
         // xinef: situation not possible earlier, just return silently.
         if (!attacker)
@@ -1200,6 +1206,9 @@ uint32 Unit::DealDamage(Unit* attacker, Unit* victim, uint32 damage, CleanDamage
             if (damage && victim->IsControlledByPlayer())
                 if (Player* defender = victim->GetCharmerOrOwnerPlayerOrPlayerItself())
                     killer->RecordWorldPvpAttack(*defender);
+
+            if (Player* struck = victim->ToPlayer())
+                struck->RecordDuelEffect(killer, std::min(damage, health), false);
 
             // pussywizard: don't allow GMs to deal damage in normal way (this leaves no evidence in logs!), they have commands to do so
             //if (!allowGM && killer->GetSession()->GetSecurity() && killer->GetSession()->GetSecurity() <= SEC_ADMINISTRATOR)
@@ -8459,6 +8468,9 @@ int32 Unit::DealHeal(Unit* healer, Unit* victim, uint32 addhealth)
     // Hook for OnHeal Event
     sScriptMgr->OnHeal(healer, victim, (uint32&)gain);
 
+    if (Player* healed = victim->ToPlayer(); healed && healer && gain > 0)
+        healed->RecordDuelEffect(healer->GetCharmerOrOwnerPlayerOrPlayerItself(), uint32(gain), true);
+
     Unit* unit = healer;
 
     if (healer && healer->IsCreature() && healer->ToCreature()->IsTotem())
@@ -14573,14 +14585,27 @@ void Unit::Kill(Unit* killer, Unit* victim, bool durabilityLoss, WeaponAttackTyp
     Player* player = killer ? killer->GetCharmerOrOwnerPlayerOrPlayerItself() : nullptr;
     Creature* creature = victim->ToCreature();
 
+    // Esteria: in a Gold or Blood Duel, dying to the opponent or by one's own hand is a loss; any other death voids it
+    bool duelLost = false;
+    bool bloodDuelDeath = false;
     if (Player* slain = victim->ToPlayer())
     {
-        if (player)
-            player->ClassifyWorldPvpKill(*slain);
-        slain->SettleWorldPvpDeath(player);
+        bloodDuelDeath = slain->IsFightingDuel(DuelType::Blood);
+        duelLost = (bloodDuelDeath || slain->IsFightingDuel(DuelType::Gold)) &&
+            (!killer || player == slain || player == slain->duel->Opponent);
+        bloodDuelDeath = bloodDuelDeath && duelLost;
+
+        if (bloodDuelDeath)
+            slain->ExemptBloodDuelDeath();
+        else
+        {
+            if (player)
+                player->ClassifyWorldPvpKill(*slain);
+            slain->SettleWorldPvpDeath(player);
+        }
     }
 
-    bool isRewardAllowed = true;
+    bool isRewardAllowed = !bloodDuelDeath;
     if (creature)
     {
         isRewardAllowed = (creature->IsDamageEnoughForLootingAndReward() && !creature->IsLootRewardDisabled());
@@ -14792,7 +14817,7 @@ void Unit::Kill(Unit* killer, Unit* victim, bool durabilityLoss, WeaponAttackTyp
         {
             plrVictim->duel->Opponent->CombatStopWithPets(true);
             plrVictim->CombatStopWithPets(true);
-            plrVictim->DuelComplete(DUEL_INTERRUPTED);
+            plrVictim->DuelComplete(duelLost ? DUEL_WON : DUEL_INTERRUPTED);
         }
     }
     else                                                // creature died
@@ -14855,7 +14880,7 @@ void Unit::Kill(Unit* killer, Unit* victim, bool durabilityLoss, WeaponAttackTyp
 
     // outdoor pvp things, do these after setting the death state, else the player activity notify won't work... doh...
     // handle player kill only if not suicide (spirit of redemption for example)
-    if (player && killer != victim)
+    if (player && killer != victim && !bloodDuelDeath)
     {
         if (OutdoorPvP* pvp = player->GetOutdoorPvP())
             pvp->HandleKill(player, victim);
@@ -14893,7 +14918,10 @@ void Unit::Kill(Unit* killer, Unit* victim, bool durabilityLoss, WeaponAttackTyp
         if (Player* killerPlr = killer->ToPlayer())
         {
             if (Player* killedPlr = victim->ToPlayer())
-                sScriptMgr->OnPlayerPVPKill(killerPlr, killedPlr);
+            {
+                if (!bloodDuelDeath)                // nor does it pay out or count as a PvP kill anywhere else
+                    sScriptMgr->OnPlayerPVPKill(killerPlr, killedPlr);
+            }
             else if (Creature* killedCre = victim->ToCreature())
                 sScriptMgr->OnPlayerCreatureKill(killerPlr, killedCre);
         }

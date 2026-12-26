@@ -15,7 +15,6 @@
  * with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include "GameTime.h"
 #include "Log.h"
 #include "Opcodes.h"
 #include "Player.h"
@@ -38,15 +37,7 @@ void WorldSession::HandleDuelAcceptedOpcode(WorldPacket& recvPacket)
     LOG_DEBUG("network.opcode", "Player 1 is: {} ({})", player->GetGUID().ToString(), player->GetName());
     LOG_DEBUG("network.opcode", "Player 2 is: {} ({})", target->GetGUID().ToString(), target->GetName());
 
-    time_t now = GameTime::GetGameTime().count();
-    player->duel->StartTime = now + 3;
-    target->duel->StartTime = now + 3;
-
-    player->duel->State = DUEL_STATE_COUNTDOWN;
-    target->duel->State = DUEL_STATE_COUNTDOWN;
-
-    player->SendDuelCountdown(3000);
-    target->SendDuelCountdown(3000);
+    player->StartDuelCountdown();
 }
 
 void WorldSession::HandleDuelCancelledOpcode(WorldPacket& recvPacket)

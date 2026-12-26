@@ -368,6 +368,14 @@ enum DuelState
     DUEL_STATE_COMPLETED
 };
 
+// Esteria: a Gold Duel is a duel for matched stakes, a Blood Duel is to the death (mod-esteria-duels starts both)
+enum class DuelType : uint8
+{
+    Friendly = 0,
+    Gold     = 1,
+    Blood    = 2
+};
+
 struct DuelInfo
 {
     DuelInfo(Player* opponent, Player* initiator, bool isMounted) : Opponent(opponent), Initiator(initiator), IsMounted(isMounted) {}
@@ -378,6 +386,12 @@ struct DuelInfo
     DuelState State = DUEL_STATE_CHALLENGED;
     time_t StartTime = 0;
     time_t OutOfBoundsTime = 0;
+    DuelType Type = DuelType::Friendly;
+    bool Interfered = false;                    // another player hurt or healed a duellist: a Gold or Blood Duel is void
+    uint32 MatchId = 0;                         // escrow row of a Gold or Blood Duel
+    uint32 Stake = 0;                           // copper each side put in
+    uint32 DamageDone = 0;                      // to the opponent
+    uint32 HealingDone = 0;                     // to oneself
 };
 
 struct Areas
@@ -2042,6 +2056,14 @@ public:
     /** todo: -maybe move UpdateDuelFlag+DuelComplete to independent DuelHandler.. **/
     std::unique_ptr<DuelInfo> duel;
     void UpdateDuelFlag(time_t currTime);
+    void StartDuelCountdown();
+    [[nodiscard]] bool IsFightingDuel(DuelType type) const
+    {
+        return duel && duel->Type == type && duel->State == DUEL_STATE_IN_PROGRESS;
+    }
+    void RecordDuelEffect(Player const* source, uint32 amount, bool healing);
+    // A Blood Duel death is no crime and no lawful kill: it settles no bounty, clears no Wanted and drops nothing.
+    void ExemptBloodDuelDeath() { _bloodDuelDeath = _worldPvpDeathSettled = true; }
     void CheckDuelDistance(time_t currTime);
     void DuelComplete(DuelCompleteType type);
     void SendDuelCountdown(uint32 counter);
@@ -3354,6 +3376,7 @@ private:
     bool _wildernessFreebornKillingBlow = false;
     Acore::Crime::Offenses _cityOffenses;
     bool _worldPvpDeathSettled = false;
+    bool _bloodDuelDeath = false;
     bool _pvpBeforeWilderness = false;
 
     Seconds m_creationTime;

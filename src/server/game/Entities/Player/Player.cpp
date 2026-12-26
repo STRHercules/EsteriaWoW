@@ -1172,6 +1172,7 @@ void Player::setDeathState(DeathState s, bool /*despawn = false*/)
         ClearUnitState(UNIT_STATE_ISOLATED);
         _wildernessFreebornKillingBlow = false;
         _worldPvpDeathSettled = false;
+        _bloodDuelDeath = false;
     }
 
     Unit::setDeathState(s);
@@ -6960,6 +6961,10 @@ void Player::DuelComplete(DuelCompleteType type)
     // Check if DuelComplete() has been called already up in the stack and in that case don't do anything else here
     if (duel->State == DUEL_STATE_COMPLETED)
         return;
+
+    // Esteria: a Gold or Blood Duel that never began, or that somebody else joined, has no winner
+    if (duel->Type != DuelType::Friendly && (duel->Interfered || duel->State != DUEL_STATE_IN_PROGRESS))
+        type = DUEL_INTERRUPTED;
 
     Player* opponent      = duel->Opponent;
     duel->State           = DUEL_STATE_COMPLETED;

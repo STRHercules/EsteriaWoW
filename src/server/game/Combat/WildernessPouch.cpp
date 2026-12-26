@@ -326,7 +326,7 @@ void Player::ApplyWildernessDeathPenalty()
     bool const freebornKillingBlow = std::exchange(_wildernessFreebornKillingBlow, false);
     if (!sWorld->getBoolConfig(CONFIG_ESTERIA_WILDERNESS_GOLD_POUCHES) || !Acore::WorldPvp::CanUseBountyEscrow() ||
         !IsInWorld() || !IsInActiveWilderness() || IsBeingTeleported() ||
-        IsFlying() || IsInFlight() || GetTransport() || duel ||
+        IsFlying() || IsInFlight() || GetTransport() || duel || _bloodDuelDeath ||
         GetDigitalInventory().Failed())
         return;
 
