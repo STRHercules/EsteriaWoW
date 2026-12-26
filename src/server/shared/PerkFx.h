@@ -78,6 +78,8 @@ namespace EsteriaPerkFx
     // The housing module registers these so traits can ask where the player is (the core cannot call the module).
     inline bool (*OwnHomeProbe)(Player const*) = nullptr;       // inside a house the player's account owns
     inline bool (*HousingMapProbe)(uint32 mapId) = nullptr;     // a housing neighborhood map
+    // The mounts module: fraction of the cast time that Riding Expertise and the bond take away; 0 for other spells
+    inline float (*MountCastProbe)(Player const*, SpellInfo const*) = nullptr;
 
     CoreState& StateOf(ObjectGuid guid);
     void Forget(ObjectGuid guid);

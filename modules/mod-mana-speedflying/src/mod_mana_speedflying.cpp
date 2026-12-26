@@ -471,6 +471,20 @@ namespace
     }
 
 
+    // The mount's own flight speed (its aura's percentage, raised by the rider's riding rank in mod-esteria-mounts)
+    // against the 280% these speeds were made for: a faster mount climbs, dives and boosts faster too, and never
+    // cruises below its own speed. A slower mount keeps the configured speeds.
+    void ApplyMountSpeed(Config& c, float flightPct)
+    {
+        const float own = 1.0f + flightPct / 100.0f;
+        const float scale = std::max(1.0f, own / 3.8f);
+        c.climbSpeed *= scale;
+        c.diveSpeed *= scale;
+        c.boostAdd *= scale;
+        c.boostSpeed *= scale;
+        c.levelSpeed = std::max(c.levelSpeed, own);
+    }
+
     // The same three overrides, applied to a per-player copy. diveSpeed is raised before boostSpeed is
     // derived from it, which is the whole point of clamping the base states and not the ceiling.
     // capPct is passed in, not read from g_speedCapPct: a caller that is not holding g_lock (the login
@@ -530,7 +544,8 @@ namespace
     struct Progress
     {
         Talents  tree;                      // the rank set and its multipliers
-        Config   eff;                       // g_cfg with this player's talents applied
+        Config   eff;                       // g_cfg with this player's mount speed and talents applied
+        float    flightPct  = 0.0f;         // flight speed of the mount last ridden, in percent
         uint32   points     = 0;            // lifetime points earned
         double   yardPartial = 0.0;         // yards not yet worth a whole point
         bool     dirty      = false;        // something to write back
@@ -569,6 +584,7 @@ namespace
                 ranks[i] = tree.ranks[i];
             BuildTalents(ranks, tree);
             eff = base;                       // the base ...
+            ApplyMountSpeed(eff, flightPct);  // ... at the speed of the mount ...
             ApplyTalents(eff, tree, capPct);  // ... then this character's ranks on top
         }
     };
@@ -1704,6 +1720,8 @@ public:
 
         const uint64 guid   = player->GetGUID().GetRawValue();
         const bool   flying = player->IsFlying();
+        const float  flightPct = !player->IsMounted() ? 0.0f : static_cast<float>(
+            player->GetMaxPositiveAuraModifier(SPELL_AURA_MOD_INCREASE_MOUNTED_FLIGHT_SPEED));
 
         // The whole read-modify-write runs under one lock: the chat hook can interleave a SetTarget or
         // a boost, and a second lock later would let that update be overwritten by this tick's stale
@@ -1725,6 +1743,11 @@ public:
             pit = g_progress.emplace(guid, std::move(fresh)).first;
         }
         Progress& progress = pit->second;
+        if (flightPct > 0.0f && flightPct != progress.flightPct)
+        {
+            progress.flightPct = flightPct;
+            progress.Rebuild(g_cfg, g_speedCapPct);
+        }
 
         // Everything the update tick applies comes from the player's own effective config.
         const Config eff = EffectiveConfig(guid);
@@ -2202,10 +2225,7 @@ public:
         // Every live player's effective config is rebuilt from the new base, so a reload reaches
         // ranks that were bought against the old values without a relog.
         for (auto& kv : g_progress)
-        {
-            kv.second.eff = cfg;
-            ApplyTalents(kv.second.eff, kv.second.tree, speedCapPct);
-        }
+            kv.second.Rebuild(cfg, speedCapPct);
 
         for (auto& kv : g_states)
         {

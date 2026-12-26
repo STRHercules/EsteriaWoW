@@ -45,6 +45,9 @@ namespace Ascendant
         SPELL_FLEET_HAND     = 930018,
         SPELL_STEADY         = 930019,
         SPELL_BLOCK_VALUE    = 930020,
+        SPELL_SADDLE         = 930021,      // these three are cast by mod-esteria-mounts
+        SPELL_WATER_STRIDER  = 930022,
+        SPELL_DEEP_BREATH    = 930023,
         SPELL_LAST           = 930099
     };
 
@@ -202,6 +205,10 @@ namespace Ascendant
         Result Buy(Player* player, uint16 node, uint8 wantedRank);
         [[nodiscard]] uint32 RespecCopper(Progress const& progress) const;
         Result Respec(Player* player, uint16 skill, bool free);
+        // Notes one paid (or the free first) reset, for the next price
+        void CountRespec(Progress& progress) const;
+        // RESULT_BUSY where trees may not be changed
+        [[nodiscard]] Result Busy(Player* player) const;
 
         // GM: sets the XP to at least 0; both also refund a tree that no longer fits
         void SetXp(Player* player, uint16 skill, uint64 xp);
@@ -222,7 +229,6 @@ namespace Ascendant
         // The golden glow on weapons whose skill is at level 500
         void Glow(Player* player, State const& state) const;
         void Rebuild(State& state, uint16 skill) const;
-        [[nodiscard]] Result Busy(Player* player) const;
         bool Refund(State& state, uint16 skill) const;
 
         static void Send(Player* player, std::string body);
@@ -236,7 +242,7 @@ namespace Ascendant
         bool _enabled = false;
         bool _combatEffects = true;
         bool _yieldEffects = true;
-        std::array<float, MAX_KIND> _rates{ 1.0f, 1.0f, 1.0f };
+        std::array<float, MAX_KIND> _rates{ 1.0f, 1.0f, 1.0f, 1.0f };
         uint32 _softCap = 25000;
         uint32 _overPct = 25;
         float _catchUp = 2.0f;

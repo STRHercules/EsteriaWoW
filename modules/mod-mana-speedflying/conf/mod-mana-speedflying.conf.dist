@@ -35,7 +35,9 @@ ManaSpeedFlying.ClimbSpeed = 2.2
 
 #
 #    ManaSpeedFlying.LevelSpeed
-#        Description: Flight speed while level (or hovering). 3.2 = 320%.
+#        Description: Flight speed while level (or hovering). 3.2 = 320%. A mount never cruises below
+#                     its own speed: a 280% mount cruises at 3.8. Mounts above 280% also climb, dive and
+#                     boost faster, in proportion.
 #        Default:     3.2
 #
 

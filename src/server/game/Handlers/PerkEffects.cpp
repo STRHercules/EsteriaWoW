@@ -361,7 +361,9 @@ namespace EsteriaPerkFx
             else if (spell->CastTimeEntry && spell->CastTimeEntry->CastTime > 0 && IsDamaging(spell) && TraitsActive(player))
                 trait = mods.total(CastTimeDamaging) + (spell->CastTimeEntry->CastTime > 1500 ? mods.total(CastTimeSlow) : 0.0f);
         }
-        float const traitMod = std::max(0.0f, 1.0f + trait);
+        float traitMod = std::max(0.0f, 1.0f + trait);
+        if (MountCastProbe)
+            traitMod *= 1.0f - MountCastProbe(player, spell);
 
         if (player->GetEsteriaPerkRank(Id::EfficientHands) && IsGathering(spell))
             return traitMod * (1.0f - Val(player, Id::EfficientHands, 0.05f, 0.10f));

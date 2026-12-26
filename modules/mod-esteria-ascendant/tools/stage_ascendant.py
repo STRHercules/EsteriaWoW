@@ -102,6 +102,14 @@ SPELLS = {
                                              EFFECT: APPLY_AURA, TARGET_A: SELF, AURA: 149, MISC: 127}, ''),
     930020: ('Shield Mastery', 2565, {ATTR: HIDDEN_PASSIVE, DURATION: 21, RANGE: SELF_RANGE, EFFECT: APPLY_AURA,
                                       TARGET_A: SELF, AURA: 150}, ''),
+    # The mounts module's: safe fall and swim speed, water walking, water breathing
+    930021: ('Ascendant Saddle', 130, {ATTR: HIDDEN_PASSIVE, DURATION: 21, RANGE: SELF_RANGE, EFFECT: APPLY_AURA,
+                                       EFFECT + 1: APPLY_AURA, TARGET_A: SELF, TARGET_A + 1: SELF, DIE + 1: 1,
+                                       AURA: 144, AURA + 1: 58}, ''),
+    930022: ('Water Strider', 546, {ATTR: HIDDEN_PASSIVE, DURATION: 21, RANGE: SELF_RANGE, EFFECT: APPLY_AURA,
+                                    TARGET_A: SELF, AURA: 104}, ''),
+    930023: ('Deep Breath', 131, {ATTR: HIDDEN_PASSIVE, DURATION: 21, RANGE: SELF_RANGE, EFFECT: APPLY_AURA,
+                                  TARGET_A: SELF, AURA: 82}, ''),
 }
 
 
@@ -165,9 +173,18 @@ def masterwork_rows(enchants: lib.Dbc, known: set[int]) -> list[tuple[int, int, 
     return rows
 
 
+def client_dbc(name: str) -> lib.Dbc:
+    files = m.client_files()
+    try:
+        return m.client_dbc(files, name)
+    finally:                        # an archive left open here cannot be replaced by install
+        for _, handle in files.handles:
+            lib.storm().dll.SFileCloseArchive(handle)
+
+
 def masterworks() -> list[tuple[int, int, int, int]]:
     return masterwork_rows(m.server_dbc('SpellItemEnchantment'),
-                           m.client_dbc(m.client_files(), 'SpellItemEnchantment').ids())
+                           client_dbc('SpellItemEnchantment').ids())
 
 
 def masterwork_sql() -> str:
@@ -227,7 +244,7 @@ RECOGNITION_FILE = SQL_FILE.with_name('esteria_ascendant_recognition.sql')
 ARCHIVE = 'Patch-' + 'Z' * 33 + 'EsteriaAscendant.MPQ'
 CATEGORY, CATEGORY_NAME, CATEGORY_ORDER = 15303, 'Ascendant Skills', 14
 FIVE, BEYOND = 9782, 9783       # AscendantMgr.h; the skills' own achievements are in ascendant_skill
-TITLE_ID, TITLE_BIT = 184, 149  # up to 215 and 180; the client has room for bits up to 191
+TITLE_ID, TITLE_BIT = 184, 149  # up to 216 and 181; the client has room for bits up to 191
 TITLES = {                      # skill id: title for level 100
     44: '%s the Headsman', 172: '%s the Reaver', 43: 'Blademaster %s', 55: 'Warblade %s', 54: '%s the Bonebreaker',
     160: '%s the Earthshaker', 173: '%s the Cutthroat', 473: '%s the Brawler', 162: '%s the Iron Fist',
@@ -236,7 +253,7 @@ TITLES = {                      # skill id: title for level 100
     182: '%s the Greenthumb', 393: '%s the Trapper', 356: '%s of the Deep Waters', 633: '%s the Lockbreaker',
     171: '%s the Transmuter', 164: 'Forgemaster %s', 333: '%s the Runeweaver', 202: 'Master Tinker %s',
     773: '%s the Illuminator', 755: '%s the Gemwright', 165: '%s the Hidebinder', 197: '%s the Threadweaver',
-    185: '%s the Feastmaster', 129: '%s the Field Medic',
+    185: '%s the Feastmaster', 129: '%s the Field Medic', 762: '%s the Windrider',
 }
 NO_SPELL_ICON = {'INV_Weapon_Hand_01': 'INV_Gauntlets_04'}      # achievements can only show what SpellIcon.dbc has
 
@@ -253,7 +270,7 @@ CACHES = {
 
 def skills() -> list[tuple[int, str, str, int]]:
     """(skill, name, icon, achievement), by achievement"""
-    rows = re.findall(r"^\((\d+), [012], \d+, \d+, '(.*?)', '(\w+)', (\d+)\)",
+    rows = re.findall(r"^\((\d+), [0-3], \d+, \d+, '(.*?)', '(\w+)', (\d+)\)",
                       SKILLS_FILE.read_text(encoding='utf-8'), re.M)
     out = sorted(((int(s), name, icon, int(a)) for s, name, icon, a in rows), key=lambda r: r[3])
     assert {r[0] for r in out} == set(TITLES) and len({r[3] for r in out} | {FIVE, BEYOND}) == len(TITLES) + 2
@@ -297,7 +314,7 @@ def category_row(db: lib.Dbc) -> list[int]:
 
 
 def spell_icons() -> dict[str, int]:
-    table = m.client_dbc(m.client_files(), 'SpellIcon')
+    table = client_dbc('SpellIcon')
     return {table.text(r[1]).split('\\')[-1].lower(): r[0] for r in table.rows}
 
 
@@ -312,7 +329,7 @@ def recognition_sql() -> str:
     first = skills()[0][3]
     rewards = ',\n'.join(f"({a}, {TITLE_ID + i}, {TITLE_ID + i}, 0, 0, '', '', 0)"
                          for i, (_, _, _, a) in enumerate(skills()))
-    out.append(f'DELETE FROM `achievement_reward` WHERE `ID` BETWEEN {first} AND {BEYOND};\n'
+    out.append(f'DELETE FROM `achievement_reward` WHERE `ID` BETWEEN {first} AND {skills()[-1][3]};\n'
                'INSERT INTO `achievement_reward` (`ID`, `TitleA`, `TitleH`, `ItemID`, `Sender`, `Subject`, `Body`, '
                f'`MailTemplateID`) VALUES\n{rewards};\n')
     ids = ', '.join(map(str, CACHES))
@@ -353,7 +370,7 @@ def build_client():
     registry, config = registry_tool.current_registry()
     table = lib.Dbc((registry / 'spell.dbc').read_bytes())
     table.rows = [r for r in table.rows if not FIRST <= r[0] <= LAST]  # ours from an earlier install
-    base = m.client_dbc(m.client_files(), 'Spell')
+    base = client_dbc('Spell')
     if any(FIRST <= i <= LAST for i in base.ids()):
         raise SystemExit('client Spell.dbc already uses our ids')
     table.rows.extend(spell_rows(table, base))
@@ -363,8 +380,7 @@ def build_client():
     enchants = lib.Dbc((registry / 'spellitemenchantment.dbc').read_bytes())
     enchants.rows = [r for r in enchants.rows if r[0] != GLOW]
     enchants.rows.append(glow_row(enchants))
-    files = m.client_files()
-    if set(CACHES) & m.client_dbc(files, 'Item').ids() or GLOW in m.client_dbc(files, 'SpellItemEnchantment').ids():
+    if set(CACHES) & client_dbc('Item').ids() or GLOW in client_dbc('SpellItemEnchantment').ids():
         raise SystemExit('client Item.dbc or SpellItemEnchantment.dbc already uses our ids')
     blobs = {'spell.dbc': table.to_bytes(), 'item.dbc': items.to_bytes(),
              'spellitemenchantment.dbc': enchants.to_bytes()}

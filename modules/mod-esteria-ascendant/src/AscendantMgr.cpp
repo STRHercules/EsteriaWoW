@@ -65,6 +65,7 @@ void Mgr::LoadConfig()
     _rates[KIND_WEAPON] = std::max(0.0f, sConfigMgr->GetOption<float>("Ascendant.XpRate.Weapon", 1.0f));
     _rates[KIND_GATHERING] = std::max(0.0f, sConfigMgr->GetOption<float>("Ascendant.XpRate.Gather", 1.0f));
     _rates[KIND_CRAFTING] = std::max(0.0f, sConfigMgr->GetOption<float>("Ascendant.XpRate.Craft", 1.0f));
+    _rates[KIND_RIDING] = std::max(0.0f, sConfigMgr->GetOption<float>("Ascendant.XpRate.Riding", 1.0f));
     _softCap = sConfigMgr->GetOption<uint32>("Ascendant.DailySoftCap", 25000);
     _overPct = std::min<uint32>(100, sConfigMgr->GetOption<uint32>("Ascendant.DailyOverRatePct", 25));
     _catchUp = std::max(1.0f, sConfigMgr->GetOption<float>("Ascendant.CatchUpRate", 2.0f));
@@ -687,6 +688,14 @@ uint32 Mgr::RespecCopper(Progress const& progress) const
     return RespecGold(progress.respecDay != 0, recent, _respecBase, _respecMax) * GOLD;
 }
 
+void Mgr::CountRespec(Progress& progress) const
+{
+    // the free first reset does not make the next one dearer
+    progress.respecs = progress.respecDay ?
+        RecentRespecs(progress.respecs, progress.respecDay, Today(), _respecDecay) + 1 : 0;
+    progress.respecDay = Today();
+}
+
 // Takes the skill's ranks away when they no longer fit the definitions or the points; true if it did.
 bool Mgr::Refund(State& state, uint16 skill) const
 {
@@ -724,10 +733,7 @@ Result Mgr::Respec(Player* player, uint16 skill, bool free)
         if (!player->HasEnoughMoney(price))
             return RESULT_GOLD;
         player->ModifyMoney(-int32(price));
-        // the free first reset does not make the next one dearer
-        progress.respecs = progress.respecDay ?
-            RecentRespecs(progress.respecs, progress.respecDay, Today(), _respecDecay) + 1 : 0;
-        progress.respecDay = Today();
+        CountRespec(progress);
         progress.dirty = true;
     }
     std::erase_if(state->ranks, [this, skill](auto const& entry)

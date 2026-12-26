@@ -2,7 +2,7 @@
 
 CREATE TABLE IF NOT EXISTS `ascendant_skill` (
     `skill_id`  SMALLINT UNSIGNED NOT NULL,
-    `kind`      TINYINT UNSIGNED NOT NULL COMMENT '0 weapon, 1 gathering and Lockpicking, 2 crafting',
+    `kind`      TINYINT UNSIGNED NOT NULL COMMENT '0 weapon, 1 gathering and Lockpicking, 2 crafting, 3 riding',
     `final_cap` SMALLINT UNSIGNED NOT NULL COMMENT 'pure skill value that opens the track; Shield (433): character level',
     `sort`      SMALLINT UNSIGNED NOT NULL DEFAULT 0,
     `name`      VARCHAR(32) NOT NULL,
@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS `ascendant_bonus_item` (
     PRIMARY KEY (`skill_id`, `effect_key`, `item`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-DELETE FROM `ascendant_skill` WHERE `skill_id` IN (44, 172, 43, 55, 54, 160, 173, 473, 162, 229, 136, 45, 226, 46, 176, 228, 433, 186, 182, 393, 356, 633, 171, 164, 333, 202, 773, 755, 165, 197, 185, 129);
+DELETE FROM `ascendant_skill` WHERE `skill_id` IN (44, 172, 43, 55, 54, 160, 173, 473, 162, 229, 136, 45, 226, 46, 176, 228, 433, 186, 182, 393, 356, 633, 171, 164, 333, 202, 773, 755, 165, 197, 185, 129, 762);
 INSERT INTO `ascendant_skill` (`skill_id`, `kind`, `final_cap`, `sort`, `name`, `icon`, `achievement`) VALUES
 (44, 0, 400, 10, 'Axes', 'INV_Axe_01', 9750),
 (172, 0, 400, 11, 'Two-Handed Axes', 'INV_Axe_09', 9751),
@@ -87,10 +87,11 @@ INSERT INTO `ascendant_skill` (`skill_id`, `kind`, `final_cap`, `sort`, `name`, 
 (165, 2, 450, 66, 'Leatherworking', 'Trade_LeatherWorking', 9778),
 (197, 2, 450, 67, 'Tailoring', 'Trade_Tailoring', 9779),
 (185, 2, 450, 70, 'Cooking', 'INV_Misc_Food_15', 9780),
-(129, 2, 450, 71, 'First Aid', 'Spell_Holy_SealOfSacrifice', 9781);
+(129, 2, 450, 71, 'First Aid', 'Spell_Holy_SealOfSacrifice', 9781),
+(762, 3, 300, 80, 'Riding', 'Ability_Mount_RidingHorse', 9784);
 
 -- Every tree has the same nine slots. Damage numbers follow the plan's budget: about 6% in total for a full weapon tree.
-DELETE FROM `ascendant_node` WHERE `skill_id` IN (44, 172, 43, 55, 54, 160, 173, 473, 162, 229, 136, 45, 226, 46, 176, 228, 433, 186, 182, 393, 356, 633, 171, 164, 333, 202, 773, 755, 165, 197, 185, 129);
+DELETE FROM `ascendant_node` WHERE `skill_id` IN (44, 172, 43, 55, 54, 160, 173, 473, 162, 229, 136, 45, 226, 46, 176, 228, 433, 186, 182, 393, 356, 633, 171, 164, 333, 202, 773, 755, 165, 197, 185, 129, 762);
 INSERT INTO `ascendant_node` (`id`, `skill_id`, `slot`, `req_level`, `req_node`, `max_rank`, `cost`, `exclusive_group`,
     `effect_key`, `per_rank`, `base`, `param`, `name`, `description`, `icon`) VALUES
 (441, 44, 1, 3, 0, 3, 3, 0, 'execute', 1, 1, 20, 'Execute',
@@ -956,7 +957,34 @@ INSERT INTO `ascendant_node` (`id`, `skill_id`, `slot`, `req_level`, `req_node`,
     'Ability_Rogue_Rupture'),
 (1299, 129, 9, 75, 1297, 1, 8, 1, 'bandage_cooldown', 0, 20, 0, 'Second Bandage',
     'You can use a bandage on yourself again {a} seconds sooner.',
-    'Spell_Holy_Renew');
+    'Spell_Holy_Renew'),
+(7621, 762, 1, 3, 0, 3, 3, 0, 'ride_start', 5, 0, 8, 'Swift Start',
+    'Your mount runs {a}% faster on the ground for {p} seconds after you mount up.',
+    'Ability_Rogue_Sprint'),
+(7622, 762, 2, 3, 0, 5, 1, 0, 'ride_cast', 6, 0, 0, 'Quick Saddle',
+    'You mount up {a}% faster.',
+    'Ability_Mount_RidingHorse'),
+(7623, 762, 3, 5, 0, 5, 1, 0, 'ride_seat', 10, 0, 0, 'Steady Seat',
+    '{a}% chance to shrug off a daze while you ride.',
+    'Ability_Mount_Charger'),
+(7624, 762, 4, 10, 0, 3, 2, 0, 'ride_remount', 1, 0, 0, 'Working Saddle',
+    'You are back in the saddle as soon as you finish gathering. Rank 1: herbs. Rank 2: ore as well. Rank 3: skins as well.',
+    'INV_Misc_Bag_10'),
+(7625, 762, 5, 10, 0, 3, 1, 0, 'ride_fall', 5, 0, 0, 'Soft Landing',
+    'You can fall {a} yards farther without damage while you ride.',
+    'Spell_Magic_FeatherFall'),
+(7626, 762, 6, 20, 0, 3, 2, 0, 'ride_swim', 15, 0, 0, 'Strong Swimmer',
+    'You swim {a}% faster while you ride.',
+    'Ability_Druid_AquaticForm'),
+(7627, 762, 7, 20, 0, 3, 2, 0, 'xp_pct', 5, 0, 0, 'Wayfarer',
+    '+{a}% Ascendant XP in Riding, and bond XP for every mount you ride.',
+    'INV_Misc_Map_01'),
+(7628, 762, 8, 75, 7626, 1, 8, 1, 'ride_water', 0, 1, 0, 'Water Strider',
+    'Every mount you ride walks on water. Aquatic mounts still dive.',
+    'Spell_Frost_WindWalkOn'),
+(7629, 762, 9, 75, 7627, 1, 8, 1, 'ride_float', 0, 10, 0, 'Feather Dismount',
+    'When you dismount in the air you fall slowly for {a} seconds.',
+    'INV_Feather_01');
 
 DELETE FROM `ascendant_milestone` WHERE `level` IN (1, 3, 5, 10, 15, 20, 25, 30, 40, 50, 60, 75, 100, 250, 500, 1000);
 INSERT INTO `ascendant_milestone` (`level`, `points`, `text`, `reward`, `item`) VALUES

@@ -231,7 +231,7 @@ comments. Defaults:
 
 ```ini
 ManaSpeedFlying.Enable       = 1
-ManaSpeedFlying.ClimbSpeed   = 2.0    ; 200%
+ManaSpeedFlying.ClimbSpeed   = 2.2    ; 220%
 ManaSpeedFlying.LevelSpeed   = 3.2    ; 320%
 ManaSpeedFlying.DiveSpeed    = 6.0    ; 600%
 ManaSpeedFlying.BlendMs      = 5500   ; default blend, proportional to the span it covers
@@ -272,6 +272,18 @@ Talents.DiveAccrual        = 1.5 ; distance multiplier while diving
   stock 280% mount is `2.8`.
 - Only flying players are touched, and only the forward flight speed; ground speed, taxis and
   vehicles are left alone.
+
+### Riding ranks
+
+These values are what a mount without flight speed of its own reaches. The mount's flight aura raises them, and
+`mod-esteria-mounts` raises that aura with the riding rank, so faster mounts climb, dive and boost faster too:
+
+| Flight speed | Cruise | Climb | Dive | Boost ceiling |
+|---|---|---|---|---|
+| 280% Artisan | 3.8x | 2.2x | 6.0x | 12x |
+| 310% Master | 4.1x | 2.4x | 6.5x | 12.9x |
+| 380% Ascendant | 4.8x | 2.8x | 7.6x | 15.2x |
+| 420% Legendary | 5.2x | 3.0x | 8.2x | 16.4x |
 
 ### The button boost
 

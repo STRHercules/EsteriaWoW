@@ -1,0 +1,8 @@
+[worldserver]
+
+# Mount bonds, riding ranks and Riding Expertise (mod-esteria-mounts). 0 stops bond and Riding XP, the ranks above
+# Artisan and every riding effect, and keeps all data. Riding's own tree and XP rate belong to mod-esteria-ascendant.
+MountBonds.Enable = 1
+
+# Bond XP multiplier. At 1 a mount reaches the highest bond, level 30, after about 15 hours of riding it.
+MountBonds.XpRate = 1

@@ -13,7 +13,7 @@
 // The numbers of Ascendant Skills with no server types in them, so tests/test_ascendantrules.cpp can check them alone.
 namespace Ascendant
 {
-    enum Kind : uint8_t { KIND_WEAPON = 0, KIND_GATHERING = 1, KIND_CRAFTING = 2, MAX_KIND };
+    enum Kind : uint8_t { KIND_WEAPON = 0, KIND_GATHERING = 1, KIND_CRAFTING = 2, KIND_RIDING = 3, MAX_KIND };
 
     // What a node does. Names match ascendant_node.effect_key, in this order.
     enum Effect : uint8_t
@@ -33,6 +33,9 @@ namespace Ascendant
         TRANSMUTE_RARE, AURA_TIME, REPAIR_PCT, EXPLOSIVE_PCT,
         MASTERWORK, MASTERWORK_A, MASTERWORK_B, MASTERWORK_PLUS,
         BANDAGE_PCT, BANDAGE_OTHERS, BANDAGE_SELF, BANDAGE_CLEANSE, BANDAGE_COOLDOWN,
+        // carried out by mod-esteria-mounts, whose bond trees use them too
+        RIDE_START, RIDE_CAST, RIDE_SEAT, RIDE_FALL, RIDE_SWIM, RIDE_REMOUNT, RIDE_WATER, RIDE_BREATH, RIDE_FLOAT,
+        RIDE_FLOURISH,
         MAX_EFFECT
     };
 
@@ -57,7 +60,9 @@ namespace Ascendant
         "transmute_pct",
         "transmute_rare", "aura_time", "repair_pct", "explosive_pct",
         "masterwork", "masterwork_a", "masterwork_b", "masterwork_plus",
-        "bandage_pct", "bandage_others", "bandage_self", "bandage_cleanse", "bandage_cooldown"
+        "bandage_pct", "bandage_others", "bandage_self", "bandage_cleanse", "bandage_cooldown",
+        "ride_start", "ride_cast", "ride_seat", "ride_fall", "ride_swim", "ride_remount", "ride_water", "ride_breath",
+        "ride_float", "ride_flourish"
     };
 
     inline Effect EffectByName(std::string_view name)

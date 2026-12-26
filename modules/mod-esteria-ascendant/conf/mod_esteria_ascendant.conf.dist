@@ -13,6 +13,7 @@ Ascendant.YieldEffects.Enable = 1
 Ascendant.XpRate.Weapon = 1
 Ascendant.XpRate.Gather = 1
 Ascendant.XpRate.Craft = 1
+Ascendant.XpRate.Riding = 1
 
 # XP to go from level n to n+1 = Base * min(n, FlatAt) ^ Exponent. Levels are endless.
 Ascendant.Curve.Base = 100
@@ -35,5 +36,6 @@ Ascendant.RespecBaseGold = 10
 Ascendant.RespecMaxGold = 1000
 Ascendant.RespecDecayDays = 7
 
-# Legacy XP (mod-esteria-legacy) for every Ascendant level gained in a profession. Counts toward its daily cap.
+# Legacy XP (mod-esteria-legacy) for every Ascendant level gained in a profession or in Riding. Counts toward
+# its daily cap.
 Ascendant.LegacyXpPerLevel = 250

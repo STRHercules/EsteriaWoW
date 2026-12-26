@@ -13,6 +13,6 @@ Account.Achievements.Enable = 1
 Account.Achievements.Announce = 1
 
 # List of achievement IDs to exclude (comma-separated)
-# 9750-9783: Ascendant Skills, whose titles stay on the character that earned them
+# 9750-9784: Ascendant Skills, whose titles stay on the character that earned them
 
-Account.Achievements.Excluded = 9750,9751,9752,9753,9754,9755,9756,9757,9758,9759,9760,9761,9762,9763,9764,9765,9766,9767,9768,9769,9770,9771,9772,9773,9774,9775,9776,9777,9778,9779,9780,9781,9782,9783
+Account.Achievements.Excluded = 9750,9751,9752,9753,9754,9755,9756,9757,9758,9759,9760,9761,9762,9763,9764,9765,9766,9767,9768,9769,9770,9771,9772,9773,9774,9775,9776,9777,9778,9779,9780,9781,9782,9783,9784

@@ -23,7 +23,7 @@ MADE = {1, 3, 4, 5, 6, 7, 8, 100, 300, 701, 703, 705, 1600}
 
 
 def trees():
-    kinds = {int(i): int(kind) for i, kind in re.findall(r"^\((\d+), ([012]), \d+, \d+, '", SQL, re.M)}
+    kinds = {int(i): int(kind) for i, kind in re.findall(r"^\((\d+), ([0-3]), \d+, \d+, '", SQL, re.M)}
     rows = re.findall(r"^\((\d+), (\d+), (\d), (\d+), (\d+), (\d), (\d), (\d), '(\w+)', ([\d.]+), ([\d.]+), ([\d.]+), "
                       r"'(.*)',\n    '(.*)',\n    '(\w+)'\)", SQL, re.M)
     assert len(rows) == 9 * len(kinds), (len(rows), len(kinds))
@@ -81,20 +81,23 @@ def main():
         if kinds[skill] == 0 and skill != SHIELD:
             worst[skill] = max(damage(nodes, 8), damage(nodes, 9))
             assert worst[skill] <= BUDGET, (skill, round(worst[skill], 2))
-    assert len(kinds) == 32
+    assert len(kinds) == 33
+    for table in ('ascendant_skill', 'ascendant_node'):         # or the file fails when it is applied again
+        listed = re.search(rf'^DELETE FROM `{table}` WHERE `skill_id` IN \(([\d, ]+)\);', SQL, re.M)[1]
+        assert {int(i) for i in listed.split(',')} == set(kinds), table
     needed = {(s, n[1]) for s, nodes in all_trees.items() for n in nodes if n[1] in BONUS}
     given = {(int(s), key) for s, key in re.findall(r"^\((\d+), '(\w+)', \d+, [01], '", SQL, re.M)}
     assert needed == given, needed ^ given
     recognition = (HERE / 'data/sql/db-world/esteria_ascendant_recognition.sql').read_text(encoding='utf-8')
-    skills = {int(a) for a in re.findall(r"^\(\d+, [012], \d+, \d+, '.*?', '\w+', (\d+)\)", SQL, re.M)}
+    skills = {int(a) for a in re.findall(r"^\(\d+, [0-3], \d+, \d+, '.*?', '\w+', (\d+)\)", SQL, re.M)}
     made = {int(i) for i in re.findall(r'DELETE FROM `achievement_dbc` WHERE `ID` = (\d+);', recognition)}
     fixed = {int(i) for i in re.findall(r'ACHIEVEMENT_\w+ += (9\d+)', HEADER)}
     rewards = re.findall(r"^\((9\d+), (\d+), (\d+), 0, 0, '', '', 0\)", recognition, re.M)
     shared = (HERE.parent / 'mod-account-achievements/conf/mod_achievements.conf.dist').read_text(encoding='utf-8')
     excluded = re.search(r'^Account\.Achievements\.Excluded = ([\d,]+)$', shared, re.M)[1]
     assert made <= {int(i) for i in excluded.split(',')}, 'they stay on the character that earned them'
-    assert len(skills) == 32 and len(fixed) == 2 and made == skills | fixed, 'every achievement exists'
-    assert {int(r[0]) for r in rewards} == skills and len({r[1] for r in rewards}) == 32, 'one title per skill'
+    assert len(skills) == 33 and len(fixed) == 2 and made == skills | fixed, 'every achievement exists'
+    assert {int(r[0]) for r in rewards} == skills and len({r[1] for r in rewards}) == 33, 'one title per skill'
     caches = {int(i) for i in re.findall(r"^\((93\d+), 15, 0, -1, '", recognition, re.M)}
     milestones = SQL[SQL.index('INSERT INTO `ascendant_milestone`'):SQL.index('DELETE FROM `ascendant_bonus_item`')]
     given = {int(i) for i in re.findall(r', (93\d+)\)', milestones)}
