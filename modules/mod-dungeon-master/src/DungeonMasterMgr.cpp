@@ -267,6 +267,8 @@ void DungeonMasterMgr::LoadCreaturePools()
         "AND ct.name NOT LIKE '%Server%' "
         "AND ct.name NOT LIKE '%Quest%' "                              // quest scripted mobs
         "AND ct.name NOT LIKE '%zzOLD%' "
+        "AND NOT EXISTS (SELECT 1 FROM creature_template_model im WHERE im.CreatureID = ct.entry "
+        "AND im.CreatureDisplayID BETWEEN 4000000 AND 14999999) "      // imported Retail creatures stay on their continents
         // Exclude creatures whose display model has no geometry. A
         // creature_model_info row with BoundingRadius or CombatReach of 0 renders
         // as nothing client-side: the mob is targetable and fights back, but is
@@ -485,6 +487,7 @@ void DungeonMasterMgr::LoadRewardItems()
         "AND InventoryType NOT IN (18, 19, 24) "
         "AND class IN (2, 4) AND (Flags & 0x8) = 0 "
         "AND AllowableClass != 0 "
+        "AND displayid NOT BETWEEN 4000000 AND 14999999 "               // imported Retail items belong to their quests
         "AND RequiredReputationFaction = 0 "
         "AND RequiredHonorRank = 0 "
         "AND name NOT LIKE '%Test%' "
@@ -532,6 +535,7 @@ void DungeonMasterMgr::LoadLootPool()
         "AND class IN (0, 2, 4, 7, 15) "
         "AND (Flags & 0x8) = 0 "
         "AND AllowableClass != 0 "
+        "AND displayid NOT BETWEEN 4000000 AND 14999999 "               // imported Retail items belong to their quests
         "AND RequiredReputationFaction = 0 "
         "AND RequiredHonorRank = 0 "
         "AND (RequiredLevel > 0 OR class NOT IN (2, 4)) "               // equipment must have a required level

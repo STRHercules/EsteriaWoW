@@ -841,6 +841,10 @@ void AuctionHouseBot::PopulateItemCandidatesAndProportions()
             }
         }
 
+        // Imported Retail items come from their quests and creatures only
+        if (itr->second.DisplayInfoID >= 4000000 && itr->second.DisplayInfoID < 15000000)
+            continue;
+
         // Disabled items by Id
         if (DisabledItems.find(itr->second.ItemId) != DisabledItems.end())
         {
@@ -1720,6 +1724,10 @@ void AuctionHouseBot::AddNewAuctionBuyerBotBid(std::vector<Player*> AHBPlayers, 
                 LOG_ERROR("module", "AHBuyer: Item template {} for auction {} does not exist, skipping", auction->item_template, auction->Id);
             continue;
         }
+
+        // Imported Retail items carry Retail's prices: the bot must not turn them into gold
+        if (prototype->DisplayInfoID >= 4000000 && prototype->DisplayInfoID < 15000000)
+            continue;
 
         // Calculate a potential price for the item
         uint64 willingToSpendPerItemPrice = 0;
