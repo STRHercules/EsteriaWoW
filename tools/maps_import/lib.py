@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import ctypes as c
 import hashlib
+import os
 import shutil
 import struct
 import sys
@@ -21,7 +22,10 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "Tools"))
 import cars_mount_pack as cmp  # noqa: E402  (reuses the project's StormLib wrapper)
 
-STORM_DLL = Path(r"R:\Users\Zach\Documents\GitHub\wowdecomp\Tools\MountStudio\runtime\backend\StormLib.dll")
+# The DLL beside the client, or the one in a wowdecomp checkout next to this repo.
+_client = os.environ.get("ESTERIA_CLIENT")
+STORM_DLL = Path(_client, "StormLib.dll") if _client else \
+    REPO.parent / "wowdecomp/Tools/MountStudio/runtime/backend/StormLib.dll"
 _storm: cmp.Storm | None = None
 
 

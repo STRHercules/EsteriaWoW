@@ -15,6 +15,7 @@ seamless_ship_vehicles.sql before seamless_test_ship.sql and seamless_ships.sql.
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -26,7 +27,9 @@ sys.path.insert(0, str(REPO / "Tools" / "maps_import"))
 import lib  # noqa: E402
 
 RETIRED_MAP_ID = 1460  # first test map; its leftover server grids are removed on install
-CLIENT_DATA = Path(r"G:\3.3.5a - Dev\Data")
+if not os.environ.get("ESTERIA_CLIENT"):
+    raise SystemExit("Set ESTERIA_CLIENT to your Esteria client folder (the one holding StormLib.dll and Data)")
+CLIENT_DATA = Path(os.environ["ESTERIA_CLIENT"]) / "Data"
 # Highest name sorts first and wins (PatchFiles.cpp); 31 Z outranks every installed patch as of 2026-12-01.
 PATCH = CLIENT_DATA / ("Patch-" + "Z" * 31 + "SeamlessOcean.MPQ")
 CONTAINER = "housing-stage"

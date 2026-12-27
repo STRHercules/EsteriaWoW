@@ -2,28 +2,43 @@
 
 The server's extractors read 3.3.5a files, so their input is what the client itself makes of each place: wowdecomp's
 RetailAssetProbe --prepared-batch runs the client's own Retail adapter (CascSource places registry, PrepareAdt,
-ShiftAdt, PrepareModel, PrepareWmo*) over the local Retail install and writes the tiles, models and buildings the
-client would get. Nothing here is shipped to players; the client keeps reading Retail. Forever places (Zephras Isle)
-go through the same adapter with a Forever source (--prepared-batch ... forever), their float masks included, so the
-grids get the island's holes and the ocean under it.
+ShiftAdt, PrepareModel, PrepareWmo*) and writes the tiles, models and buildings the client would get. The originals
+come from the client's own packed MPQs, offline. Forever places (Zephras Isle) go through the same adapter with a
+Forever source (--prepared-batch ... forever), their float masks included, so the grids get the island's holes and the
+ocean under it. Setup and the full walkthrough: docs/server-install.md, "Great Sea terrain".
 
-  python place_server.py export <work dir>    # prepared tiles + models per sea, from the local Retail install
+  python place_server.py export <work dir> [<map>:<x>,<y> ...]   # prepared tiles + models per sea (or just these tiles)
+  python place_server.py extract <work dir> [no-pathing]   # server maps/vmaps/mmaps per sea
+  python place_server.py ocean <work dir> [<map> ...]   # open-sea grids, from the client's own sea maps
+  python place_server.py install <work dir>   # into the server's data volume; ocean grids first, places over them
+  python place_server.py refresh <work dir>   # after a Zephras mask change: its tiles only, reusing the last extract
+
+Environment:
+  ESTERIA_CLIENT        client folder (StormLib.dll, Data); only read
+  ESTERIA_PROBE         RetailAssetProbe.exe, built from wowdecomp
+  ESTERIA_TOOLS_IMAGE   Docker image the extractors run in (default: compose.server.yml's esteria/server:local)
+  ESTERIA_TOOLS_BIN     folder with Linux builds of the extractors, instead of the image's own
+  ESTERIA_DATA_VOLUME   install only: the server's data volume
+Only to add places the client does not pack yet:
+  ESTERIA_RETAIL        local Retail install to read instead of the client's MPQs
+  ESTERIA_SEA_WORK      folder with draenor/places-garrisons.csv, zephras/sink/zephras.mask and the Forever caches
+  ESTERIA_CASC_KEYS     CASC key file
   python place_server.py pack-forever <work dir>   # after export: Zephras's Forever originals as our own MPQ
   python place_server.py forever-maps <work dir>   # Zephras's minimaps, chunk areas, area names (make_place_maps.py)
-  python place_server.py extract <work dir> [no-pathing]   # server maps/vmaps/mmaps per sea (docker housing-build:base)
-  python place_server.py refresh <work dir>   # after a Zephras mask change: its tiles only, reusing the last extract
-  python place_server.py install <work dir>   # into Live; a sea built without pathing keeps Live's
 
-<work>/<map>/out/{maps,vmaps,mmaps} is what goes into the server's data volume (the sea maps had no vmaps/mmaps).
+<work>/<map>/out/{maps,vmaps,mmaps} and <work>/ocean/<map>/out/maps are what goes into the server's data volume.
 Run make_ocean_maps.py install again and the place grids are gone: it rewrites every grid of a sea.
 """
 from __future__ import annotations
 
 import json
+import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
+import tarfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -32,25 +47,31 @@ import make_ocean_maps as mo  # noqa: E402
 from make_places import ALL, FOREVER, rects, rows  # noqa: E402
 from make_test_map import CLIENT_DATA, lib  # noqa: E402
 
-PROBE = Path(r"R:\Users\Zach\Documents\GitHub\wowdecomp\build\retail-satchel\Release\RetailAssetProbe.exe")
-PLACES_CSV = Path(r"G:\RetroportWork\great-sea\draenor\places-garrisons.csv")  # every place + Draenor (151-row world)
-FOREVER_MASK = Path(r"G:\RetroportWork\great-sea\zephras\sink\zephras.mask")  # make_float_mask.py (sunk, 2026-12-14)
+RETAIL = os.environ.get("ESTERIA_RETAIL")
+SEA_WORK = Path(os.environ.get("ESTERIA_SEA_WORK", ""))
+CASC_KEYS = os.environ.get("ESTERIA_CASC_KEYS", "")
+if RETAIL and not (os.environ.get("ESTERIA_SEA_WORK") and CASC_KEYS):
+    raise SystemExit("ESTERIA_RETAIL also needs ESTERIA_SEA_WORK and ESTERIA_CASC_KEYS")
+PLACES_CSV = SEA_WORK / "draenor/places-garrisons.csv"  # every place + Draenor (151-row world)
+FOREVER_MASK = SEA_WORK / "zephras/sink/zephras.mask"  # make_float_mask.py (sunk, 2026-12-14)
 # Forever is read from the local install (user, 2026-12-13: no CASC downloads for map data; the live build 1.60.1.71346,
 # because the old beta pin's CDN no longer serves Zephras's core tiles). The client's ForeverCasc.ini must name the same
 # product and build, or it won't find the packed originals. Its own decoded cache, never the client's.
 FOREVER_PRODUCT, FOREVER_BUILD = "wowf", "c92e92629e8cc3b3e5c28db0b6429cc4"
-FOREVER_CASC = f"mode=local\npath=T:/World of Warcraft\nproduct={FOREVER_PRODUCT}\nregion=us\nbuild={FOREVER_BUILD}\n" \
-               "locale=2\nkeys=C:/Users/Zach/.cache/wotlkconv/WoW.txt\n"
-# The install streams: files the game never needed are not on T:. Those come once, at build time, from the CDN at the
+FOREVER_CASC = f"mode=local\npath={RETAIL}\nproduct={FOREVER_PRODUCT}\nregion=us\nbuild={FOREVER_BUILD}\n" \
+               f"locale=2\nkeys={CASC_KEYS}\n"
+# The install streams: files the game never needed are not in it. Those come once, at build time, from the CDN at the
 # same build into the same decoded cache, and ship in the MPQ like the rest.
 FOREVER_ONLINE = f"mode=online\nproduct={FOREVER_PRODUCT}\nregion=us\nbuild={FOREVER_BUILD}\n" \
                  "cdn=7fb9853baf594337cef6b5ef7b101d91\nversion=1.60.1.71346\nlocale=2\n" \
-                 "keys=C:/Users/Zach/.cache/wotlkconv/WoW.txt\npath=G:/RetroportWork/great-sea/forever-cdn\n"
-FOREVER_CACHE = Path(r"G:\RetroportWork\great-sea\forever-local-decoded")
+                 f"keys={CASC_KEYS}\npath={(SEA_WORK / 'forever-cdn').as_posix()}\n"
+FOREVER_CACHE = SEA_WORK / "forever-local-decoded"
 # Sorts with the SeamlessPlaces patches (same Z run); holds originals only, so order against them does not matter.
 FOREVER_PATCH = "Patch-" + "Z" * 31 + "SeamlessZephras.MPQ"
 FOREVER_REF = re.compile(rb"forever[\\/](\d+)\.([a-z0-9]{2,4})", re.I)
-BIN = Path(r"G:\housing-build\seamless-islands\bin")  # the server's map_extractor, vmap4_*, mmaps_generator
+TOOLS_IMAGE = os.environ.get("ESTERIA_TOOLS_IMAGE", "esteria/server:local")
+TOOLS_BIN = os.environ.get("ESTERIA_TOOLS_BIN")  # map_extractor, vmap4_*, mmaps_generator
+THREADS = min(16, os.cpu_count() or 1)
 
 
 def place_tiles(places=None) -> dict[int, list[tuple[int, int]]]:
@@ -82,12 +103,27 @@ def write_island_tiles(_work: Path) -> None:
     print(len(tiles), "island tiles")
 
 
-def live_vmap_tiles(map_id: int) -> set[tuple[int, int]]:
-    """Tiles of `map_id` the server already has collision for (the West Sea's five islands): a map's collision is
-    one tree, so its extraction must include them again."""
-    out = subprocess.run(["docker", "run", "--rm", "-v", "esteriawow_ac-client-data:/data:ro", "alpine", "sh", "-c",
-                          f"ls /data/vmaps | grep '^{map_id}_'"], capture_output=True, text=True).stdout
-    return {(int(n[5:7]), int(n[8:10])) for n in out.split()}
+def packed_ini(work: Path, forever: bool) -> Path:
+    """The client's own ini (build, places registry, float masks) turned offline: with mode=files and a path inside Data
+    the probe reads the originals from the client's MPQs only, never a CDN, and writes nothing to the client."""
+    if "data" in (p.lower() for p in work.resolve().parts):
+        raise SystemExit("The work folder must not be inside a folder named Data: the probe would look for MPQs there")
+    source = CLIENT_DATA / "Retail" / ("ForeverCasc.ini" if forever else "RetailCasc.ini")
+    ini = dict(ln.strip().split("=", 1) for ln in source.read_text(encoding="utf-8").splitlines() if "=" in ln)
+    if "places" not in ini:
+        raise SystemExit(f"{source} has no places registry: update the client first")
+    csv = work / ("forever-places.csv" if forever else "places.csv")
+    lines = []
+    for ln in (source.parent / ini["places"]).read_text(encoding="utf-8").splitlines():
+        f = ln.split(";")
+        if len(f) == 10:  # the float mask, relative to the client's ini
+            f[9] = (source.parent / f[9].strip()).resolve().as_posix()
+        lines.append(";".join(f) + "\n")
+    csv.write_text("".join(lines), encoding="utf-8")
+    out = work / source.name
+    out.write_text("mode=files\n" + "".join(f"{k}={ini[k]}\n" for k in ("product", "build", "locale"))
+                   + f"path={CLIENT_DATA.resolve().as_posix()}\nplaces={csv.name}\n", encoding="utf-8")
+    return out
 
 
 def probe(work: Path, names: list[str], into: Path, forever: bool = False) -> None:
@@ -95,9 +131,14 @@ def probe(work: Path, names: list[str], into: Path, forever: bool = False) -> No
         names = [n for n in names if n.lower().startswith(("forever", "world\\maps\\"))]  # 3.3.5 models: our MPQs
     if not names:
         return
+    exe = os.environ.get("ESTERIA_PROBE")
+    if not exe or not Path(exe).is_file():
+        raise SystemExit("Set ESTERIA_PROBE to RetailAssetProbe.exe (docs/server-install.md, Great Sea terrain)")
     lst = work / "names.txt"
     lst.write_text("\n".join(names) + "\n", encoding="utf-8")
-    if forever:
+    if not RETAIL:
+        ini = packed_ini(work, forever)
+    elif forever:
         csv = work / "forever-places.csv"
         csv.write_text("".join(r.split("  #")[0] + "\n" for r in rows(None, FOREVER, FOREVER_MASK.as_posix())),
                        encoding="utf-8")
@@ -107,16 +148,18 @@ def probe(work: Path, names: list[str], into: Path, forever: bool = False) -> No
         (work / "ForeverCdn.ini").write_text(FOREVER_ONLINE + tail, encoding="utf-8")
     else:
         ini = work / "RetailLocal.ini"
-        ini.write_text(f"mode=local\npath=T:/World of Warcraft\nproduct=wow\nregion=us\nplaces={PLACES_CSV}\n",
+        ini.write_text(f"mode=local\npath={RETAIL}\nproduct=wow\nregion=us\nplaces={PLACES_CSV}\n",
                        encoding="utf-8")
-    args = [str(PROBE), str(ini), "--prepared-batch", str(lst), str(into)] + (["forever"] if forever else [])
+    args = [exe, str(ini), "--prepared-batch", str(lst), str(into)] + (["forever"] if forever else [])
     run = subprocess.run(args, capture_output=True, text=True)
     failed = [ln for ln in run.stdout.splitlines() if ln.startswith("fail")]
-    if forever and failed:
+    if run.returncode and not failed:  # it never got to the list
+        raise SystemExit(f"RetailAssetProbe: {run.stderr.strip() or run.returncode}")
+    if RETAIL and forever and failed:
         lst.write_text("".join(ln[5:].split(": ")[0] + "\n" for ln in failed), encoding="utf-8")
         args[1] = str(work / "ForeverCdn.ini")
         run = subprocess.run(args, capture_output=True, text=True)
-        print(f"  {len(failed)} not on T:, from the CDN at the same build")
+        print(f"  {len(failed)} not in the install, from the CDN at the same build")
         failed = [ln for ln in run.stdout.splitlines() if ln.startswith("fail")]
     print(f"  {len(names) - len(failed)} of {len(names)} prepared" + (f"; e.g. {failed[0][:160]}" if failed else ""))
 
@@ -125,13 +168,22 @@ def strings(b: bytes) -> list[str]:
     return [s.decode("latin-1") for s in b.split(b"\0") if s]
 
 
-def export(work: Path) -> None:
-    forever_tiles = place_tiles(FOREVER)
-    for map_id, tiles in sorted(place_tiles().items()):
+def export(work: Path, *only: str) -> None:
+    work.mkdir(parents=True, exist_ok=True)
+    forever_tiles, wanted = place_tiles(FOREVER), place_tiles()
+    if only:
+        picked = {(int(m), tuple(map(int, t.split(",")))) for m, t in (a.split(":") for a in only)}
+        unknown = picked - {(m, t) for m, ts in wanted.items() for t in ts}
+        if unknown:
+            raise SystemExit(f"not place tiles: {sorted(unknown)}")
+        wanted = {m: [t for t in ts if (m, t) in picked] for m, ts in wanted.items()}
+    for map_id, tiles in sorted(wanted.items()):
         own = set(forever_tiles.get(map_id, []))
-        for forever, part in ((False, [t for t in tiles if t not in own]), (True, sorted(own))):
+        for forever, part in ((False, [t for t in tiles if t not in own]), (True, [t for t in tiles if t in own])):
             if part:
                 export_part(work, map_id, part, forever)
+    if not only:  # the West Sea holds no place, only its islands: extract adds them from the client
+        (work / str(mo.SEAS[0].map_id) / "files").mkdir(parents=True, exist_ok=True)
 
 
 def export_part(work: Path, map_id: int, tiles: list[tuple[int, int]], forever: bool) -> None:
@@ -174,10 +226,87 @@ def export_part(work: Path, map_id: int, tiles: list[tuple[int, int]], forever: 
             probe(work, new, into, forever)
 
 
+def pack_input(base: Path, sea, cf, terrain: dict[str, bytes], models: dict[str, bytes]) -> int:
+    """<base>/in: a minimal 3.3.5a client holding only `sea`, with exactly the tiles in `terrain`. Returns the count."""
+    storm = lib.storm()
+    cells = {tuple(map(int, Path(n).stem.split("_")[-2:])) for n in terrain}
+    wdt = bytearray(cf.read(sea.folder(sea.directory) + ".wdt"))
+    at = mo.main_offset(bytes(wdt))
+    for y in range(64):
+        for x in range(64):
+            struct.pack_into("<I", wdt, at + (y * 64 + x) * 8, int((x, y) in cells))
+    terrain[sea.folder(sea.directory).lower() + ".wdt"] = bytes(wdt)
+    dbcs = {}
+    for n in ("Map", "GameObjectDisplayInfo", "LiquidType", "AreaTable"):
+        db = lib.Dbc(cf.read(f"DBFilesClient\\{n}.dbc"))
+        if n == "Map":
+            db.rows = [r for r in db.rows if r[0] == sea.map_id]
+        elif n == "GameObjectDisplayInfo":
+            db.rows = db.rows[:1]
+        dbcs[f"DBFilesClient\\{n}.dbc"] = db.to_bytes()
+    dbcs["component.wow-enUS.txt"] = b'<componentinfo version="12340"/>'
+    data = base / "in/Data"
+    (data / "enUS").mkdir(parents=True, exist_ok=True)
+    for path, content in ((data / "enUS/locale-enUS.MPQ", dbcs), (data / "enUS/patch-enUS.MPQ", dbcs),
+                          (data / "patch-4.MPQ", terrain), (data / "patch-6.MPQ", models)):
+        path.unlink(missing_ok=True)
+        storm.create_archive(path, content, compress=True)
+    return len(cells)
+
+
+def run_tools(base: Path, script: str) -> None:
+    """Runs `script` in the extractors' image: <base> at /w, $B their folder, output in <base>/extract.log."""
+    mount = ["-v", f"{Path(TOOLS_BIN).resolve().as_posix()}:/b:ro"] if TOOLS_BIN else []
+    tools = "/b" if TOOLS_BIN else "/azerothcore/env/dist/bin"
+    with open(base / "extract.log", "w", encoding="utf-8") as log:
+        if subprocess.run(["docker", "run", "--rm", "-i", "-v", f"{base.resolve().as_posix()}:/w", *mount,
+                           "-e", f"B={tools}", "--entrypoint", "bash", TOOLS_IMAGE],
+                          input=script.encode(), stdout=log, stderr=subprocess.STDOUT).returncode:
+            raise SystemExit(f"extractors failed, see {base / 'extract.log'}")
+    print("  " + ", ".join(f"{d.name} {len(list(d.iterdir()))}" for d in sorted((base / "out").iterdir())
+                           if d.name in ("maps", "vmaps", "mmaps")))
+
+
+def ocean(work: Path, *only: str) -> None:
+    """Every grid of the seas (generated ocean, copied coasts, the West Sea's islands) from the client's own sea maps,
+    so a server needs neither make_ocean_maps.py's client patches nor its world DB. The places are flat ocean here:
+    install puts their grids over these. The extractor cuts everything below -500 yards, so the few deeper grids are
+    rebuilt from the same client tiles afterwards (restore_deep_water.py, needs numpy)."""
+    import restore_deep_water
+    done = []
+    cf = lib.ClientFiles(CLIENT_DATA, HERE).open()
+    for sea in mo.SEAS:
+        if only and str(sea.map_id) not in only:
+            continue
+        base = work / "ocean" / str(sea.map_id)
+        name = sea.folder(sea.directory)
+        terrain = {f"{name}_{x}_{y}.adt".lower(): cf.read(f"{name}_{x}_{y}.adt")
+                   for x, y in sorted(mo.parent_tiles(cf.read(name + ".wdt")))}
+        missing = [n for n, adt in terrain.items() if not adt]
+        if missing:
+            raise SystemExit(f"{len(missing)} tiles of {sea.directory} are not in the client, e.g. {missing[0]}")
+        print(f"{sea.directory}: {pack_input(base, sea, cf, terrain, {})} tiles; running map_extractor")
+        run_tools(base, "set -e\ncd /w; rm -rf out; mkdir out; cd out\n$B/map_extractor -i /w/in -o . -e 1\n")
+        done.append(base / "out/maps")
+    if not done:
+        raise SystemExit("no such sea map")
+    clipped, deep = work / "ocean/clipped.tar", work / "ocean/deep"
+    shutil.rmtree(deep, ignore_errors=True)
+    with tarfile.open(clipped, "w") as tar:
+        for maps in done:
+            for f in sorted(maps.iterdir()):
+                tar.add(f, f.name)
+    restore_deep_water.rebuild(clipped, deep)
+    clipped.unlink()
+    restored = sorted(deep.iterdir())
+    for f in restored:
+        shutil.copyfile(f, work / "ocean" / f.name[:4] / "out/maps" / f.name)
+    print(f"{len(restored)} grids restored below -500 yards")
+
+
 def extract(work: Path, pathing: bool = True) -> None:
     cf = lib.ClientFiles(CLIENT_DATA, HERE).open()
-    storm = lib.storm()
-    for map_id, tiles in sorted(place_tiles().items()):
+    for map_id in sorted({*place_tiles(), mo.SEAS[0].map_id}):
         sea = next(s for s in mo.SEAS if s.map_id == map_id)
         base, files = work / str(map_id), work / str(map_id) / "files"
         if not files.is_dir():
@@ -215,43 +344,17 @@ def extract(work: Path, pathing: bool = True) -> None:
                         if m not in models and not m.startswith(("retail\\", "forever\\")):
                             models[m] = cf.read(m) or b""
         models = {k: v for k, v in models.items() if v}
-        cells = {tuple(map(int, Path(n).stem.split("_")[-2:])) for n in terrain}
-        wdt = bytearray(cf.read(sea.folder(sea.directory) + ".wdt"))
-        at = mo.main_offset(bytes(wdt))
-        for y in range(64):
-            for x in range(64):
-                struct.pack_into("<I", wdt, at + (y * 64 + x) * 8, int((x, y) in cells))
-        terrain[sea.folder(sea.directory).lower() + ".wdt"] = bytes(wdt)
-        dbcs = {}
-        for n in ("Map", "GameObjectDisplayInfo", "LiquidType", "AreaTable"):
-            db = lib.Dbc(cf.read(f"DBFilesClient\\{n}.dbc"))
-            if n == "Map":
-                db.rows = [r for r in db.rows if r[0] == map_id]
-            elif n == "GameObjectDisplayInfo":
-                db.rows = db.rows[:1]
-            dbcs[f"DBFilesClient\\{n}.dbc"] = db.to_bytes()
-        dbcs["component.wow-enUS.txt"] = b'<componentinfo version="12340"/>'
-        data = base / "in/Data"
-        (data / "enUS").mkdir(parents=True, exist_ok=True)
-        for path, content in ((data / "enUS/locale-enUS.MPQ", dbcs), (data / "enUS/patch-enUS.MPQ", dbcs),
-                              (data / "patch-4.MPQ", terrain), (data / "patch-6.MPQ", models)):
-            path.unlink(missing_ok=True)
-            storm.create_archive(path, content, compress=True)
+        cells = pack_input(base, sea, cf, terrain, models)
         (base / "mmaps-config.yaml").write_bytes((HERE.parents[2] / "src/tools/mmaps_generator/mmaps-config.yaml").read_bytes())
-        print(f"{sea.directory}: {len(cells)} tiles, {len(models)} model files; running extractors")
+        print(f"{sea.directory}: {cells} tiles, {len(models)} model files; running extractors")
         script = f"""set -e
 cd /w; rm -rf out; mkdir -p out/vmaps out/mmaps; cd out
-/b/map_extractor -i /w/in -o . -e 1
-/b/vmap4_extractor -d /w/in/Data
-/b/vmap4_assembler Buildings vmaps
-{f"/b/mmaps_generator {map_id} --threads 16 --silent --config /w/mmaps-config.yaml" if pathing else ""}
+$B/map_extractor -i /w/in -o . -e 1
+$B/vmap4_extractor -d /w/in/Data
+$B/vmap4_assembler Buildings vmaps
+{f"$B/mmaps_generator {map_id} --threads {THREADS} --silent --config /w/mmaps-config.yaml" if pathing else ""}
 """
-        with open(base / "extract.log", "w", encoding="utf-8") as log:
-            subprocess.run(["docker", "run", "--rm", "-i", "-v", f"{base.resolve().as_posix()}:/w", "-v",
-                            f"{BIN.as_posix()}:/b:ro", "--entrypoint", "bash", "housing-build:base"],
-                           input=script.encode(), stdout=log, stderr=subprocess.STDOUT, check=True)
-        out = base / "out"
-        print(f"  " + ", ".join(f"{d} {len(list((out / d).iterdir()))}" for d in ("maps", "vmaps", "mmaps")))
+        run_tools(base, script)
 
 
 def refresh(work: Path) -> None:
@@ -275,23 +378,26 @@ def refresh(work: Path) -> None:
         print(f"{sea.directory}: {len(names)} Forever tiles; running extractors")
         script = """set -e
 cd /w/out; rm -rf maps vmaps; rm -f Buildings/dir Buildings/dir_bin; mkdir -p vmaps mmaps
-/b/map_extractor -i /w/in -o . -e 1 > map_extractor.log 2>&1 &
-/b/vmap4_extractor -d /w/in/Data
+$B/map_extractor -i /w/in -o . -e 1 > map_extractor.log 2>&1 &
+$B/vmap4_extractor -d /w/in/Data
 wait $!
-/b/vmap4_assembler Buildings vmaps
+$B/vmap4_assembler Buildings vmaps
 """  # the two extractors write different folders, so they run side by side
-        with open(base / "extract.log", "w", encoding="utf-8") as log:
-            subprocess.run(["docker", "run", "--rm", "-i", "-v", f"{base.resolve().as_posix()}:/w", "-v",
-                            f"{BIN.as_posix()}:/b:ro", "--entrypoint", "bash", "housing-build:base"],
-                           input=script.encode(), stdout=log, stderr=subprocess.STDOUT, check=True)
-        out = base / "out"
-        print(f"  " + ", ".join(f"{d} {len(list((out / d).iterdir()))}" for d in ("maps", "vmaps", "mmaps")))
+        run_tools(base, script)
 
 
 def install(work: Path) -> None:
-    """Into Live's data volume (written through a throwaway container: the server mounts it read-only): each sea's
-    grids (overwritten), its collision and pathing (the sea's old ones removed first) and collision models Live lacks.
-    Run after make_ocean_maps.py install, which resets every sea grid. Restart the world server afterwards."""
+    """Into the server's data volume (written through a throwaway container: the server mounts it read-only): the
+    open-sea grids if `ocean` made them, then each sea's place grids over them, its collision and pathing (the sea's
+    old ones removed first) and collision models the volume lacks. A sea built without pathing keeps the volume's. Run after
+    make_ocean_maps.py install, which resets every sea grid. Restart the world server afterwards."""
+    volume = os.environ.get("ESTERIA_DATA_VOLUME")
+    if not volume or subprocess.run(["docker", "volume", "inspect", volume], capture_output=True).returncode:
+        raise SystemExit("Set ESTERIA_DATA_VOLUME to the server's existing data volume (docker volume ls)")
+    for base in sorted(work.glob("ocean/*/out/maps")):
+        subprocess.run(["docker", "run", "--rm", "-v", f"{volume}:/data", "-v", f"{base.resolve().as_posix()}:/w:ro",
+                        "alpine", "sh", "-c", "cp /w/*.map /data/maps/ && echo ocean: $(ls /w | wc -l) grids"],
+                       check=True)
     for base in sorted(d for d in work.iterdir() if d.name.isdigit() and (d / "out/maps").is_dir()):
         m = base.name
         script = f"""set -e
@@ -303,7 +409,7 @@ cp vmaps/{m}.vmtree vmaps/{m}_*.vmtile /data/vmaps/
 new=0; for f in vmaps/*.vmo; do b=$(basename "$f"); [ -e "/data/vmaps/$b" ] || {{ cp "$f" /data/vmaps/; new=$((new+1)); }}; done
 echo "{m}: maps $(ls maps | wc -l), vmtiles $(ls vmaps/{m}_*.vmtile | wc -l), new models $new, mmtiles $(ls mmaps | grep -c mmtile)"
 """
-        subprocess.run(["docker", "run", "--rm", "-i", "-v", "esteriawow_ac-client-data:/data", "-v",
+        subprocess.run(["docker", "run", "--rm", "-i", "-v", f"{volume}:/data", "-v",
                         f"{base.resolve().as_posix()}:/w:ro", "alpine", "sh"], input=script.encode(), check=True)
 
 
@@ -339,18 +445,18 @@ def pack_forever(work: Path) -> None:
     print(f"{out}: {len(files)} originals, {sum(map(len, files.values())) / 1e6:.0f} MB raw, {size / 1e6:.0f} MB packed")
 
 
-FOREVER_MAPS = Path(r"G:\RetroportWork\great-sea\zephras\maps")  # read by make_place_maps.py
+FOREVER_MAPS = SEA_WORK / "zephras/maps"  # read by make_place_maps.py
 
 
 def forever_file(work: Path, fdid: int, table: bool = False) -> bytes:
-    """One Forever original (a table read leniently, as the client does), from T: or, if T: lacks it, the CDN."""
+    """One Forever original (a table read leniently, as the client does), from the install or else the CDN."""
     out = work / "originals" / f"{fdid}.bin"
     if not out.exists():
         out.parent.mkdir(parents=True, exist_ok=True)
         for ini, text in (("ForeverT.ini", FOREVER_CASC), ("ForeverCdnOnly.ini", FOREVER_ONLINE)):
             (work / ini).write_text(text + f"cache={FOREVER_CACHE.as_posix()}\n", encoding="utf-8")
             mode = "--extract-table" if table else "--extract"
-            if subprocess.run([str(PROBE), str(work / ini), f"forever/{fdid}.{'db2' if table else 'bin'}", mode,
+            if subprocess.run([os.environ["ESTERIA_PROBE"], str(work / ini), f"forever/{fdid}.{'db2' if table else 'bin'}", mode,
                                str(out)], capture_output=True).returncode == 0:
                 break
     return out.read_bytes()
@@ -424,12 +530,16 @@ def forever_maps(work: Path) -> None:
 
 
 def main() -> None:
-    steps = {"export": export, "pack-forever": pack_forever, "forever-maps": forever_maps, "extract": extract, "refresh": refresh, "islands": write_island_tiles, "install": install}
-    if len(sys.argv) not in (3, 4) or sys.argv[1] not in steps:
+    steps = {"export": export, "pack-forever": pack_forever, "forever-maps": forever_maps, "extract": extract,
+             "ocean": ocean, "refresh": refresh, "islands": write_island_tiles, "install": install}
+    step, extra = sys.argv[1] if len(sys.argv) > 2 else "", sys.argv[3:]
+    if step not in steps or extra and step not in ("export", "ocean") and (step, extra) != ("extract", ["no-pathing"]):
         raise SystemExit(__doc__)
-    if sys.argv[1:2] == ["extract"] and sys.argv[3:] == ["no-pathing"]:  # players don't need it; creatures do
-        return extract(Path(sys.argv[2]), pathing=False)
-    steps[sys.argv[1]](Path(sys.argv[2]))
+    if step in ("pack-forever", "forever-maps") and not RETAIL:
+        raise SystemExit(f"{step} reads a Retail install: set ESTERIA_RETAIL")
+    if step == "extract":  # players don't need pathing; creatures do
+        return extract(Path(sys.argv[2]), pathing=not extra)
+    steps[step](Path(sys.argv[2]), *extra)
 
 
 if __name__ == "__main__":

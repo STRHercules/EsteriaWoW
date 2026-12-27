@@ -146,6 +146,78 @@ docker compose --env-file .env.server -f compose.server.yml run --rm data-init
 For an offline terrain download, `prepare_data.py` also accepts `--base-archive`
 pointing to the exact official v20.0 `Data.zip`; the same checksum is required.
 
+## Great Sea terrain
+
+The stock terrain package has no maps for the ten sea maps (`1461-1468`, `1470`, `1471`) or the landmasses in
+them (Pandaria, Broken Isles, Zandalar, Draenor, Zephras Isle and the rest). Without them the world still starts,
+but creatures there have no ground, collision or pathing. You build them from your own Esteria client, which already
+holds the original terrain in its `SeamlessPlaces` and `SeamlessZephras` MPQs. No Retail install or download is
+needed, and the client is only read. Never share the resulting files: they are made from game data.
+
+This part runs on Windows and needs Python 3.11 or newer with NumPy (`python -m pip install numpy`), Docker Desktop,
+Visual Studio 2022 with the C++ workload, CMake, and an up-to-date Esteria client.
+
+1. Build the converter from the public client source, in a folder next to this repository:
+
+   ```powershell
+   git clone --branch Esteria https://github.com/STRHercules/wowdecomp.git
+   cmake -S wowdecomp -B wowdecomp/build/probe -G "Visual Studio 17 2022" -A x64 -DWOWDECOMP_RETAIL_ASSETS=ON
+   cmake --build wowdecomp/build/probe --config Release --target RetailAssetProbe --parallel
+   ```
+
+2. The extractors (`map_extractor`, `vmap4_extractor`, `vmap4_assembler`, `mmaps_generator`) are already in the
+   `esteria/server:local` image from the first installation. If you skipped that, or the source changed since, build it:
+
+   ```powershell
+   docker compose --env-file .env.server -f compose.server.yml build db-import
+   ```
+
+3. From this repository's root, name your client, the converter and a work folder. The work folder must be new, on a
+   drive with plenty of space, and not inside a folder called `Data`:
+
+   ```powershell
+   $env:ESTERIA_CLIENT = "D:\Games\Esteria"   # holds StormLib.dll and Data
+   $env:ESTERIA_PROBE = "..\wowdecomp\build\probe\Release\RetailAssetProbe.exe"
+   $work = "D:\sea-terrain"
+   $tool = "modules/mod-seamless-ocean/tools/place_server.py"
+   ```
+
+4. Try one Pandaria tile and one Zephras tile first, in a folder of their own:
+
+   ```powershell
+   python $tool export "$work-trial" 1468:38,13 1466:13,17
+   python $tool extract "$work-trial"
+   ```
+
+   `$work-trial\1468\out` and `$work-trial\1466\out` should each hold one `.map`, a `.vmtree` with one `.vmtile`,
+   and one `.mmtile`. Do not install the trial folder.
+
+5. Build everything. Expect this to run for hours, most of it pathing:
+
+   ```powershell
+   python $tool ocean $work     # open-sea grids, from the client's own sea maps
+   python $tool export $work    # landmass tiles, models and buildings
+   python $tool extract $work   # landmass and West Sea island maps, vmaps and mmaps
+   ```
+
+   Pathing uses `src/tools/mmaps_generator/mmaps-config.yaml` from your checkout. Use the current one from `main`: it
+   relaxes the tiles that are too dense for one navigation tile. If a tile still fails, its number and the error are in
+   `$work\<map>\extract.log`. Known: 14 dense tiles of the West Sea islands (map 1461) report `Too many vertices` and
+   get no pathing. `extract $work no-pathing` skips pathing.
+
+6. Stop the world server, back up the data volume, and install. The volume is named after the Compose project
+   (`docker volume ls`); with the defaults:
+
+   ```powershell
+   docker compose --env-file .env.server -f compose.server.yml stop worldserver
+   $env:ESTERIA_DATA_VOLUME = "esteria_server-data-20261117"
+   python $tool install $work
+   docker compose --env-file .env.server -f compose.server.yml up -d --no-build
+   ```
+
+   `install` writes the open-sea grids first and the landmasses over them, so keep both in the same work folder. Run it
+   again after an update that moves the server to a new data volume. Rebuild after a client update that changes places.
+
 ## Updating and stopping
 
 Back up the database volume before updating. Do not point this fresh-install
