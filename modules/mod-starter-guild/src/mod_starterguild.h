@@ -75,6 +75,7 @@ public:
     void OnPlayerLevelChanged(Player* player, uint8 previousLevel) override;
 
     static void AddPlayerToGuild(Player* player);
+    static void AddBotToGuild(Player* bot);
 };
 
 void AddStarterGuildScripts()

@@ -166,7 +166,12 @@ PlayerbotSecurityLevel PlayerbotSecurity::LevelFor(Player* from, DenyReason* rea
     if (reason)
         *reason = PLAYERBOT_DENY_NOT_YOURS;
 
-    return PLAYERBOT_SECURITY_INVITE;
+    // Only its owner's own party may invite a player's bot; anyone else would be calling it without the owner asking.
+    Group* masterGroup = botAI->GetMaster() ? botAI->GetMaster()->GetGroup() : nullptr;
+    if (IsSelfBot(bot) || (masterGroup && masterGroup->IsMember(from->GetGUID())))
+        return PLAYERBOT_SECURITY_INVITE;
+
+    return PLAYERBOT_SECURITY_TALK;
 }
 
 bool PlayerbotSecurity::CheckLevelFor(PlayerbotSecurityLevel level, bool silent, Player* from, bool ignoreGroup,
@@ -184,6 +189,10 @@ bool PlayerbotSecurity::CheckLevelFor(PlayerbotSecurityLevel level, bool silent,
 
     PlayerbotAI* fromBotAI = GET_PLAYERBOT_AI(from);
     if (silent || (fromBotAI && !IsSelfBot(from)))
+        return false;
+
+    // A player's own bot never answers others: their addons whisper on their own, and each one would get a reply.
+    if (!sPlayerbotAIConfig.IsInRandomAccountList(account))
         return false;
 
     PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);

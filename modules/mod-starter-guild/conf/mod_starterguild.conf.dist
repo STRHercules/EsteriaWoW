@@ -33,6 +33,15 @@ StarterGuild.Horde = 1
 StarterGuild.Alliance = 2
 
 #
+#   StarterGuild.Bots
+#       Description: ID of the guild for playerbots. A character loaded as a bot never joins the starter guilds;
+#                    it is moved here if it is in one of them or has no guild.
+#       Default: 0 (bots are left without a guild)
+#
+
+StarterGuild.Bots = 0
+
+#
 #   StarterGuild.Level
 #       Description: Level when the player will be invited to a guild
 #       Default: 0 (Disabled)

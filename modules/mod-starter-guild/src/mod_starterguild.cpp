@@ -5,6 +5,12 @@
 
 void StarterGuild::OnPlayerLogin(Player* player)
 {
+    if (player->GetSession()->IsBot())
+    {
+        AddBotToGuild(player);
+        return;
+    }
+
     if (sConfigMgr->GetOption<bool>("StarterGuild.Enable", true))
         if (sConfigMgr->GetOption<bool>("StarterGuild.Announce", true))
             ChatHandler(player->GetSession()).SendSysMessage("This server is running the |cff4CFF00StarterGuild |rmodule.");
@@ -28,8 +34,35 @@ void StarterGuild::OnPlayerFirstLogin(Player* player)
         AddPlayerToGuild(player);
 }
 
+void StarterGuild::AddBotToGuild(Player* bot)
+{
+    if (!sConfigMgr->GetOption<bool>("StarterGuild.Enable", true))
+        return;
+
+    Guild* botGuild = sGuildMgr->GetGuildById(sConfigMgr->GetOption<uint32>("StarterGuild.Bots", 0));
+    if (!botGuild)
+        return;
+
+    if (Guild* guild = bot->GetGuild())
+    {
+        // Bots only leave the starter guilds; one in a player's guild stays, and so does a guild master.
+        if (guild == botGuild || guild->GetLeaderGUID() == bot->GetGUID() ||
+            (guild->GetId() != sConfigMgr->GetOption<uint32>("StarterGuild.Horde", 1) &&
+             guild->GetId() != sConfigMgr->GetOption<uint32>("StarterGuild.Alliance", 2)))
+            return;
+
+        guild->DeleteMember(bot->GetGUID());
+    }
+
+    if (!botGuild->AddMember(bot->GetGUID()))
+        LOG_ERROR("starterguild", "Failed to add bot {} to guild {}.", bot->GetName(), botGuild->GetName());
+}
+
 void StarterGuild::AddPlayerToGuild(Player* player)
 {
+    if (player->GetSession()->IsBot())
+        return;
+
     // The starter guilds are Horde and Alliance, so a Freeborn is not placed in one automatically.
     if (player->IsFreeborn())
         return;
