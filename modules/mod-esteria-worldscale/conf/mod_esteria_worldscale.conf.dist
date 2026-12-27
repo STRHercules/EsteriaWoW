@@ -1,0 +1,15 @@
+[worldserver]
+
+#    WorldScale.Enable
+#        Creatures of the maps below have the level of each player who meets them.
+#        Default: 1
+WorldScale.Enable = 1
+
+#    WorldScale.Maps
+#        The sea maps that hold the imported continents.
+WorldScale.Maps = "1461,1462,1463,1464,1465,1466,1467,1468,1470,1471"
+
+#    WorldScale.MinLevel
+#        Nobody meets a creature below this level.
+#        Default: 10
+WorldScale.MinLevel = 10
