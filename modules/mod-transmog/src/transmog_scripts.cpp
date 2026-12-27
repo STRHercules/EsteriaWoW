@@ -783,8 +783,6 @@ public:
         PLAYERHOOK_ON_AFTER_STORE_OR_EQUIP_NEW_ITEM,
         PLAYERHOOK_ON_PLAYER_COMPLETE_QUEST,
         PLAYERHOOK_ON_AFTER_SET_VISIBLE_ITEM_SLOT,
-        PLAYERHOOK_ON_AFTER_MOVE_ITEM_FROM_INVENTORY,
-        PLAYERHOOK_CAN_DROP_WILDERNESS_GEAR,
         PLAYERHOOK_ON_LOGIN,
         PLAYERHOOK_ON_LOGOUT,
         PLAYERHOOK_ON_BEFORE_BUY_ITEM_FROM_VENDOR
@@ -861,16 +859,6 @@ public:
         }
     }
 
-    void OnPlayerAfterMoveItemFromInventory(Player* /*player*/, Item* it, uint8 /*bag*/, uint8 /*slot*/, bool /*update*/) override
-    {
-        sT->DeleteFakeFromDB(it->GetGUID().GetCounter());
-    }
-
-    bool OnPlayerCanDropWildernessGear(Player const*, Item const* item) override
-    {
-        return !sT->GetFakeEntry(item->GetGUID());
-    }
-
     void OnPlayerLogin(Player* player) override
     {
         if (sT->EnableResetRetroActiveAppearances())
@@ -879,41 +867,20 @@ public:
         if (sT->EnableRetroActiveAppearances() && !(player->GetPlayerSetting("mod-transmog", SETTING_RETROACTIVE_CHECK).value))
             CheckRetroActiveQuestAppearances(player);
 
-        ObjectGuid playerGUID = player->GetGUID();
-        sT->entryMap.erase(playerGUID);
-        QueryResult result = CharacterDatabase.Query("SELECT GUID, FakeEntry FROM custom_transmogrification WHERE Owner = {}", player->GetGUID().GetCounter());
-        if (result)
-        {
-            do
-            {
-                ObjectGuid itemGUID = ObjectGuid::Create<HighGuid::Item>((*result)[0].Get<uint32>());
-                uint32 fakeEntry = (*result)[1].Get<uint32>();
-                if (fakeEntry == HIDDEN_ITEM_ID || sObjectMgr->GetItemTemplate(fakeEntry))
-                {
-                    sT->dataMap[itemGUID] = playerGUID;
-                    sT->entryMap[playerGUID][itemGUID] = fakeEntry;
-                }
-            } while (result->NextRow());
-
-            for (uint8 slot = EQUIPMENT_SLOT_START; slot < EQUIPMENT_SLOT_END; ++slot)
-            {
-                if (Item* item = player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
+        for (uint8 slot = EQUIPMENT_SLOT_START; slot < EQUIPMENT_SLOT_END; ++slot)
+            if (Item* item = player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
+                if (sT->GetFakeEntry(item->GetGUID()))
                     player->SetVisibleItemSlot(slot, item);
-            }
-        }
 
 #ifdef PRESETS
         if (sT->GetEnableSets())
-            sT->LoadPlayerSets(playerGUID);
+            sT->LoadPlayerSets(player->GetGUID());
 #endif
     }
 
     void OnPlayerLogout(Player* player) override
     {
         ObjectGuid pGUID = player->GetGUID();
-        for (Transmogrification::transmog2Data::const_iterator it = sT->entryMap[pGUID].begin(); it != sT->entryMap[pGUID].end(); ++it)
-            sT->dataMap.erase(it->first);
-        sT->entryMap.erase(pGUID);
         sT->selectionCache.erase(pGUID);
 
 #ifdef PRESETS
@@ -962,6 +929,7 @@ public:
         sT->LoadConfig(false);
         //sLog->outInfo(LOG_FILTER_SERVER_LOADING, "Deleting non-existing transmogrification entries...");
         CharacterDatabase.Execute("DELETE FROM custom_transmogrification WHERE NOT EXISTS (SELECT 1 FROM item_instance WHERE item_instance.guid = custom_transmogrification.GUID)");
+        sT->LoadFakeEntries();
 
 #ifdef PRESETS
         // Clean even if disabled
@@ -1026,7 +994,7 @@ public:
             if (index >= PLAYER_VISIBLE_ITEM_1_ENTRYID && index <= PLAYER_VISIBLE_ITEM_19_ENTRYID && (index & 1))
                 if (Item* item = unit->ToPlayer()->GetItemByPos(INVENTORY_SLOT_BAG_0, ((index - PLAYER_VISIBLE_ITEM_1_ENTRYID) / 2U)))
                     if (!sTransmogrification->IsEnabled() || target->GetPlayerSetting("mod-transmog", SETTING_HIDE_TRANSMOG).value)
-                        valuesUpdateBuf.put(it->second, item->GetEntry());
+                        valuesUpdateBuf.put(it->second, item->GetLookTemplate()->ItemId);
         }
     }
 };

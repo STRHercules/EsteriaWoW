@@ -288,7 +288,8 @@ namespace
 
     // Everything the account owns that can be put on the item in `slot`, best quality first, one entry per
     // visible appearance.
-    void BuildCandidates(Player* player, Item* target, std::string const& search, std::vector<ItemTemplate const*>& out)
+    void BuildCandidates(Player* player, ItemTemplate const* targetProto, std::string const& search,
+        std::vector<ItemTemplate const*>& out)
     {
         std::vector<uint32> owned;
         GatherOwnedEntries(player, owned);
@@ -296,7 +297,6 @@ namespace
         std::string needle = LowerCopy(search);
         int locIndex = player->GetSession()->GetSessionDbLocaleIndex();
 
-        ItemTemplate const* targetProto = target->GetTemplate();
         for (uint32 id : owned)
         {
             ItemTemplate const* proto = sObjectMgr->GetItemTemplate(id);
@@ -316,8 +316,8 @@ namespace
 
         std::sort(out.begin(), out.end(), [](ItemTemplate const* a, ItemTemplate const* b)
         {
-            if (a->Quality != b->Quality)
-                return a->Quality > b->Quality;
+            if (uint32 const rankA = GetItemQualityRank(a->Quality), rankB = GetItemQualityRank(b->Quality); rankA != rankB)
+                return rankA > rankB;
             if (a->Name1 != b->Name1)
                 return a->Name1 < b->Name1;
             return a->ItemId < b->ItemId;
@@ -344,7 +344,7 @@ namespace
 
         std::vector<ItemTemplate const*> list;
         if (Item* target = player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
-            BuildCandidates(player, target, search, list);
+            BuildCandidates(player, target->GetTemplate(), search, list);
 
         std::ostringstream ss;
         ss << "L:" << slot << ':' << page << ':' << list.size() << ':';
@@ -966,6 +966,19 @@ namespace
             g_windowPlayers.erase(player->GetGUID());
         }
     };
+}
+
+std::vector<ItemTemplate const*> Transmogrification::GetLooksFor(Player* player, ItemTemplate const* item,
+    std::string const& search) const
+{
+    std::vector<ItemTemplate const*> looks;
+    BuildCandidates(player, item, search, looks);
+    return looks;
+}
+
+bool Transmogrification::OwnsLook(Player* player, uint32 entry) const
+{
+    return OwnsAppearance(player, entry);
 }
 
 // Called from the transmogrifier's gossip hello. When the player's client has the window, it is opened in

@@ -7220,14 +7220,20 @@ SpellCastResult Spell::CheckRange(bool strict)
                 return SPELL_FAILED_UNIT_NOT_INFRONT;
         }
 
+        // Ravager (Ranger passive, and its older copy): no minimum range on ranged abilities. The client applies the same
+        // rule in Spell_C_GetMinMaxRange.
+        bool const noMinimum = m_caster->IsPlayer()
+            && (range_type == SPELL_RANGE_RANGED || m_spellInfo->DmgClass == SPELL_DAMAGE_CLASS_RANGED)
+            && (m_caster->HasAura(92116) || m_caster->HasAura(500024));
+
         // Check min range - for ranged spells, min range is the spell's min range + melee range (no leeway)
-        if (range_type == SPELL_RANGE_RANGED)
+        if (range_type == SPELL_RANGE_RANGED && !noMinimum)
         {
             float minRangeCombined = min_range + m_caster->GetMeleeRange(target);
             if (m_caster->IsWithinRange(target, minRangeCombined))
                 return SPELL_FAILED_TOO_CLOSE;
         }
-        else if (min_range > 0 && m_caster->IsWithinCombatRange(target, min_range))
+        else if (min_range > 0 && !noMinimum && m_caster->IsWithinCombatRange(target, min_range))
             return SPELL_FAILED_TOO_CLOSE;
     }
 

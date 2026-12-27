@@ -50,6 +50,8 @@ public:
     uint32 CountLimit(uint32 category, Item const* skip) const;
     bool HasTool(uint32 category) const;
     uint32 Consume(uint32 entry, uint32 count);
+    // Destroys one held item, whole stack; false when it is not here. The caller's save persists it.
+    bool Destroy(uint32 guid);
     // Takes an item created outside the bags (e.g. a reward when the bags are full); the caller's save persists it.
     bool Store(Item* item);
     bool Failed() const { return _failed; }

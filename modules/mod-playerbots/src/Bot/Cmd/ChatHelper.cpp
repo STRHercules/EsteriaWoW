@@ -57,6 +57,9 @@ ChatHelper::ChatHelper(PlayerbotAI* botAI) : PlayerbotAIAware(botAI)
     itemQualities["orange"] = ITEM_QUALITY_LEGENDARY;
     itemQualities["artifact"] = ITEM_QUALITY_ARTIFACT;
     itemQualities["heirloom"] = ITEM_QUALITY_HEIRLOOM;
+    itemQualities["cosmic"] = ITEM_QUALITY_COSMIC;
+    itemQualities["astral"] = ITEM_QUALITY_ASTRAL;
+    itemQualities["vanity"] = ITEM_QUALITY_VANITY;
 
     consumableSubClasses["potion"] = ITEM_SUBCLASS_POTION;
     consumableSubClasses["elixir"] = ITEM_SUBCLASS_ELIXIR;
@@ -585,6 +588,12 @@ std::string const ChatHelper::FormatItemQuality(uint32 quality)
             return "artifact";
         case ITEM_QUALITY_HEIRLOOM:
             return "heirloom";
+        case ITEM_QUALITY_COSMIC:
+            return "cosmic";
+        case ITEM_QUALITY_ASTRAL:
+            return "astral";
+        case ITEM_QUALITY_VANITY:
+            return "vanity";
         default:
             return "unknown";
     }

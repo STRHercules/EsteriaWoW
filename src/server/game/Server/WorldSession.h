@@ -711,6 +711,7 @@ public:                                                 // opcodes handlers
 
     void HandleCharEnumOpcode(WorldPacket& recvPacket);
     void HandleEsteriaInventoryOpcode(WorldPacket& recvPacket);
+    void HandleEsteriaItemQueryOpcode(WorldPacket& recvPacket);
     void HandleEsteriaFormLookOpcode(WorldPacket& recvPacket);
     void HandleEsteriaMountLookOpcode(WorldPacket& recvPacket);
     void HandleEsteriaSwapRequestOpcode(WorldPacket& recvPacket);

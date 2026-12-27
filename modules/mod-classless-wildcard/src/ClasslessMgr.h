@@ -35,6 +35,9 @@ public:
     // ------- library access -------
     ClasslessWildcard::AbilityEntry const* GetAbility(uint32 firstSpellId) const;
     ClasslessWildcard::TalentPoolEntry const* GetTalent(uint32 talentId) const;
+    // What a talent needs first: the first unmet requirement, or the met one, or spell 0 when it has none.
+    struct TalentNeed { uint32 spell = 0; uint8 rank = 0; bool met = true; bool ability = false; };
+    TalentNeed TalentNeeds(Player* player, ClasslessWildcard::CharState& st, ClasslessWildcard::TalentPoolEntry const& t) const;
     // How many different classes this Hero has drawn an ability from.
     // Jack of All Trades scales on it, and nothing else can answer it:
     // the class mask lives in the character's state, not on the player.
@@ -135,6 +138,8 @@ public:
     uint32 StatBudget(Player* player) const;
     uint32 SpentStatPoints(ClasslessWildcard::CharState const& st) const;
     void   ApplyStatMods(Player* player);   // sync applied bonuses to the allocation
+    // A bot has no hands for the stat window: spend whatever it has left, following its archetype.
+    void   SpendBotStatPoints(Player* player);
     bool   SetStatAllocation(Player* player, std::array<uint32, 5> const& alloc, std::string* err);
 
     // ------- onboarding & exits -------
@@ -324,6 +329,7 @@ private:
     bool OwnsCoAEntry(Player* player, ClasslessWildcard::CharState& st, uint32 coaEntry) const;
     // the first of `required` the Hero does not own, 0 if all of them are owned
     uint32 FirstMissingCoAEntry(Player* player, ClasslessWildcard::CharState& st, std::vector<uint32> const& required) const;
+    uint32 CoAEntrySpell(uint32 coaEntry) const;
     std::string CoAEntryName(uint32 coaEntry) const;
     // the name of an owned entry that requires `coaEntry`, empty if none does
     std::string CoARequiredBy(ClasslessWildcard::CharState& st, uint32 coaEntry) const;

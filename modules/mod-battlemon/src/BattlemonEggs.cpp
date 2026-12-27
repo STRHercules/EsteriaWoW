@@ -38,6 +38,9 @@ void ForEachBagItem(Player* player, F&& visit)
             for (uint32 j = 0; j < bag->GetBagSize(); ++j)
                 if (Item* item = bag->GetItemByPos(static_cast<uint8>(j)))
                     visit(item);
+    // The bags empty themselves into digital storage, so an egg there is still carried.
+    for (Item* item : player->GetDigitalInventory().Items())
+        visit(item);
 }
 
 uint32 BoxedEggs(uint32 guid)
@@ -72,6 +75,12 @@ std::vector<std::pair<Item*, uint32>> BattlemonMgr::CarriedEggs(Player* player)
                     out.emplace_back(item, result->Fetch()[1].Get<uint32>());
         } while (result->NextRow());
     return out;
+}
+
+void BattlemonMgr::DestroyEggItem(Player* player, Item* item)
+{
+    if (!player->GetDigitalInventory().Destroy(item->GetGUID().GetCounter()))
+        player->DestroyItem(item->GetBagSlot(), item->GetSlot(), true);
 }
 
 uint32 BattlemonMgr::EggRoom(Player* player)
@@ -138,7 +147,7 @@ bool BattlemonMgr::EggToBox(Player* player, uint32 eggId)
         CharacterDatabaseTransaction trans = CharacterDatabase.BeginTransaction();
         trans->Append("UPDATE battlemon_egg SET guid = {}, item_guid = 0 WHERE id = {} AND item_guid = {}", guid, eggId,
                       item->GetGUID().GetCounter());
-        player->DestroyItem(item->GetBagSlot(), item->GetSlot(), true); // item is gone after this line
+        DestroyEggItem(player, item); // item is gone after this line
         player->SaveInventoryAndGoldToDB(trans);
         CommitThen(player, trans, [this](Player* p) { SendEggs(p); });
         return true;

@@ -615,6 +615,14 @@ struct _Socket
 #define MAX_ITEM_PROTO_SPELLS  5
 #define MAX_ITEM_PROTO_STATS  10
 
+/// Esteria.Items.FreeTrade: which items lose their binding.
+enum ItemFreeTradeMode : uint32
+{
+    ITEM_FREE_TRADE_OFF  = 0,
+    ITEM_FREE_TRADE_GEAR = 1,
+    ITEM_FREE_TRADE_ALL  = 2
+};
+
 struct ItemTemplate
 {
     uint32 ItemId;
@@ -692,8 +700,21 @@ struct ItemTemplate
     uint32 MinMoneyLoot;
     uint32 MaxMoneyLoot;
     ItemFlagsCustom FlagsCu;
+    bool FreeTrade = false;                                 // set by ObjectMgr::LoadFreeTradeItems
 
     // helpers
+    /// The binding that takes effect. Bonding stays as authored: loot rules, bots and the auction bot read it.
+    [[nodiscard]] uint32 GetEffectiveBonding() const { return FreeTrade ? uint32(NO_BIND) : Bonding; }
+
+    [[nodiscard]] bool CanBeFreed(uint32 mode) const
+    {
+        if (mode == ITEM_FREE_TRADE_OFF || Bonding == NO_BIND || Bonding >= BIND_QUEST_ITEM ||
+            Class == ITEM_CLASS_QUEST || StartQuest || IsCurrencyToken() || HasFlag(ITEM_FLAG_IS_BOUND_TO_ACCOUNT))
+            return false;
+
+        return mode >= ITEM_FREE_TRADE_ALL || InventoryType != INVTYPE_NON_EQUIP;
+    }
+
     [[nodiscard]] bool HasSignature() const
     {
         return GetMaxStackSize() == 1 &&
@@ -762,6 +783,7 @@ struct ItemTemplate
             case ITEM_QUALITY_POOR:
             case ITEM_QUALITY_NORMAL:
             case ITEM_QUALITY_UNCOMMON:
+            case ITEM_QUALITY_VANITY:
                 itemLevel -= 26.0f;
                 break;
             case ITEM_QUALITY_RARE:

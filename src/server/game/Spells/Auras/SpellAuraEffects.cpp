@@ -511,7 +511,7 @@ int32 AuraEffect::CalculateAmount(Unit* caster)
         if (ObjectGuid itemGUID = GetBase()->GetCastItemGUID())
             if (Player* playerCaster = caster->ToPlayer())
                 if (Item* castItem = playerCaster->GetItemByGuid(itemGUID))
-                    if (castItem->GetItemSuffixFactor())
+                    if (castItem->GetItemRandomPropertyId() < 0)
                     {
                         ItemRandomSuffixEntry const* item_rand_suffix = sItemRandomSuffixStore.LookupEntry(std::abs(castItem->GetItemRandomPropertyId()));
                         if (item_rand_suffix)

@@ -151,6 +151,8 @@ namespace
         // Quality is checked first, regardless of item type.
         switch (itemTemplate->Quality)
         {
+            case ITEM_QUALITY_ASTRAL:
+            case ITEM_QUALITY_COSMIC:
             case ITEM_QUALITY_HEIRLOOM:
             case ITEM_QUALITY_ARTIFACT:
             case ITEM_QUALITY_LEGENDARY:

@@ -1060,6 +1060,7 @@ public:
     void LoadGameObjectLocales();
     void LoadGameobjects();
     void LoadItemTemplates();
+    void LoadFreeTradeItems();
     void LoadItemLocales();
     void LoadItemSetNames();
     void LoadItemSetNameLocales();

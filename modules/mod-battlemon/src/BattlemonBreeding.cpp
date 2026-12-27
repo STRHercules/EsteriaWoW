@@ -394,7 +394,7 @@ void BattlemonMgr::DaycareHatch(Player* player, bool quiet)
         auto crack = [&]() {
             trans->Append("DELETE FROM battlemon_egg WHERE id = {}", eggId);
             if (eggItem)
-                player->DestroyItem(eggItem->GetBagSlot(), eggItem->GetSlot(), true);
+                DestroyEggItem(player, eggItem);
         };
 
         BattlemonForm const* form = GetBattlemonForm(f[2].Get<uint32>());

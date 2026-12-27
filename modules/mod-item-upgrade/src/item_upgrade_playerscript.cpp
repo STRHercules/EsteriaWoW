@@ -4,8 +4,11 @@
 
 #include "ScriptMgr.h"
 #include "DatabaseEnv.h"
+#include "Item.h"
+#include "ItemHistoryRules.h"
 #include "Player.h"
 #include "item_upgrade.h"
+#include <cmath>
 
 class item_upgrade_playerscript : public PlayerScript
 {
@@ -34,9 +37,6 @@ public:
         {
             PLAYERHOOK_ON_APPLY_ITEM_MODS_BEFORE,
             PLAYERHOOK_ON_APPLY_ENCHANTMENT_ITEM_MODS_BEFORE,
-            PLAYERHOOK_ON_AFTER_MOVE_ITEM_FROM_INVENTORY,
-            PLAYERHOOK_CAN_DROP_WILDERNESS_GEAR,
-            PLAYERHOOK_ON_DELETE_FROM_DB,
             PLAYERHOOK_ON_LOGIN,
             PLAYERHOOK_ON_LOOT_ITEM,
             PLAYERHOOK_ON_GROUP_ROLL_REWARD_ITEM,
@@ -50,32 +50,16 @@ public:
 
     void OnPlayerApplyItemModsBefore(Player* player, uint8 slot, bool /*apply*/, uint8 /*itemProtoStatNumber*/, uint32 statType, int32& val) override
     {
+        int32 const base = val;
         val = sItemUpgrade->HandleStatModifier(player, slot, statType, val);
+        // On top of the item's own stat, not of the upgrade.
+        if (Item const* item = player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot); item && item->GetFamiliarPower() > 0.0f)
+            val = int32(std::lround(AddFamiliarPower(float(base), float(val), item->GetFamiliarPower(), MaxStatGain)));
     }
 
     void OnPlayerApplyEnchantmentItemModsBefore(Player* player, Item* item, EnchantmentSlot slot, bool /*apply*/, uint32 enchant_spell_id, uint32& enchant_amount) override
     {
         enchant_amount = sItemUpgrade->HandleStatModifier(player, item, enchant_spell_id, enchant_amount, slot);
-    }
-
-    void OnPlayerAfterMoveItemFromInventory(Player* player, Item* it, uint8 /*bag*/, uint8 /*slot*/, bool /*update*/) override
-    {
-        sItemUpgrade->HandleItemRemove(player, it);
-    }
-
-    bool OnPlayerCanDropWildernessGear(Player const* player, Item const* item) override
-    {
-        return sItemUpgrade->FindUpgradesForItem(player, item).empty() &&
-            !sItemUpgrade->FindUpgradeForWeaponDamage(player, item) &&
-            !sItemUpgrade->FindUpgradeForWeaponSpeed(player, item);
-    }
-
-    void OnPlayerDeleteFromDB(CharacterDatabaseTransaction trans, uint32 guid) override
-    {
-        trans->Append("DELETE FROM character_item_upgrade WHERE guid = {}", guid);
-        trans->Append("DELETE FROM character_weapon_upgrade WHERE guid = {}", guid);
-        trans->Append("DELETE FROM character_weapon_speed_upgrade WHERE guid = {}", guid);
-        sItemUpgrade->HandleCharacterRemove(guid);
     }
 
     void OnPlayerLogin(Player* player) override
@@ -125,13 +109,19 @@ public:
         if (damageIndex == 0)
         {
             std::pair<float, float> upgradedDmgInfo = sItemUpgrade->HandleWeaponModifier(player, slot, minDamage, maxDamage);
-            minDamage = upgradedDmgInfo.first;
-            maxDamage = upgradedDmgInfo.second;
+            Item const* item = player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot);
+            float const power = item ? item->GetFamiliarPower() : 0.0f;
+            minDamage = AddFamiliarPower(minDamage, upgradedDmgInfo.first, power, MaxDamageGain);
+            maxDamage = AddFamiliarPower(maxDamage, upgradedDmgInfo.second, power, MaxDamageGain);
         }
     }
 
     void OnPlayerEquip(Player* player, Item* it, uint8 bag, uint8 slot, bool update) override
     {
+        // Upgrades travel with the item, so a new owner's client has not seen the upgraded stats yet.
+        if (sItemUpgrade->HasUpgrades(player, it))
+            sItemUpgrade->SendItemPacket(player, it);
+
         uint8 attType = Player::GetAttackBySlot(slot);
         if (attType != MAX_ATTACK)
         {

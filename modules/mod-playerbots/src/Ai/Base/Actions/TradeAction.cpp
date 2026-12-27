@@ -69,7 +69,9 @@ bool TradeAction::Execute(Event event)
         if (!bot->GetTrader() || item->IsInTrade())
             continue;
 
-        int8 slot = item->CanBeTraded() ? -1 : TRADE_SLOT_NONTRADED;
+        // Esteria.Items.FreeTrade frees pickup-bound items for players, not for bots.
+        bool const tradeable = item->CanBeTraded() && item->GetTemplate()->Bonding != BIND_WHEN_PICKED_UP;
+        int8 slot = tradeable ? -1 : TRADE_SLOT_NONTRADED;
         if (TradeItem(item, slot) && slot != TRADE_SLOT_NONTRADED && ++traded >= uint32(count))
             break;
     }

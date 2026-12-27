@@ -30,8 +30,6 @@
 #include "ScriptMgr.h"
 #include "Unit.h"
 
-#include <algorithm>
-
 namespace
 {
     // The slot the client extension reads. UNIT_FIELD_PADDING is the one unit field this core
@@ -40,17 +38,20 @@ namespace
     // UF_FLAG_PUBLIC (so it reaches nearby players). uint16 to match Object::SetUInt32Value.
     constexpr uint16 kHintField = UNIT_FIELD_PADDING;
 
-    // The highest item quality the client's colour table knows (ITEM_QUALITY_HEIRLOOM == 7). A
-    // drop table that somehow reports more is clamped to the top colour rather than sent raw.
-    constexpr int kMaxQuality = 7;
-
     // The hint for a corpse whose loot held money but no gear: it has no quality to describe it, so
-    // the client shows its own "currency" tier. It sits one past the quality range (value 9).
-    constexpr uint32 kCurrencyHint = kMaxQuality + 2;
+    // the client shows its own "currency" tier. Far from quality + 1, so new qualities fit in between.
+    constexpr uint32 kCurrencyHint = 255;
+
+    // Which item the beam is for: the best one, and a vanity item before plain white ones.
+    // The client's LootBeam.cpp has the same order.
+    constexpr int BeamOrder(uint32 quality)
+    {
+        return int(GetItemQualityRank(quality)) * 2 + (quality == ITEM_QUALITY_VANITY ? 1 : 0);
+    }
 
     bool g_enabled = true;
 
-    // The highest item quality in the corpse's rolled loot, or -1 when it holds no gear at all.
+    // The quality of the best item in the corpse's rolled loot, or -1 when it holds no gear at all.
     // The loot is generated in Unit::Kill before this hook runs, so this reads the real drop table
     // (chance rolls and references already applied), not the template.
     int BestLootQuality(Creature const* creature)
@@ -62,7 +63,8 @@ namespace
                 continue;
 
             if (ItemTemplate const* proto = sObjectMgr->GetItemTemplate(item.itemid))
-                best = std::max(best, int(proto->Quality));
+                if (proto->Quality < MAX_ITEM_QUALITY && (best < 0 || BeamOrder(proto->Quality) > BeamOrder(best)))
+                    best = int(proto->Quality);
         }
         return best;
     }
@@ -86,7 +88,7 @@ public:
         // it as a money drop, and to 0 otherwise.
         uint32 hint = 0;
         if (best >= 0)
-            hint = uint32(std::min(best, kMaxQuality)) + 1;
+            hint = uint32(best) + 1;
         else if (creature->loot.gold > 0)
             hint = kCurrencyHint;
 

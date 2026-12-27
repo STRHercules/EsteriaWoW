@@ -33,6 +33,7 @@
 #include "GridNotifiers.h"
 #include "Group.h"
 #include "InstanceScript.h"
+#include "ItemIdentity.h"
 #include "Language.h"
 #include "Log.h"
 #include "MapMgr.h"
@@ -2497,7 +2498,12 @@ void Spell::DoCreateItem(uint8 /*effIndex*/, uint32 itemId)
 
         // set the "Crafted by ..." property of the item
         if (m_caster->IsPlayer() && pItem->GetTemplate()->HasSignature())
+        {
             pItem->SetGuidValue(ITEM_FIELD_CREATOR, player->GetGUID());
+
+            if (m_spellInfo->HasAttribute(SPELL_ATTR0_IS_TRADESKILL))
+                sItemIdentityMgr->CreateForCraft(*pItem, *player);
+        }
 
         // send info to the client
         player->SendNewItem(pItem, addNumber, true, SelfCast);

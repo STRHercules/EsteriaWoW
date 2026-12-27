@@ -394,6 +394,7 @@ void ItemUpgrade::LoadUpgradeStats()
 
 void ItemUpgrade::LoadCharacterUpgradeData()
 {
+    std::unique_lock lock(upgradeLock);
     characterUpgradeData.clear();
 
     uint32 oldMSTime = getMSTime();
@@ -424,7 +425,7 @@ void ItemUpgrade::LoadCharacterUpgradeData()
             LOG_ERROR("sql.sql", "Table `character_item_upgrade` has invalid `stat_id` {}, this should never happen, skip", statId);
             continue;
         }
-        characterUpgradeData[guidLow].push_back(characterUpgrade);
+        characterUpgradeData[itemGuid.GetCounter()].push_back(characterUpgrade);
         count++;
     } while (result->NextRow());
 
@@ -434,6 +435,7 @@ void ItemUpgrade::LoadCharacterUpgradeData()
 
 void ItemUpgrade::LoadCharacterWeaponUpgradeData()
 {
+    std::unique_lock lock(upgradeLock);
     characterWeaponUpgradeData.clear();
 
     uint32 oldMSTime = getMSTime();
@@ -470,7 +472,7 @@ void ItemUpgrade::LoadCharacterWeaponUpgradeData()
                 LOG_INFO("sql.sql", "Table `character_weapon_upgrade` has invalid `upgrade_perc` {} but a near percentage was chosen: {}", perc, characterUpgrade.upgradeStat->statModPct);
         }
         characterUpgrade.upgradeStatModPct = perc;
-        characterWeaponUpgradeData[guidLow].push_back(characterUpgrade);
+        characterWeaponUpgradeData[itemGuid.GetCounter()].push_back(characterUpgrade);
         count++;
     } while (result->NextRow());
 
@@ -480,6 +482,7 @@ void ItemUpgrade::LoadCharacterWeaponUpgradeData()
 
 void ItemUpgrade::LoadCharacterWeaponSpeedUpgradeData()
 {
+    std::unique_lock lock(upgradeLock);
     characterWeaponSpeedUpgradeData.clear();
 
     uint32 oldMSTime = getMSTime();
@@ -516,7 +519,7 @@ void ItemUpgrade::LoadCharacterWeaponSpeedUpgradeData()
                 LOG_INFO("sql.sql", "Table `character_weapon_speed_upgrade` has invalid `upgrade_perc` {} but a near percentage was chosen: {}", perc, characterUpgrade.upgradeStat->statModPct);
         }
         characterUpgrade.upgradeStatModPct = perc;
-        characterWeaponSpeedUpgradeData[guidLow].push_back(characterUpgrade);
+        characterWeaponSpeedUpgradeData[itemGuid.GetCounter()].push_back(characterUpgrade);
         count++;
     } while (result->NextRow());
 
@@ -1587,7 +1590,8 @@ Item* ItemUpgrade::FindItemIdentifierFromPage(const PagedData& pagedData, uint32
 bool ItemUpgrade::HandlePurchaseRank(Player* player, Item* item, const UpgradeStat* upgrade)
 {
     const UpgradeStat* foundUpgrade = FindUpgradeForItem(player, item, upgrade->statType);
-    std::vector<CharacterUpgrade>& upgrades = characterUpgradeData[player->GetGUID().GetCounter()];
+    std::unique_lock lock(upgradeLock);
+    std::vector<CharacterUpgrade>& upgrades = characterUpgradeData[item->GetGUID().GetCounter()];
     if (foundUpgrade != nullptr)
     {
         std::vector<CharacterUpgrade>::const_iterator citer = std::remove_if(upgrades.begin(), upgrades.end(),
@@ -1596,8 +1600,8 @@ bool ItemUpgrade::HandlePurchaseRank(Player* player, Item* item, const UpgradeSt
             return false;
         upgrades.erase(citer, upgrades.end());
 
-        CharacterDatabase.Execute("UPDATE character_item_upgrade SET stat_id = {} WHERE guid = {} AND item_guid = {} AND stat_id = {}",
-            upgrade->statId, player->GetGUID().GetCounter(), item->GetGUID().GetCounter(), foundUpgrade->statId);
+        CharacterDatabase.Execute("UPDATE character_item_upgrade SET stat_id = {} WHERE item_guid = {} AND stat_id = {}",
+            upgrade->statId, item->GetGUID().GetCounter(), foundUpgrade->statId);
     }
     else
         AddItemUpgradeToDB(player, item, upgrade);
@@ -1613,7 +1617,8 @@ bool ItemUpgrade::HandlePurchaseRank(Player* player, Item* item, const UpgradeSt
 
 bool ItemUpgrade::HandlePurchaseWeaponUpgrade(Player* player, Item* item, const UpgradeStat* upgrade, bool speedUpgrade)
 {
-    std::vector<CharacterUpgrade>& upgrades = !speedUpgrade ? characterWeaponUpgradeData[player->GetGUID().GetCounter()] : characterWeaponSpeedUpgradeData[player->GetGUID().GetCounter()];
+    std::unique_lock lock(upgradeLock);
+    std::vector<CharacterUpgrade>& upgrades = (!speedUpgrade ? characterWeaponUpgradeData : characterWeaponSpeedUpgradeData)[item->GetGUID().GetCounter()];
     std::vector<CharacterUpgrade>::const_iterator citer = std::remove_if(upgrades.begin(), upgrades.end(),
         [&](const CharacterUpgrade& upgrade) { return upgrade.itemGuid == item->GetGUID(); });
     upgrades.erase(citer, upgrades.end());
@@ -1869,37 +1874,33 @@ void ItemUpgrade::HandleItemRemove(Player* player, Item* item)
     }
 }
 
-void ItemUpgrade::RemoveItemUpgradeFromContainer(CharacterUpgradeContainer& upgradesContainer, Player* player, Item* item)
+void ItemUpgrade::RemoveItemUpgradeFromContainer(CharacterUpgradeContainer& upgradesContainer, Player* /*player*/, Item* item)
 {
-    std::vector<CharacterUpgrade>& upgrades = upgradesContainer[player->GetGUID().GetCounter()];
-    std::vector<CharacterUpgrade>::const_iterator citer = std::remove_if(upgrades.begin(), upgrades.end(),
-        [&](const CharacterUpgrade& upgrade) { return upgrade.itemGuid == item->GetGUID(); });
-    upgrades.erase(citer, upgrades.end());
+    std::unique_lock lock(upgradeLock);
+    upgradesContainer.erase(item->GetGUID().GetCounter());
 }
 
 void ItemUpgrade::RemoveItemUpgrade(Player* player, Item* item)
 {
     RemoveItemUpgradeFromContainer(characterUpgradeData, player, item);
-    CharacterDatabase.Execute("DELETE FROM character_item_upgrade WHERE guid = {} AND item_guid = {}", player->GetGUID().GetCounter(), item->GetGUID().GetCounter());
+    CharacterDatabase.Execute("DELETE FROM character_item_upgrade WHERE item_guid = {}", item->GetGUID().GetCounter());
 }
 
 void ItemUpgrade::RemoveWeaponUpgrade(Player* player, Item* item)
 {
     RemoveItemUpgradeFromContainer(characterWeaponUpgradeData, player, item);
-    CharacterDatabase.Execute("DELETE FROM character_weapon_upgrade WHERE guid = {} AND item_guid = {}", player->GetGUID().GetCounter(), item->GetGUID().GetCounter());
+    CharacterDatabase.Execute("DELETE FROM character_weapon_upgrade WHERE item_guid = {}", item->GetGUID().GetCounter());
 }
 
 void ItemUpgrade::RemoveWeaponSpeedUpgrade(Player* player, Item* item)
 {
     RemoveItemUpgradeFromContainer(characterWeaponSpeedUpgradeData, player, item);
-    CharacterDatabase.Execute("DELETE FROM character_weapon_speed_upgrade WHERE guid = {} AND item_guid = {}", player->GetGUID().GetCounter(), item->GetGUID().GetCounter());
+    CharacterDatabase.Execute("DELETE FROM character_weapon_speed_upgrade WHERE item_guid = {}", item->GetGUID().GetCounter());
 }
 
-void ItemUpgrade::HandleCharacterRemove(uint32 guid)
+bool ItemUpgrade::HasUpgrades(const Player* player, const Item* item) const
 {
-    characterUpgradeData[guid].clear();
-    characterWeaponUpgradeData[guid].clear();
-    characterWeaponSpeedUpgradeData[guid].clear();
+    return !FindUpgradesForItem(player, item).empty() || FindUpgradeForWeaponDamage(player, item) || FindUpgradeForWeaponSpeed(player, item);
 }
 
 void ItemUpgrade::BuildRequirementsPage(const Player* player, PagedData& pagedData, const StatRequirementContainer* reqs) const
@@ -2787,7 +2788,7 @@ std::unordered_map<uint32, const ItemUpgrade::UpgradeStat*> ItemUpgrade::FindAll
             {
                 if (!enchant_amount)
                 {
-                    ItemRandomSuffixEntry const* item_rand_suffix = sItemRandomSuffixStore.LookupEntry(std::abs(item->GetItemRandomPropertyId()));
+                    ItemRandomSuffixEntry const* item_rand_suffix = sItemRandomSuffixStore.LookupEntry(-item->GetItemRandomPropertyId());
                     if (item_rand_suffix)
                     {
                         for (int k = 0; k < MAX_ITEM_ENCHANTMENT_EFFECTS; ++k)
@@ -2926,16 +2927,16 @@ const ItemUpgrade::UpgradeStat* ItemUpgrade::FindNextWeaponUpgradeStat(const Upg
     return nullptr;
 }
 
-std::vector<const ItemUpgrade::UpgradeStat*> ItemUpgrade::_FindUpgradesForItem(const CharacterUpgradeContainer& characterUpgradeDataContainer, const Player* player, const Item* item) const
+std::vector<const ItemUpgrade::UpgradeStat*> ItemUpgrade::_FindUpgradesForItem(const CharacterUpgradeContainer& characterUpgradeDataContainer, const Player* /*player*/, const Item* item) const
 {
     std::vector<const UpgradeStat*> statsForItem;
-    if (characterUpgradeDataContainer.find(player->GetGUID().GetCounter()) == characterUpgradeDataContainer.end())
+    std::shared_lock lock(upgradeLock);
+    auto const itr = characterUpgradeDataContainer.find(item->GetGUID().GetCounter());
+    if (itr == characterUpgradeDataContainer.end())
         return statsForItem;
 
-    const std::vector<CharacterUpgrade>& upgrades = characterUpgradeDataContainer.at(player->GetGUID().GetCounter());
-    for (auto const& upgrade : upgrades)
-        if (upgrade.itemGuid == item->GetGUID())
-            statsForItem.push_back(upgrade.upgradeStat);
+    for (auto const& upgrade : itr->second)
+        statsForItem.push_back(upgrade.upgradeStat);
 
     return statsForItem;
 }
@@ -3252,7 +3253,7 @@ void ItemUpgrade::SendItemPacket(Player* player, Item* item) const
             queryData << uint32(-1);
         }
     }
-    queryData << pProto->Bonding;
+    queryData << pProto->GetEffectiveBonding();
     queryData << Description;
     queryData << pProto->PageText;
     queryData << pProto->LanguageID;
@@ -3639,7 +3640,6 @@ bool ItemUpgrade::AddUpgradeForNewItem(Player* player, Item* item, const Upgrade
         return false;
 
     const UpgradeStat* foundUpgrade = FindUpgradeForItem(player, item, upgrade->statType);
-    std::vector<CharacterUpgrade>& upgrades = characterUpgradeData[player->GetGUID().GetCounter()];
     if (foundUpgrade != nullptr)
         return false;
     else
@@ -3649,7 +3649,10 @@ bool ItemUpgrade::AddUpgradeForNewItem(Player* player, Item* item, const Upgrade
     newUpgrade.guid = player->GetGUID().GetCounter();
     newUpgrade.itemGuid = item->GetGUID();
     newUpgrade.upgradeStat = upgrade;
-    upgrades.push_back(newUpgrade);
+    {
+        std::unique_lock lock(upgradeLock);
+        characterUpgradeData[item->GetGUID().GetCounter()].push_back(newUpgrade);
+    }
 
     std::ostringstream oss;
     oss << "|cffeb891a[ITEM UPGRADES SYSTEM]:|r";
@@ -3828,6 +3831,7 @@ void ItemUpgrade::LoadWeaponUpgradePercents(UpgradeStatContainer& upgradeStats, 
         upgradeStats.push_back(weaponUpgradeStat);
     }
 
+    std::unique_lock lock(upgradeLock);
     for (auto itr = characterUpgradeContainer.begin(); itr != characterUpgradeContainer.end(); ++itr)
     {
         std::vector<CharacterUpgrade>& weaponUpgrades = itr->second;

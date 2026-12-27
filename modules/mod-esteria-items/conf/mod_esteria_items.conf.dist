@@ -1,0 +1,25 @@
+[worldserver]
+
+# Bespoke crafting (mod-esteria-items): a crafter may name, describe and restyle each rare or better weapon or armor
+# they made, once, before anyone else has owned it. 0 refuses new ones; what is already written stays.
+EsteriaItems.Personalize.Enable = 1
+
+# Relic Dust it costs. Dust comes from salvage only, so it is free while Esteria.Items.FreeTrade, and with it salvage,
+# is off.
+EsteriaItems.Personalize.Dust = 10
+
+# Item history and familiarity: worn weapons and armor remember kills, bosses and ranked Blood Duel wins, and their
+# owner unlocks titles, engravings and glows for them. 0 stops counting and choosing; what is already chosen stays.
+EsteriaItems.Familiarity.Enable = 1
+
+# Familiarity one item can earn in a day: 1 for a kill, 50 for a boss, 100 for a ranked Blood Duel win.
+EsteriaItems.Familiarity.DailyCap = 1000
+
+# Relic Dust for an engraving. Free while salvage is off, like EsteriaItems.Personalize.Dust.
+EsteriaItems.Familiarity.EngraveDust = 25
+
+# Power for an item's Legend owner, in percent of the item's own stats and weapon damage; 0 is off. It belongs to the
+# owner, so a buyer starts without it, and it is off in rated arenas and Blood Duels. Meant to start at 2 and to rise by
+# 2 a season; anything over 10 counts as 10. With item upgrades it stops at 13% on a stat and 10% on weapon damage.
+# After a config reload each player gets the new value at their next login, map change, duel or change of gear.
+EsteriaItems.Familiarity.Power = 0

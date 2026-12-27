@@ -30,6 +30,10 @@ Ascendant.CatchUpRate = 2
 # Extra items the yield effects may hand out per skill and day. Rare items are limited to one per skill and day.
 Ascendant.BonusItemsPerDay = 40
 
+# Chance in percent that any weapon or armor of rare or better quality comes out as a Mastercraft: one more line of
+# stats and the label. A crafter's Masterwork nodes add their own chance on top. 0 leaves it to those nodes.
+Ascendant.MastercraftPct = 3
+
 # Resetting one skill's tree: the first time is free, then BaseGold * 2 ^ (recent resets), at most MaxGold.
 # The recent count drops by 1 for every DecayDays days since the last reset of that skill.
 Ascendant.RespecBaseGold = 10

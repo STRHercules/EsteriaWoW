@@ -2296,13 +2296,22 @@ local function RenderTalPane()
                 -- with flat pricing only the first rank costs anything
                 local due = (CW.talentFlat and t.owned > 0) and 0 or cost
                 d.reqs[2] = { costText .. "  (" .. (s.te or 0) .. " held)", (s.te or 0) >= due }
+                local needs = (t.needs or 0) > 0 and GetSpellInfo(t.needs)
+                if needs then
+                    if t.needRank > 1 then needs = needs .. " rank " .. t.needRank end
+                    d.reqs[3] = { needs, t.needMet }
+                end
                 if t.owned >= t.max then
                     d.stateText, d.stateColor, d.actionText = "MAXED", ES.GOLD, "MAXED"
                     d.reason = "Unlearn it from My Build for a refund."
                 else
                     local block = BuyBlock(s, tlvl, due, s.te, "Talent Essence")
+                    local unmet = needs and not t.needMet
+                    if unmet then block = block or ("Learn " .. needs .. " first.") end
                     if tooLow then
                         d.stateText, d.stateColor = "LOCKED  ·  LEVEL " .. tlvl, ES.MUTED
+                    elseif unmet then
+                        d.stateText, d.stateColor = "NEEDS " .. string.upper(needs), ES.BAD
                     elseif block then
                         d.stateText, d.stateColor = "NEEDS " .. due .. " ESSENCE", ES.BAD
                     else
@@ -5951,7 +5960,8 @@ local function HandleMessage(msg)
         CW.talTotal = tonumber(p[4]) or 1
         CW.talRows = {}
         for _, f in ipairs(ParseEntries(p[5], 6)) do
-            tinsert(CW.talRows, { talentId = f[1], spell = f[2], rarity = f[3], owned = f[4], max = f[5], row = f[6], active = f[7] or 0, free = f[8] or 0, tab = f[9] })
+            tinsert(CW.talRows, { talentId = f[1], spell = f[2], rarity = f[3], owned = f[4], max = f[5], row = f[6], active = f[7] or 0, free = f[8] or 0, tab = f[9],
+                needs = f[10] or 0, needRank = f[11] or 0, needMet = f[12] ~= 0 })
         end
         RenderList()
 

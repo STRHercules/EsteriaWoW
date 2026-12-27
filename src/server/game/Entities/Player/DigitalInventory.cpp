@@ -578,6 +578,20 @@ Item* DigitalInventory::TakeForShop(uint32 guid)
     return item;
 }
 
+bool DigitalInventory::Destroy(uint32 guid)
+{
+    auto itr = _items.find(guid);
+    if (itr == _items.end())
+        return false;
+    Item* item = itr->second.item;
+    _owner.ItemRemovedQuestCheck(item->GetEntry(), item->GetCount());
+    _removedStorage.push_back(guid);
+    _deleted.push_back(item);
+    _items.erase(itr);
+    Changed();
+    return true;
+}
+
 uint32 DigitalInventory::Consume(uint32 entry, uint32 count)
 {
     uint32 consumed = 0;
@@ -1105,8 +1119,10 @@ void DigitalInventory::Send(uint32 request, uint8 status, std::string const& mes
     {
         if (a.favorite != b.favorite)
             return a.favorite > b.favorite;
-        if (_sort == 1 && a.item->GetTemplate()->Quality != b.item->GetTemplate()->Quality)
-            return a.item->GetTemplate()->Quality > b.item->GetTemplate()->Quality;
+        uint32 const rankA = GetItemQualityRank(a.item->GetTemplate()->Quality);
+        uint32 const rankB = GetItemQualityRank(b.item->GetTemplate()->Quality);
+        if (_sort == 1 && rankA != rankB)
+            return rankA > rankB;
         if (_sort == 2 && a.item->GetCount() != b.item->GetCount())
             return a.item->GetCount() > b.item->GetCount();
         if (_sort == 3 && Category(a.item) != Category(b.item))

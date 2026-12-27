@@ -343,7 +343,8 @@ public:
         item->SetNotRefundable(player);
         if (!sTransmogrification->GetAllowTradeable())
             item->ClearSoulboundTradeable(player);
-        item->SetBinding(true);
+        if (!itemTemplate->FreeTrade)
+            item->SetBinding(true);
         item->SetState(ITEM_CHANGED, player);
 
         // Unlock the appearance and show the "added to your appearance collection" message (LANG_TRANSMOG_ADDED_APPEARANCE).

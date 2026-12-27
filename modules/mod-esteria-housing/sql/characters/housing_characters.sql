@@ -529,3 +529,8 @@ CREATE TABLE IF NOT EXISTS `housing_apartment_unit` (
   PRIMARY KEY (`account_id`),
   UNIQUE KEY `building_unit` (`building_id`, `unit`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Commissions: who may take one, what the crafter needs, what the customer wants written on the item, and the rating.
+SET @has_audience = (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'housing_commission' AND column_name = 'audience');
+SET @q = IF(@has_audience = 0, 'ALTER TABLE `housing_commission` ADD COLUMN `audience` TINYINT UNSIGNED NOT NULL DEFAULT 0, ADD COLUMN `target` INT UNSIGNED NOT NULL DEFAULT 0, ADD COLUMN `min_skill` SMALLINT UNSIGNED NOT NULL DEFAULT 0, ADD COLUMN `min_ascendant` SMALLINT UNSIGNED NOT NULL DEFAULT 0, ADD COLUMN `item_name` VARCHAR(40) NOT NULL DEFAULT \'\', ADD COLUMN `item_description` VARCHAR(160) NOT NULL DEFAULT \'\', ADD COLUMN `look_entry` INT UNSIGNED NOT NULL DEFAULT 0, ADD COLUMN `rating` TINYINT UNSIGNED NOT NULL DEFAULT 0', 'DO 0');
+PREPARE s FROM @q; EXECUTE s; DEALLOCATE PREPARE s;

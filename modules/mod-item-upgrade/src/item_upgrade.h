@@ -5,6 +5,7 @@
 #ifndef _ITEM_UPGRADE_H_
 #define _ITEM_UPGRADE_H_
 
+#include <shared_mutex>
 #include <vector>
 #include "GossipDef.h"
 #include "Player.h"
@@ -183,12 +184,12 @@ public:
 
     struct CharacterUpgrade
     {
-        uint32 guid;
+        uint32 guid;                                        // who bought it; the upgrade itself belongs to the item
         ObjectGuid itemGuid;
         const UpgradeStat* upgradeStat;
         float upgradeStatModPct;
     };
-    typedef std::unordered_map<uint32, std::vector<CharacterUpgrade>> CharacterUpgradeContainer;
+    typedef std::unordered_map<uint32, std::vector<CharacterUpgrade>> CharacterUpgradeContainer; // key: item guid counter
 
     struct ItemUpgradeInfo
     {
@@ -249,7 +250,8 @@ public:
     std::pair<float, float> HandleWeaponModifier(const Player* player, const Item* item, float minDamage, float maxDamag) const;
     uint32 HandleWeaponSpeedModifier(const Player* player, const Item* item) const;
     void HandleItemRemove(Player* player, Item* item);
-    void HandleCharacterRemove(uint32 guid);
+    bool HasUpgrades(const Player* player, const Item* item) const;
+    void SendItemPacket(Player* player, Item* item) const;
 
     void SetReloading(bool value);
     bool GetReloading() const;
@@ -307,6 +309,7 @@ private:
     std::vector<uint32> allowedStats;
     UpgradeStatContainer upgradeStatList;
     PagedDataMap playerPagedData;
+    mutable std::shared_mutex upgradeLock; // guards the three upgrade maps: items change hands between map threads
     CharacterUpgradeContainer characterUpgradeData;
     ItemEntryContainer allowedItems;
     ItemEntryContainer blacklistedItems;
@@ -380,7 +383,6 @@ private:
     std::vector<Item*> GetPlayerItems(const Player* player, bool inBankAlso) const;
     bool IsAllowedItem(const Item* item) const;
     bool IsBlacklistedItem(const Item* item) const;
-    void SendItemPacket(Player* player, Item* item) const;
     std::pair<uint32, uint32> CalculateItemLevel(const Player* player, Item* item, const UpgradeStat* upgrade = nullptr) const;
     std::pair<uint32, uint32> CalculateItemLevel(const Player* player, Item* item, std::unordered_map<uint32, const UpgradeStat*>) const;
     void RemoveItemUpgradeFromContainer(CharacterUpgradeContainer& upgradesContainer, Player* player, Item* item);

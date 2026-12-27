@@ -41,7 +41,8 @@ void ApplyContracts(SpellInfo* info)
         info->SpellFamilyFlags = flag96();
         info->StackAmount = 1;
         info->DurationEntry = sSpellDurationStore.LookupEntry(21);
-        info->Attributes |= SPELL_ATTR0_DO_NOT_DISPLAY;
+        // passive: a passive aura is never sent to the client, which would show this marker as a "0%" buff
+        info->Attributes |= SPELL_ATTR0_DO_NOT_DISPLAY | SPELL_ATTR0_PASSIVE;
     }
     auto dummy = [info](uint8 slot)
     {

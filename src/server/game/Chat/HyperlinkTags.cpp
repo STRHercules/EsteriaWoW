@@ -17,6 +17,7 @@
 
 #include "AchievementMgr.h"
 #include "Hyperlinks.h"
+#include "ItemIdentity.h"
 #include "ObjectMgr.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
@@ -164,7 +165,8 @@ bool Acore::Hyperlinks::LinkTags::item::StoreTo(ItemLinkData& val, std::string_v
     }
     else if (randomPropertyId > 0)
     {
-        if (!val.Item->RandomProperty)
+        // Masterwork puts one on crafted gear whose template has none
+        if (!val.Item->RandomProperty && !ItemIdentityMgr::CanHaveIdentity(*val.Item, randomPropertyId))
             return false;
 
         if (ItemRandomPropertiesEntry const* propEntry = sItemRandomPropertiesStore.LookupEntry(randomPropertyId))
@@ -181,8 +183,18 @@ bool Acore::Hyperlinks::LinkTags::item::StoreTo(ItemLinkData& val, std::string_v
         val.RandomProperty = nullptr;
     }
 
-    if ((val.RandomSuffix && !val.RandomSuffixBaseAmount) || (val.RandomSuffixBaseAmount && !val.RandomSuffix))
-        return false;
+    if (val.RandomSuffix)
+    {
+        if (!val.RandomSuffixBaseAmount)
+            return false;
+    }
+    else if (val.RandomSuffixBaseAmount)
+    {
+        // Without a suffix the field names the item's identity
+        Optional<ItemIdentity> const identity = sItemIdentityMgr->Get(val.RandomSuffixBaseAmount);
+        if (!identity || identity->ItemEntry != val.Item->ItemId)
+            return false;
+    }
 
     return true;
 }

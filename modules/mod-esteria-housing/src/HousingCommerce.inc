@@ -47,6 +47,7 @@
     constexpr uint32 BoardGo = 9506000;
     constexpr uint32 MerchantEntryFirst = 9501000, MerchantEntryLast = 9504999;
     constexpr size_t MaxListings = 80;
+    constexpr uint32 FinishedOrderDays = 7; // how long an ended order stays on the board, and can be rated
     constexpr float ServiceRange = 15.0f;
     constexpr float ServiceRangeOwner = 80.0f; // the owner places things with the cursor, from across the room
     constexpr uint32 BankDepositPrice = 10000000; // copper: 1000 g, once per account
@@ -103,6 +104,7 @@
     struct Recipe
     {
         uint32 spell = 0, item = 0;
+        uint16 skillId = 0;
         char const* skill = "";
         std::string lowerName;
         std::vector<std::pair<uint32, uint32>> reagents;
@@ -112,7 +114,16 @@
         uint32 id = 0, spell = 0, item = 0, quantity = 1, fee = 0, crafter = 0, customer = 0, expires = 0, finished = 0;
         uint8 state = EsteriaHousing::OrderOpen;
         std::vector<std::pair<uint32, uint32>> materials;
+        uint8 audience = EsteriaHousing::OrderForAll, rating = 0;
+        uint32 target = 0; // the guild or character it is for
+        uint32 minSkill = 0, minAscendant = 0;
+        // what the customer wants the maker to put on the item
+        std::string itemName, itemDescription;
+        uint32 look = 0;
+        bool Personal() const { return look || !itemName.empty() || !itemDescription.empty(); }
     };
+    // A crafter's record: orders finished for other accounts, and the stars those customers gave.
+    struct Reputation { uint32 finished = 0, stars = 0, rated = 0; };
     // What the player last opened; every command re-checks that it is still there and close.
     struct View { uint64 shop = 0; ObjectGuid object; };
 
@@ -120,6 +131,7 @@
     std::unordered_map<uint32, ShopAccount> s_shopAccounts;
     std::map<uint32, Listing> s_listings;
     std::map<uint32, Order> s_orders;
+    std::unordered_map<uint32, Reputation> s_reputation; // crafter guid ->
     std::unordered_map<uint32, Recipe> s_recipes;
     std::unordered_map<ObjectGuid, View> s_shopView, s_boardView;
     std::unordered_map<ObjectGuid, uint64> s_labelPlaced;                        // a shop's floating label -> the shop
@@ -194,8 +206,10 @@
         for (auto const& [item, count] : o.materials)
             materials += std::to_string(item) + ":" + std::to_string(count) + ",";
         trans->Append("REPLACE INTO housing_commission (order_id, customer_guid, crafter_guid, spell_id, item_entry, quantity, fee, "
-            "state, materials, expires_at, finished_at) VALUES ({}, {}, {}, {}, {}, {}, {}, {}, '{}', {}, {})", o.id, o.customer, o.crafter,
-            o.spell, o.item, o.quantity, o.fee, o.state, materials, o.expires, o.finished);
+            "state, materials, expires_at, finished_at, audience, target, min_skill, min_ascendant, item_name, item_description, look_entry, "
+            "rating) VALUES ({}, {}, {}, {}, {}, {}, {}, {}, '{}', {}, {}, {}, {}, {}, {}, '{}', '{}', {}, {})", o.id, o.customer, o.crafter,
+            o.spell, o.item, o.quantity, o.fee, o.state, materials, o.expires, o.finished, o.audience, o.target, o.minSkill, o.minAscendant,
+            Sql(o.itemName), Sql(o.itemDescription), o.look, o.rating);
     }
 
     char const* SkillName(uint32 skill)
@@ -229,6 +243,7 @@
             Recipe r;
             r.spell = spell->Id;
             r.skill = skill;
+            r.skillId = uint16(ability->SkillLine);
             bool enchant = false;
             for (uint8 e = 0; e < MAX_SPELL_EFFECTS && !r.item; ++e)
                 if (spell->Effects[e].ItemType && (spell->Effects[e].Effect == SPELL_EFFECT_CREATE_ITEM
@@ -246,7 +261,8 @@
                 {
                     ItemTemplate const* reagent = sObjectMgr->GetItemTemplate(spell->Reagent[k]);
                     // a bound reagent would come back unbound if the order were cancelled
-                    usable = usable && reagent && reagent->Bonding != BIND_WHEN_PICKED_UP && reagent->Bonding != BIND_QUEST_ITEM;
+                    uint32 const bonding = reagent ? reagent->GetEffectiveBonding() : uint32(BIND_QUEST_ITEM);
+                    usable = usable && bonding != BIND_WHEN_PICKED_UP && bonding != BIND_QUEST_ITEM;
                     r.reagents.push_back({ uint32(spell->Reagent[k]), spell->ReagentCount[k] });
                 }
             if (!usable)
@@ -276,7 +292,7 @@
         for (auto& [id, shop] : s_shops)
             for (auto& [slot, gear] : shop.gear)
                 delete gear.item;
-        s_shops.clear(); s_shopAccounts.clear(); s_listings.clear(); s_orders.clear();
+        s_shops.clear(); s_shopAccounts.clear(); s_listings.clear(); s_orders.clear(); s_reputation.clear();
         LoadRecipes();
         if (QueryResult r = CharacterDatabase.Query("SELECT placed_id, house_id, account_id, owner_guid, kind, creature_entry, race, symbol, border, "
             "name, theme, greeting, thanks, farewell, sign, sex, look_hex, body_hex, label_height FROM housing_shop"))
@@ -353,11 +369,12 @@
                 else
                     delete item;
             } while (r->NextRow());
-        uint32 const recent = uint32(GameTime::GetGameTime().count()) - 3 * DAY;
+        uint32 const recent = uint32(GameTime::GetGameTime().count()) - FinishedOrderDays * DAY;
         if (QueryResult r = CharacterDatabase.Query("SELECT MAX(order_id) FROM housing_commission"))
             s_nextOrder = r->Fetch()[0].Get<uint32>() + 1;
         if (QueryResult r = CharacterDatabase.Query("SELECT order_id, customer_guid, crafter_guid, spell_id, item_entry, quantity, fee, state, "
-            "materials, expires_at, finished_at FROM housing_commission WHERE state < 2 OR finished_at > {}", recent))
+            "materials, expires_at, finished_at, audience, target, min_skill, min_ascendant, item_name, item_description, look_entry, rating "
+            "FROM housing_commission WHERE state < 2 OR finished_at > {}", recent))
             do
             {
                 Field* f = r->Fetch();
@@ -365,7 +382,19 @@
                 o.id = f[0].Get<uint32>(); o.customer = f[1].Get<uint32>(); o.crafter = f[2].Get<uint32>(); o.spell = f[3].Get<uint32>();
                 o.item = f[4].Get<uint32>(); o.quantity = f[5].Get<uint32>(); o.fee = f[6].Get<uint32>(); o.state = f[7].Get<uint8>();
                 o.materials = ParseMaterials(f[8].Get<std::string>()); o.expires = f[9].Get<uint32>(); o.finished = f[10].Get<uint32>();
+                o.audience = f[11].Get<uint8>(); o.target = f[12].Get<uint32>(); o.minSkill = f[13].Get<uint16>();
+                o.minAscendant = f[14].Get<uint16>(); o.itemName = f[15].Get<std::string>(); o.itemDescription = f[16].Get<std::string>();
+                o.look = f[17].Get<uint32>(); o.rating = f[18].Get<uint8>();
                 s_orders[o.id] = std::move(o);
+            } while (r->NextRow());
+        // Orders between one account's own characters say nothing about a crafter.
+        if (QueryResult r = CharacterDatabase.Query("SELECT o.crafter_guid, COUNT(*), CAST(SUM(o.rating) AS UNSIGNED), COUNT(NULLIF(o.rating, 0)) "
+            "FROM housing_commission o LEFT JOIN characters c ON c.guid = o.customer_guid LEFT JOIN characters k ON k.guid = o.crafter_guid "
+            "WHERE o.state = {} AND NOT (c.account <=> k.account) GROUP BY o.crafter_guid", uint32(EsteriaHousing::OrderCompleted)))
+            do
+            {
+                Field* f = r->Fetch();
+                s_reputation[f[0].Get<uint32>()] = { uint32(f[1].Get<uint64>()), uint32(f[2].Get<uint64>()), uint32(f[3].Get<uint64>()) };
             } while (r->NextRow());
         LOG_INFO("module", "housing: {} shops, {} listings, {} open commissions, {} commissionable recipes", s_shops.size(),
             s_listings.size(), s_orders.size(), s_recipes.size());
@@ -1122,8 +1151,9 @@
 
     // ---------------------------------------------------------------- commissions
 
+    // `ready` are finished items already taken out of a player's bags; `items` are made here.
     void MailOut(uint32 receiver, std::string const& subject, std::string const& body, std::vector<std::pair<uint32, uint32>> const& items,
-        uint32 money, ObjectGuid::LowType creator, CharacterDatabaseTransaction trans)
+        uint32 money, ObjectGuid::LowType creator, CharacterDatabaseTransaction trans, std::vector<Item*> const& ready = {})
     {
         ObjectGuid const guid = ObjectGuid::Create<HighGuid::Player>(receiver);
         Player* online = ObjectAccessor::FindConnectedPlayer(guid);
@@ -1137,6 +1167,20 @@
             attached = 0;
             draft = MailDraft(subject, body);
         };
+        auto const attach = [&](Item* item) {
+            item->SaveToDB(trans);
+            draft.AddItem(item);
+            if (++attached == MAX_MAIL_ITEMS)
+                send();
+        };
+        for (Item* item : ready)
+        {
+            item->DeleteFromInventoryDB(trans);
+            item->SetOwnerGUID(guid);
+            if (item->GetState() != ITEM_NEW)
+                item->FSetState(ITEM_CHANGED);
+            attach(item);
+        }
         for (auto const& [entry, total] : items)
         {
             ItemTemplate const* proto = sObjectMgr->GetItemTemplate(entry);
@@ -1151,10 +1195,7 @@
                     continue;
                 if (creator)
                     item->SetGuidValue(ITEM_FIELD_CREATOR, ObjectGuid::Create<HighGuid::Player>(creator));
-                item->SaveToDB(trans);
-                draft.AddItem(item);
-                if (++attached == MAX_MAIL_ITEMS)
-                    send();
+                attach(item);
             }
         }
         if (attached || !sent)
@@ -1180,11 +1221,60 @@
             Order& o = it->second;
             if (o.state < EsteriaHousing::OrderCompleted && now >= o.expires)
                 ReturnOrder(o, EsteriaHousing::OrderExpired, "Your commission expired before anyone finished it. Here are your materials and payment.");
-            if (o.state >= EsteriaHousing::OrderCompleted && now >= o.finished + 3 * DAY)
+            if (o.state >= EsteriaHousing::OrderCompleted && now >= o.finished + FinishedOrderDays * DAY)
                 it = s_orders.erase(it);
             else
                 ++it;
         }
+    }
+
+    std::string CharacterName(uint32 guid)
+    {
+        std::string name;
+        return guid && sCharacterCache->GetCharacterNameByGuid(ObjectGuid::Create<HighGuid::Player>(guid), name) ? name : std::string();
+    }
+
+    std::string ItemName(uint32 entry)
+    {
+        ItemTemplate const* proto = entry ? sObjectMgr->GetItemTemplate(entry) : nullptr;
+        return proto ? proto->Name1 : std::string();
+    }
+
+    // "4.6", or nothing while nobody has rated them.
+    std::string Stars(Reputation const& r)
+    {
+        return r.rated ? Acore::StringFormat("{:.1f}", double(r.stars) / r.rated) : std::string();
+    }
+
+    bool SameAccount(uint32 a, uint32 b)
+    {
+        return sCharacterCache->GetCharacterAccountIdByGuid(ObjectGuid::Create<HighGuid::Player>(a))
+            == sCharacterCache->GetCharacterAccountIdByGuid(ObjectGuid::Create<HighGuid::Player>(b));
+    }
+
+    // Why this player may not take the order; empty when they may.
+    std::string WhyNot(Player* player, Order const& o)
+    {
+        uint32 const me = player->GetGUID().GetCounter();
+        if (!EsteriaHousing::OrderCan(o.state, EsteriaHousing::OrderAccepted))
+            return "Someone already took that commission.";
+        if (o.customer == me)
+            return "That is your own commission.";
+        if (!EsteriaHousing::OrderIsFor(o.audience, o.target, player->GetGuildId(), me))
+            return "That commission is meant for someone else.";
+        if (!player->HasSpell(o.spell))
+            return "You don't know that recipe.";
+        auto const recipe = s_recipes.find(o.spell);
+        uint16 const skill = recipe == s_recipes.end() ? 0 : recipe->second.skillId;
+        if (player->GetSkillValue(skill) < o.minSkill)
+            return "It asks for a skill of " + std::to_string(o.minSkill) + ".";
+        if (o.minAscendant)
+        {
+            Ascendant::Progress const* progress = sAscendantMgr->Active(sAscendantMgr->Get(player), skill);
+            if (!progress || sAscendantMgr->LevelOf(*progress) < o.minAscendant)
+                return "It asks for Ascendant level " + std::to_string(o.minAscendant) + ".";
+        }
+        return "";
     }
 
     void SendBoard(Player* player, std::string const& message = "")
@@ -1192,28 +1282,48 @@
         std::ostringstream out;
         uint32 const me = player->GetGUID().GetCounter();
         out << "board\t" << message << '\n';
-        auto const nameOf = [](uint32 guid) {
-            std::string name;
-            return guid && sCharacterCache->GetCharacterNameByGuid(ObjectGuid::Create<HighGuid::Player>(guid), name) ? name : std::string();
-        };
         size_t rows = 0;
         for (auto it = s_orders.rbegin(); it != s_orders.rend() && rows < 60; ++it)
         {
             Order const& o = it->second;
             bool const mine = o.customer == me, crafting = o.crafter == me;
-            if (!mine && !crafting && o.state != EsteriaHousing::OrderOpen)
+            if (!mine && !crafting && (o.state != EsteriaHousing::OrderOpen
+                || !EsteriaHousing::OrderIsFor(o.audience, o.target, player->GetGuildId(), me)))
                 continue;
             ++rows;
+            std::string const whyNot = WhyNot(player, o);
             ItemTemplate const* proto = sObjectMgr->GetItemTemplate(o.item);
             out << "O\t" << o.id << '\t' << int(o.state) << '\t' << o.item << '\t' << (proto ? proto->Name1 : "?") << '\t' << o.quantity << '\t'
-                << o.fee << '\t' << nameOf(o.customer) << '\t' << nameOf(o.crafter) << '\t' << (mine ? 1 : crafting ? 2 : 0) << '\t'
-                << int(player->HasSpell(o.spell)) << '\t' << s_recipes[o.spell].skill << '\t';
+                << o.fee << '\t' << CharacterName(o.customer) << '\t' << CharacterName(o.crafter) << '\t' << (mine ? 1 : crafting ? 2 : 0) << '\t'
+                << int(whyNot.empty()) << '\t' << s_recipes[o.spell].skill << '\t';
             for (auto const& [item, count] : o.materials)
             {
                 ItemTemplate const* m = sObjectMgr->GetItemTemplate(item);
                 out << count << "x " << (m ? m->Name1 : "?") << ", ";
             }
-            out << '\n';
+            std::string target;
+            if (o.audience == EsteriaHousing::OrderForCrafter)
+                target = CharacterName(o.target);
+            else if (Guild* guild = o.audience == EsteriaHousing::OrderForGuild ? sGuildMgr->GetGuildById(o.target) : nullptr)
+                target = guild->GetName();
+            Reputation const reputation = o.crafter && s_reputation.count(o.crafter) ? s_reputation[o.crafter] : Reputation();
+            out << '\t' << int(o.audience) << '\t' << target << '\t' << o.minSkill << '\t' << o.minAscendant << '\t' << o.itemName << '\t'
+                << o.itemDescription << '\t' << ItemName(o.look) << '\t' << int(o.rating) << '\t' << reputation.finished << '\t'
+                << Stars(reputation) << '\t' << (mine || crafting ? "" : whyNot) << '\n';
+        }
+
+        std::vector<std::pair<uint32, Reputation>> best(s_reputation.begin(), s_reputation.end());
+        std::sort(best.begin(), best.end(), [](auto const& a, auto const& b) { return a.second.finished != b.second.finished
+            ? a.second.finished > b.second.finished : a.first < b.first; });
+        rows = 0;
+        for (auto const& [guid, r] : best)
+        {
+            std::string const name = CharacterName(guid);
+            if (name.empty())
+                continue; // deleted
+            out << "C\t" << name << '\t' << r.finished << '\t' << Stars(r) << '\t' << r.rated << '\n';
+            if (++rows == 40)
+                break;
         }
         SendCommerce(player, out.str());
     }
@@ -1241,13 +1351,47 @@
                 ItemTemplate const* m = sObjectMgr->GetItemTemplate(item);
                 out << count << "x " << (m ? m->Name1 : "?") << ", ";
             }
-            out << '\n';
+            out << '\t' << int(EsteriaItems::CanPersonalize(*proto)) << '\t' << EsteriaItems::GetPrice() << '\n';
         }
         SendCommerce(player, out.str());
     }
 
-    std::string PostOrder(Player* player, uint32 spell, uint32 quantity, uint32 fee)
+    // The customer's own appearances that fit what the recipe makes.
+    void SendLooks(Player* player, uint32 spell, std::string const& query)
     {
+        std::ostringstream out;
+        out << "looks\n";
+        auto recipe = s_recipes.find(spell);
+        ItemTemplate const* proto = recipe == s_recipes.end() ? nullptr : sObjectMgr->GetItemTemplate(recipe->second.item);
+        size_t rows = 0;
+        if (proto)
+            for (ItemTemplate const* look : EsteriaItems::FindLooks(*player, *proto, query))
+            {
+                if (++rows > 60)
+                    break;
+                out << "K\t" << look->ItemId << '\t' << look->Name1 << '\n';
+            }
+        SendCommerce(player, out.str());
+    }
+
+    char const* Explain(EsteriaItems::Result result)
+    {
+        switch (result)
+        {
+            case EsteriaItems::RESULT_OK: return "";
+            case EsteriaItems::RESULT_BAD_NAME: return "A name has 3 to 32 letters, spaces, apostrophes or hyphens, and starts with a letter.";
+            case EsteriaItems::RESULT_BAD_TEXT: return "The description can only use plain letters, digits and punctuation.";
+            case EsteriaItems::RESULT_BAD_WORD: return "That text contains a word that isn't allowed.";
+            case EsteriaItems::RESULT_BAD_LOOK: return "You don't have that look, or can't wear it.";
+            default: return "That item can't carry a name, description or look.";
+        }
+    }
+
+    // post: spell, quantity, fee, audience, crafter name, minimum skill, minimum Ascendant level, item name, description, look item
+    std::string PostOrder(Player* player, Fields const& f)
+    {
+        uint32 const spell = Num(f, 1), quantity = Num(f, 2), fee = Num(f, 3);
+        auto const text = [&f](size_t i) { return i < f.size() ? f[i] : std::string(); };
         auto recipe = s_recipes.find(spell);
         if (recipe == s_recipes.end() || quantity < 1 || quantity > 20 || fee > 1000000000)
             return "Pick a recipe and a quantity from 1 to 20.";
@@ -1256,7 +1400,42 @@
             return "You already have 10 commissions open.";
         if (!player->HasEnoughMoney(fee))
             return "You don't have enough money for that payment.";
+
+        Order o;
+        o.audience = uint8(std::min<uint32>(Num(f, 4), UINT8_MAX));
+        o.minSkill = Num(f, 6); o.minAscendant = Num(f, 7);
+        if (o.audience > EsteriaHousing::OrderForCrafter || o.minSkill > UINT16_MAX || o.minAscendant > UINT16_MAX)
+            return "Check who the commission is for.";
+        if (o.audience == EsteriaHousing::OrderForGuild)
+        {
+            o.target = player->GetGuildId();
+            if (!o.target)
+                return "You are not in a guild.";
+        }
+        else if (o.audience == EsteriaHousing::OrderForCrafter)
+        {
+            std::string name = text(5);
+            if (normalizePlayerName(name))
+                o.target = sCharacterCache->GetCharacterGuidByName(name).GetCounter();
+            if (!o.target || o.target == me)
+                return "No other character has that name.";
+        }
+
+        o.itemName = text(8); o.itemDescription = text(9); o.look = Num(f, 10);
         std::map<uint32, uint32> totals;
+        if (o.Personal())
+        {
+            if (quantity != 1)
+                return "A personal item is made one at a time.";
+            ItemTemplate const* proto = sObjectMgr->GetItemTemplate(recipe->second.item);
+            EsteriaItems::Result const result = proto ? EsteriaItems::CheckRequest(*player, *proto, o.look, o.itemName, o.itemDescription)
+                : EsteriaItems::RESULT_NOT_ALLOWED;
+            if (result != EsteriaItems::RESULT_OK)
+                return Explain(result);
+            // Held with the materials, so it comes back with them too.
+            if (uint32 const dust = EsteriaItems::GetPrice())
+                totals[ItemSalvage::RelicDustEntry] += dust;
+        }
         for (auto const& [item, count] : recipe->second.reagents)
             totals[item] += count * quantity;
         for (auto const& [item, count] : totals)
@@ -1265,7 +1444,6 @@
                 ItemTemplate const* m = sObjectMgr->GetItemTemplate(item);
                 return std::string("You need ") + std::to_string(count) + " " + (m ? m->Name1 : "materials") + " in your bags.";
             }
-        Order o;
         o.id = s_nextOrder++; o.customer = me; o.spell = spell; o.item = recipe->second.item; o.quantity = quantity; o.fee = fee;
         o.materials.assign(totals.begin(), totals.end());
         o.expires = uint32(GameTime::GetGameTime().count()) + 7 * DAY;
@@ -1276,8 +1454,31 @@
         SaveOrder(o, trans);
         player->SaveInventoryAndGoldToDB(trans);
         CharacterDatabase.CommitTransaction(trans);
+        if (o.audience == EsteriaHousing::OrderForCrafter)
+            if (Player* crafter = ObjectAccessor::FindConnectedPlayer(ObjectGuid::Create<HighGuid::Player>(o.target)))
+                ChatHandler(crafter->GetSession()).PSendSysMessage("{} left a commission for you on the board: {}.", player->GetName(), ItemName(o.item));
         s_orders[o.id] = std::move(o);
         return "";
+    }
+
+    // Makes one piece of gear the way casting its recipe does: it passes through the crafter's bags, so its signature, identity,
+    // Mastercraft roll and every module's crafting hook apply. Null when the bags have no room for it.
+    Item* CraftOne(Player* player, SpellInfo const& spell, uint32 entry)
+    {
+        ItemPosCountVec dest;
+        if (player->CanStoreNewItem(NULL_BAG, NULL_SLOT, dest, entry, 1) != EQUIP_ERR_OK)
+            return nullptr;
+        Item* item = player->StoreNewItem(dest, entry, true);
+        if (!item)
+            return nullptr;
+        item->SetGuidValue(ITEM_FIELD_CREATOR, player->GetGUID());
+        if (spell.HasAttribute(SPELL_ATTR0_IS_TRADESKILL))
+            sItemIdentityMgr->CreateForCraft(*item, *player);
+        sScriptMgr->OnPlayerCreateItem(player, item, 1);
+        player->UpdateCraftSkill(spell.Id);
+        // Only now, so that a bonus the hooks hand out can't take the slot the next piece needs.
+        player->MoveItemFromInventory(item->GetBagSlot(), item->GetSlot(), true);
+        return item;
     }
 
     std::string CompleteOrder(Player* player, Order& o)
@@ -1291,21 +1492,90 @@
         SpellInfo const* spell = sSpellMgr->GetSpellInfo(o.spell);
         if (!spell)
             return "That recipe no longer exists.";
+        ItemTemplate const* proto = sObjectMgr->GetItemTemplate(o.item);
+        if (!proto || (o.Personal() && !EsteriaItems::CanPersonalize(*proto)))
+            return "That item can no longer be made.";
         uint32 made = 0;
         for (uint8 e = 0; e < MAX_SPELL_EFFECTS && !made; ++e)
             if (spell->Effects[e].ItemType == o.item)
                 made = spell->Effects[e].Effect == SPELL_EFFECT_ENCHANT_ITEM ? o.quantity
                     : o.quantity * std::max(1, spell->Effects[e].CalcValue(player));
+        std::vector<Item*> gear;
+        if (proto->HasSignature())
+        {
+            while (gear.size() < made)
+            {
+                Item* item = CraftOne(player, *spell, o.item);
+                if (!item)
+                    break;
+                gear.push_back(item);
+            }
+            if (gear.empty())
+                return "You cannot carry that item now. It passes through your bags: free a slot, or put away one you already have.";
+        }
+        else
+            player->UpdateCraftSkill(o.spell);
         o.state = EsteriaHousing::OrderCompleted;
         o.finished = uint32(GameTime::GetGameTime().count());
         player->ModifyMoney(int32(o.fee));
-        player->UpdateCraftSkill(o.spell);
         CharacterDatabaseTransaction trans = CharacterDatabase.BeginTransaction();
         SaveOrder(o, trans);
-        MailOut(o.customer, "Your commission is ready", player->GetName() + " finished your commission.", { { o.item, made } }, 0,
-            player->GetGUID().GetCounter(), trans);
+        uint32 const identity = o.Personal() ? gear.front()->GetIdentityId() : 0;
+        if (identity && sItemIdentityMgr->Personalize(identity, *player, o.itemName, o.itemDescription, o.look, trans))
+            // The words are the customer's, so the log names them.
+            ItemIdentityMgr::LogEvent(*sItemIdentityMgr->Get(identity), ItemIdentityEvent::Personalized,
+                sCharacterCache->GetCharacterAccountIdByGuid(ObjectGuid::Create<HighGuid::Player>(o.customer)), o.customer, trans);
+        std::vector<std::pair<uint32, uint32>> rest;
+        if (made > gear.size())
+            rest.push_back({ o.item, made - uint32(gear.size()) });
+        MailOut(o.customer, "Your commission is ready", player->GetName() + " finished your commission.", rest, 0,
+            player->GetGUID().GetCounter(), trans, gear);
         player->SaveInventoryAndGoldToDB(trans);
         CharacterDatabase.CommitTransaction(trans);
+        if (!SameAccount(o.customer, o.crafter))
+            ++s_reputation[o.crafter].finished;
+        return "";
+    }
+
+    std::string RateOrder(Player* player, Order& o, uint32 stars)
+    {
+        if (o.customer != player->GetGUID().GetCounter() || !EsteriaHousing::OrderCanRate(o.state, o.rating, stars))
+            return "That commission cannot be rated.";
+        if (SameAccount(o.customer, o.crafter))
+            return "You cannot rate your own characters.";
+        o.rating = uint8(stars);
+        CharacterDatabaseTransaction trans = CharacterDatabase.BeginTransaction();
+        SaveOrder(o, trans);
+        CharacterDatabase.CommitTransaction(trans);
+        Reputation& r = s_reputation[o.crafter];
+        r.stars += stars;
+        ++r.rated;
+        return "Thank you for rating your crafter.";
+    }
+
+    // Gives back part of what a stored decor costs. In gold, never Relic Dust: decor is sold for gold.
+    std::string RecycleDecor(Player* player, uint32 decorId, uint32 count)
+    {
+        uint32 const account = player->GetSession()->GetAccountId();
+        auto entry = s_catalog.find(decorId);
+        auto owned = s_owned[account].find(decorId);
+        if (entry == s_catalog.end() || owned == s_owned[account].end() || !count)
+            return "You don't have that.";
+        Owned& o = owned->second;
+        uint32 const free = entry->second.category == 9 ? 0 : s_config.starterQuantity; // services are never given away
+        if (count > EsteriaHousing::Recyclable(o.owned, o.placed, free))
+            return "Placed decor and the copies every home starts with cannot be recycled.";
+        uint64 const gold = uint64(DecorPrice(entry->second)) * count * EsteriaHousing::RecyclePct / 100;
+        if (player->GetMoney() + gold > MAX_MONEY_AMOUNT)
+            return "You are carrying too much gold.";
+        o.owned = uint16(o.owned - count);
+        player->ModifyMoney(int32(gold));
+        CharacterDatabaseTransaction trans = CharacterDatabase.BeginTransaction();
+        trans->Append("UPDATE housing_account_decor SET quantity_owned = {} WHERE account_id = {} AND decor_id = {}", o.owned, account, decorId);
+        player->SaveInventoryAndGoldToDB(trans);
+        CharacterDatabase.CommitTransaction(trans);
+        LOG_INFO("module", "housing: account {} recycled {} x decor {} for {} copper", account, count, decorId, gold);
+        s_catalogDue[player->GetGUID()] = CatalogSettleMs;
         return "";
     }
 
@@ -1325,25 +1595,29 @@
         std::string const& verb = f[0];
         if (verb == "search")
             return SendRecipes(player, f.size() > 1 ? Clean(f[1], 60) : "");
+        if (verb == "looks")
+            return SendLooks(player, Num(f, 1), f.size() > 2 ? Clean(f[2], 60) : "");
+        // Neither could be saved together with the order.
+        if ((verb == "post" || verb == "complete") && player->GetTradeData())
+            return SendBoard(player, "Finish your trade first.");
+        if ((verb == "post" || verb == "complete") && player->GetDigitalInventory().Failed())
+            return SendBoard(player, "Your storage did not load. Log out and in again first.");
         std::string error;
         uint32 const me = player->GetGUID().GetCounter();
         auto it = s_orders.find(Num(f, 1));
         Order* o = it == s_orders.end() ? nullptr : &it->second;
         using namespace EsteriaHousing;
         if (verb == "post")
-            error = PostOrder(player, Num(f, 1), Num(f, 2), Num(f, 3));
+            error = PostOrder(player, f);
         else if (verb == "board")
             ;
         else if (!o)
             error = "That commission is gone.";
         else if (verb == "accept")
         {
-            if (!OrderCan(o->state, OrderAccepted))
-                error = "Someone already took that commission.";
-            else if (o->customer == me)
-                error = "That is your own commission.";
-            else if (!player->HasSpell(o->spell))
-                error = "You don't know that recipe.";
+            error = WhyNot(player, *o);
+            if (!error.empty())
+                ;
             else if (std::count_if(s_orders.begin(), s_orders.end(), [me](auto const& e) { return e.second.crafter == me && e.second.state == OrderAccepted; }) >= 5)
                 error = "Finish one of your 5 accepted commissions first.";
             else
@@ -1370,6 +1644,8 @@
         }
         else if (verb == "complete")
             error = CompleteOrder(player, *o);
+        else if (verb == "rate")
+            error = RateOrder(player, *o, Num(f, 2));
         else if (verb == "cancel")
         {
             if (o->customer != me || !OrderCan(o->state, OrderCancelled))
@@ -1384,7 +1660,14 @@
     {
         Fields const f = Split(text);
         std::string const& verb = f[0];
-        for (char const* boardVerb : { "board", "search", "post", "accept", "drop", "complete", "cancel" })
+        if (verb == "recycle")
+        {
+            std::string const error = RecycleDecor(player, Num(f, 1), Num(f, 2));
+            if (!error.empty())
+                ChatHandler(player->GetSession()).SendNotification(error);
+            return;
+        }
+        for (char const* boardVerb : { "board", "search", "looks", "post", "accept", "drop", "complete", "cancel", "rate" })
             if (verb == boardVerb)
             {
                 if (NearBoard(player))

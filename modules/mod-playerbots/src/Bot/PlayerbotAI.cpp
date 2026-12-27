@@ -6715,6 +6715,12 @@ float PlayerbotAI::GetItemScoreMultiplier(ItemQualities quality)
         case ITEM_QUALITY_LEGENDARY:
             return 1.61051f;
             break;
+        case ITEM_QUALITY_COSMIC:
+            return 1.771561f;
+            break;
+        case ITEM_QUALITY_ASTRAL:
+            return 1.9487171f;
+            break;
         default:
             break;
     }

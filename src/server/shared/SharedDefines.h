@@ -508,10 +508,36 @@ enum ItemQualities
     ITEM_QUALITY_EPIC                  = 4,                 //PURPLE
     ITEM_QUALITY_LEGENDARY             = 5,                 //ORANGE
     ITEM_QUALITY_ARTIFACT              = 6,                 //LIGHT YELLOW
-    ITEM_QUALITY_HEIRLOOM              = 7
+    ITEM_QUALITY_HEIRLOOM              = 7,
+
+    // Esteria's own. Only its client knows them, see ItemQuality.h there.
+    ITEM_QUALITY_COSMIC                = 8,                 //PALE VIOLET, above legendary
+    ITEM_QUALITY_ASTRAL                = 9,                 //WHITE GOLD, above cosmic
+    ITEM_QUALITY_VANITY                = 10                 //PINK, looks only: ranks as normal
 };
 
-#define MAX_ITEM_QUALITY                 8
+#define MAX_ITEM_QUALITY                 11
+
+// For "at least this good" checks, where the number of a quality is not its rank.
+constexpr uint32 GetItemQualityRank(uint32 quality)
+{
+    return quality == ITEM_QUALITY_VANITY ? uint32(ITEM_QUALITY_NORMAL) : quality;
+}
+
+// The stock quality whose repair costs, prices and rules apply. Client data and settings only know those.
+constexpr uint32 GetStockItemQuality(uint32 quality)
+{
+    switch (quality)
+    {
+        case ITEM_QUALITY_COSMIC:
+        case ITEM_QUALITY_ASTRAL:
+            return ITEM_QUALITY_LEGENDARY;
+        case ITEM_QUALITY_VANITY:
+            return ITEM_QUALITY_NORMAL;
+        default:
+            return quality;
+    }
+}
 
 enum SpellCategory
 {
@@ -534,7 +560,10 @@ const uint32 ItemQualityColors[MAX_ITEM_QUALITY] =
     0xffa335ee,        //PURPLE
     0xffff8000,        //ORANGE
     0xffe6cc80,        //LIGHT YELLOW
-    0xffe6cc80         //LIGHT YELLOW
+    0xffe6cc80,        //LIGHT YELLOW
+    0xff9c8cff,        //PALE VIOLET
+    0xfffff0b8,        //WHITE GOLD
+    0xffff7ac8         //PINK
 };
 
 std::size_t constexpr MAX_QUEST_DIFFICULTY = 5;

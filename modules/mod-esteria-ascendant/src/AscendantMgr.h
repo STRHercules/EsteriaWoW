@@ -186,6 +186,7 @@ namespace Ascendant
         [[nodiscard]] uint32 PerfectCut(uint32 recipe) const;
         // ItemRandomProperties id by amount of that stat, nullptr when Masterwork cannot raise it
         [[nodiscard]] std::map<uint32, uint32> const* Masterworks(uint32 stat) const;
+        [[nodiscard]] float MastercraftChance() const { return _mastercraft; }
         [[nodiscard]] uint32 LevelOf(Progress const& progress) const { return _curve.Level(progress.xp); }
         [[nodiscard]] uint32 PointsOf(State const& state, uint16 skill) const;
 
@@ -246,6 +247,7 @@ namespace Ascendant
         uint32 _softCap = 25000;
         uint32 _overPct = 25;
         float _catchUp = 2.0f;
+        float _mastercraft = 3.0f;
         uint32 _itemsPerDay = 40;
         uint32 _respecBase = 10;
         uint32 _respecMax = 1000;

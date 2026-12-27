@@ -164,6 +164,9 @@ struct LinkValidator<LinkTags::item>
                   (text[name.length()] == ' ') &&
                   (text.substr(name.length() + 1) == randomSuffix))
                     return true;
+                // A property without a name, such as Masterwork's, leaves the item name as it is
+                if (randomSuffix.empty() && text == name)
+                    return true;
             }
             else if (text == name)
                 return true;

@@ -4608,6 +4608,18 @@ Esteria.Wilderness.InventoryPouches = 0
 Esteria.Wilderness.ItemPickpocket = 0
 
 #
+#    Esteria.Items.FreeTrade
+#        Description: Remove Soulbound from items. Quest items, account-bound items, currencies and every entry in the
+#                     world table item_stays_bound keep their binding. Also opens salvage at the item upgrade NPC.
+#                     CANNOT BE UNDONE: the bound flag is cleared as each item loads, and switching this off does
+#                     not bind those items again. Take a full database backup first. Needs a restart.
+#        Default:     0 - Disabled
+#                     1 - Gear only (anything that can be equipped, bags included)
+#                     2 - Everything else too (mounts, pets, recipes, tier tokens)
+
+Esteria.Items.FreeTrade = 0
+
+#
 #    AllowTwoSide.Interaction.Guild
 #        Description: Allow guild joining between factions.
 #        Default:     0 - (Disabled)

@@ -648,6 +648,8 @@ bool WorldSession::HandleSocketClosed()
     {
         m_Socket = nullptr;
         GetPlayer()->TradeCancel(false);
+        // The session lingers offline for up to a minute; the character list and other realms read the saved row.
+        GetPlayer()->SaveToDB(false, false);
         return true;
     }
 

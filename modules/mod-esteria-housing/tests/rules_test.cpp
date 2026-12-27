@@ -125,6 +125,22 @@ int main()
         for (uint8_t done : { OrderCompleted, OrderCancelled, OrderExpired })
             for (uint8_t to = 0; to < 5; ++to)
                 EXPECT(!OrderCan(done, to)); // no double payout or refund
+
+        EXPECT(OrderIsFor(OrderForAll, 0, 0, 7));
+        EXPECT(OrderIsFor(OrderForGuild, 3, 3, 7) && !OrderIsFor(OrderForGuild, 3, 4, 7));
+        EXPECT(!OrderIsFor(OrderForGuild, 0, 0, 7)); // no guild is not a guild
+        EXPECT(OrderIsFor(OrderForCrafter, 7, 3, 7) && !OrderIsFor(OrderForCrafter, 7, 7, 8));
+        EXPECT(!OrderIsFor(9, 7, 7, 7));
+
+        EXPECT(OrderCanRate(OrderCompleted, 0, 1) && OrderCanRate(OrderCompleted, 0, 5));
+        EXPECT(!OrderCanRate(OrderCompleted, 0, 0) && !OrderCanRate(OrderCompleted, 0, 6));
+        EXPECT(!OrderCanRate(OrderCompleted, 4, 5)); // only once
+        EXPECT(!OrderCanRate(OrderAccepted, 0, 5) && !OrderCanRate(OrderCancelled, 0, 5));
+
+        EXPECT(Recyclable(12, 2, 5) == 7);
+        EXPECT(Recyclable(12, 9, 5) == 3);
+        EXPECT(Recyclable(5, 0, 5) == 0); // the free copies
+        EXPECT(Recyclable(3, 0, 5) == 0 && Recyclable(2, 4, 0) == 0);
     }
 
     std::printf(failures ? "%d failure(s)\n" : "all housing rule tests passed\n", failures);

@@ -329,7 +329,8 @@ public:
     // Rolls a baby from the pair into a new egg in `guid`'s Egg Box; returns its battlemon_egg.id (0 on failure).
     uint32 MakeEgg(uint32 guid, BattlemonOwned const (&parents)[2]);
     // Eggs (src/BattlemonEggs.cpp): carried as WoW items (they hatch as you walk) or kept in the Egg Box (they wait).
-    std::vector<std::pair<Item*, uint32>> CarriedEggs(Player* player); // egg items in the bags, with their egg ids
+    std::vector<std::pair<Item*, uint32>> CarriedEggs(Player* player); // carried or stored egg items, with egg ids
+    static void DestroyEggItem(Player* player, Item* item);
     uint32 EggRoom(Player* player);               // new eggs it can still take: carried up to MaxEggs, then the box
     void PlaceEgg(Player* player, uint32 eggId);  // a new egg from the box into the bags while it carries < MaxEggs
     bool EggToBag(Player* player, uint32 eggId);  // Egg Box -> an egg item

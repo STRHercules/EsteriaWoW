@@ -16,6 +16,7 @@ SEASONS = {"Candy Bucket": 12, " - Hallow": 12, "Midsummer Bonfire": 1, " - MFF"
 VISITORS = {109854: 12, 109825: 12, 109734: 12}  # people the donor has here during Hallow's End only
 LOWEST = 10  # from this level on the continents are open
 MONEY = (7400, 19000, 37000, 58000, 74000, 148000, 222000, 296000)  # quest_money_reward at level 80, difficulty 1 to 8
+DONOR_PANDARIA = (54000, 78278)  # creature numbers whose drop chances the packs got wrong
 MAX_LEVEL = 83  # creature_classlevelstats ends here; the donor levels stay in the packs for the scaling work
 GOSSIP, QUESTGIVER, VENDOR, SPELLCLICK = 0x1, 0x2, 0x80, 0x1000000
 NO_INVOKER = {0, 1, 2, 52, 60, 108, 109}  # events in these scripts that nobody causes
@@ -55,6 +56,21 @@ def item_row(donor: int, entry: int, region: str) -> dict | None:
         InventoryType=clamp(r["InventoryType"], 0, 28), AllowableClass=-1, AllowableRace=-1, ItemLevel=clamp(r["ItemLevel"], 1, 300),
         RequiredLevel=0, maxcount=clamp(r["MaxCount"], 0, 32767), stackable=clamp(r["Stackable"], 1, 1000), bonding=clamp(r["Bonding"], 0, 5),
         Material=int(kind["Material"]), PageText=int(r["PageID"]), PageMaterial=clamp(r["PageMaterialID"], 0, 7), delay=1000, displayid=DISPLAY + donor, _donor=donor, _region=region)
+
+
+def sampled_chances(rows: list[dict], seen: dict[tuple, float]) -> dict[tuple, float]:
+    """(Entry, Item) -> chance for creatures whose plain drops add up to 3+ items a kill: the rates players sampled,
+    where those are lower.
+
+    The packs give every item such a creature was ever seen with its share of a page, not of a kill, so one kill
+    dropped up to 140 items. Items without a sampled rate, quest items, groups and references stay as they are.
+    """
+    plain = defaultdict(list)
+    for r in rows:
+        if DONOR_PANDARIA[0] <= r["Entry"] < DONOR_PANDARIA[1] and not (r["QuestRequired"] or r["GroupId"] or r["Reference"]):
+            plain[r["Entry"]].append(r)
+    return {key: min(seen[key], r["Chance"]) for drops in plain.values() if sum(r["Chance"] for r in drops) >= 300
+            for r in drops if (key := (r["Entry"], r["Item"])) in seen}
 
 
 class Repair:
@@ -321,6 +337,13 @@ class Repair:
                 pool += 1
 
     def loot(self) -> None:
+        seen = {(e, i): c for e, i, c in sqlite3.connect(WORK / "dumps" / "draconic.sqlite").execute(
+            "SELECT Entry,Item,Chance FROM creature_loot_template WHERE QuestRequired=0 AND IFNULL(Reference,0)=0 AND Chance>0")}
+        drops = list(self.rows["creature_loot_template"].values())
+        rates = sampled_chances(drops, seen)
+        for r in drops:
+            if not (r["QuestRequired"] or r["GroupId"] or r["Reference"]):
+                r["Chance"] = rates.get((r["Entry"], r["Item"]), r["Chance"])
         for table in ("creature_loot_template", "skinning_loot_template", "gameobject_loot_template", "reference_loot_template"):
             groups = defaultdict(list)
             for r in self.rows[table].values():

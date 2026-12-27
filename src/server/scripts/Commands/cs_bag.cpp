@@ -30,7 +30,10 @@ constexpr std::array<std::string_view, MAX_ITEM_QUALITY> itemQualityToString =
     "epic",
     "legendary",
     "artifact",
-    "all"
+    "heirloom",
+    "cosmic",
+    "astral",
+    "all"                                                   // has to be last, it stands for every quality
 };
 
 using namespace Acore::ChatCommands;
@@ -120,7 +123,7 @@ public:
 
         std::ostringstream str;
         str << "Removed ";
-        if (itemQuality == ITEM_QUALITY_HEIRLOOM)
+        if (itemQuality == MAX_ITEM_QUALITY - 1)
         {
             str << "all";
         }

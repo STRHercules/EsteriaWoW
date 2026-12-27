@@ -421,7 +421,8 @@ bool AchievementCriteriaData::Meets(uint32 criteria_id, Player const* source, Un
             ItemTemplate const* pProto = sObjectMgr->GetItemTemplate(miscvalue1);
             if (!pProto)
                 return false;
-            return pProto->ItemLevel >= equipped_item.item_level && pProto->Quality >= equipped_item.item_quality;
+            return pProto->ItemLevel >= equipped_item.item_level &&
+                GetItemQualityRank(pProto->Quality) >= equipped_item.item_quality;
         }
         case ACHIEVEMENT_CRITERIA_DATA_TYPE_MAP_ID:
             return source->GetMapId() == map_id.mapId;
@@ -1594,7 +1595,7 @@ void AchievementMgr::UpdateAchievementCriteria(AchievementCriteriaTypes type, ui
                     if (!miscValue1)
                         continue;
                     ItemTemplate const* proto = sObjectMgr->GetItemTemplate(miscValue1);
-                    if (!proto || proto->Quality < ITEM_QUALITY_EPIC)
+                    if (!proto || GetItemQualityRank(proto->Quality) < ITEM_QUALITY_EPIC)
                         continue;
                     AchievementCriteriaDataSet const* data = sAchievementMgr->GetCriteriaDataSet(achievementCriteria);
                     if (!data || !data->Meets(GetPlayer(), unit, miscValue1))

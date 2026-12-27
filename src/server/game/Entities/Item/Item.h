@@ -294,6 +294,15 @@ public:
     // RandomPropertyId (signed but stored as unsigned)
     [[nodiscard]] int32 GetItemRandomPropertyId() const { return GetInt32Value(ITEM_FIELD_RANDOM_PROPERTIES_ID); }
     [[nodiscard]] uint32 GetItemSuffixFactor() const { return GetUInt32Value(ITEM_FIELD_PROPERTY_SEED); }
+    // The permanent ID of this physical item (ItemIdentityMgr), 0 for none. Random-suffix items use the field as a factor.
+    [[nodiscard]] uint32 GetIdentityId() const { return GetItemRandomPropertyId() < 0 ? 0 : GetItemSuffixFactor(); }
+    void SetIdentityId(uint32 id) { SetUInt32Value(ITEM_FIELD_PROPERTY_SEED, id); }
+    // The bonus in percent that its owner's familiarity puts on its stats right now. Not stored. Its stats are taken off
+    // with the same number they were put on with, so only change it while they are off (ItemFamiliarity.cpp).
+    [[nodiscard]] float GetFamiliarPower() const { return m_familiarPower; }
+    void SetFamiliarPower(float power) { m_familiarPower = power; }
+    // The item it is drawn as when worn: its own template unless its maker chose another look. A transmog goes over it.
+    [[nodiscard]] ItemTemplate const* GetLookTemplate() const;
     void SetItemRandomProperties(int32 randomPropId);
     void UpdateItemSuffixFactor();
     static int32 GenerateItemRandomPropertyId(uint32 item_id);
@@ -365,6 +374,7 @@ public:
 
     std::string GetDebugInfo() const override;
 private:
+    float m_familiarPower = 0.0f;
     std::string m_text;
     uint8 m_slot;
     Bag* m_container;

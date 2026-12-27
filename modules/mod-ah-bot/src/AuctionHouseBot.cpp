@@ -353,7 +353,7 @@ void AuctionHouseBot::CalculateItemValue(ItemTemplate const* itemProto, uint64& 
 
     // Custom items missing from Item.dbc skip the core's class/quality validation, so bounds check before indexing
     float classQualityPriceMultiplier = 1;
-    if (itemProto->Class < MAX_ITEM_CLASS && itemProto->Quality < MAX_ITEM_QUALITY)
+    if (itemProto->Class < MAX_ITEM_CLASS && itemProto->Quality <= ITEM_QUALITY_HEIRLOOM)
         classQualityPriceMultiplier = PriceMultiplierCategoryQuality[itemProto->Class][itemProto->Quality];
 
     float advancedPricingMultiplier = GetAdvancedPricingMultiplier(itemProto);
@@ -1729,6 +1729,14 @@ void AuctionHouseBot::AddNewAuctionBuyerBotBid(std::vector<Player*> AHBPlayers, 
         if (prototype->DisplayInfoID >= 4000000 && prototype->DisplayInfoID < 15000000)
             continue;
 
+        // Freed pickup-bound gear and items with an identity are for players: the bot would pay new gold for them
+        if (prototype->Bonding == BIND_WHEN_PICKED_UP || pItem->GetIdentityId())
+            continue;
+
+        // Cosmic, Astral and Vanity items are for players only, too
+        if (prototype->Quality > ITEM_QUALITY_HEIRLOOM)
+            continue;
+
         // Calculate a potential price for the item
         uint64 willingToSpendPerItemPrice = 0;
         uint64 discardBidPrice = 0;
@@ -2082,7 +2090,7 @@ void AuctionHouseBot::InitializeConfiguration()
     ItemListProportionNodesSeed.clear();
     for (int category = 0; category < MAX_ITEM_CLASS; category++)
     {
-        for (int quality = 0; quality < MAX_ITEM_QUALITY; quality++)
+        for (int quality = 0; quality <= ITEM_QUALITY_HEIRLOOM; quality++)
         {
             if (category != ITEM_CLASS_MONEY && category != ITEM_CLASS_PERMANENT)
             {
@@ -2139,7 +2147,7 @@ void AuctionHouseBot::InitializeConfiguration()
     PriceMultiplierQualityHeirloom = sConfigMgr->GetOption<float>("AuctionHouseBot.PriceMultiplier.Quality.Heirloom", 3);
     for (int category = 0; category < MAX_ITEM_CLASS; category++)
     {
-        for (int quality = 0; quality < MAX_ITEM_QUALITY; quality++)
+        for (int quality = 0; quality <= ITEM_QUALITY_HEIRLOOM; quality++)
         {
             std::string key = std::string("AuctionHouseBot.PriceMultiplier.Category") + GetCategoryName((ItemClass)category) +
                             ".Quality" + GetQualityName((ItemQualities)quality);

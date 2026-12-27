@@ -376,10 +376,12 @@ namespace
             if (auto itr = st.talents.find(t->talentId); itr != st.talents.end())
                 owned = itr->second;
             // the eighth field marks a free choice (an imported entry that costs no essence)
-            body += Acore::StringFormat("{}:{}:{}:{}:{}:{}:{}:{}:{};", t->talentId,
+            // the last three: the spell this talent needs first (0 = none), its rank, and whether the Hero has it
+            auto const need = sClasslessMgr->TalentNeeds(player, st, *t);
+            body += Acore::StringFormat("{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{};", t->talentId,
                 DescribedRank(*t, owned),
                 uint32(t->rarity), owned, t->maxRank, t->row, list[i].active ? 1 : 0, t->freeEntry ? 1 : 0,
-                t->tabId);
+                t->tabId, need.spell, need.rank, need.met ? 1 : 0);
         }
         SendAddon(player, body);
     }

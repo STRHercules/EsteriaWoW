@@ -73,8 +73,9 @@ static void SendRollWonItemViaMail(Player* player, LootItem const* lootItem, uin
     AllowedLooterSet looters = lootItem->GetAllowedLooters();
     ItemTemplate const* proto = mailItem->GetTemplate();
     // Preserve the 2-hour group trade window the item would have had if stored directly.
+    uint32 const bonding = proto->GetEffectiveBonding();
     if (looters.size() > 1 && proto->GetMaxStackSize() == 1 &&
-        (proto->Bonding == BIND_WHEN_PICKED_UP || proto->Bonding == BIND_QUEST_ITEM) &&
+        (bonding == BIND_WHEN_PICKED_UP || bonding == BIND_QUEST_ITEM) &&
         sWorld->getBoolConfig(CONFIG_SET_BOP_ITEM_TRADEABLE))
     {
         mailItem->SetBinding(true);
@@ -1142,7 +1143,7 @@ void Group::GroupLoot(Loot* loot, WorldObject* pLootedObject)
         }
 
         // roll for over-threshold item if it's one-player loot
-        if (item->Quality >= uint32(m_lootThreshold))
+        if (GetItemQualityRank(item->Quality) >= uint32(m_lootThreshold))
         {
             ObjectGuid newitemGUID = ObjectGuid::Create<HighGuid::Item>(sObjectMgr->GetGenerator<HighGuid::Item>().Generate());
             Roll* r = new Roll(newitemGUID, *i);
@@ -1301,7 +1302,7 @@ void Group::NeedBeforeGreed(Loot* loot, WorldObject* lootedObject)
         item = sObjectMgr->GetItemTemplate(i->itemid);
 
         //roll for over-threshold item if it's one-player loot
-        if (item->Quality >= uint32(m_lootThreshold))
+        if (GetItemQualityRank(item->Quality) >= uint32(m_lootThreshold))
         {
             ObjectGuid newitemGUID = ObjectGuid::Create<HighGuid::Item>(sObjectMgr->GetGenerator<HighGuid::Item>().Generate());
             Roll* r = new Roll(newitemGUID, *i);

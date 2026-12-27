@@ -44,7 +44,7 @@ namespace EsteriaPerks
         { 33, Industry, Initiate, 2, 0, true }, { 34, Industry, Specialist, 2, 0, true },
         { 35, Industry, Specialist, 2, 0, true }, { 36, Industry, Specialist, 1, 0, true },
         { 37, Industry, Veteran, 1, 0, true }, { 38, Industry, Veteran, 1, 0, true },
-        { 39, Industry, Legendary, 1, 0, false },
+        { 39, Industry, Legendary, 1, 0, true },
         { 41, Influence, Initiate, 2, 0, true }, { 42, Influence, Initiate, 2, 0, true },
         { 43, Influence, Initiate, 2, 0, true }, { 44, Influence, Specialist, 1, 0, true },
         { 45, Influence, Specialist, 2, 0, true }, { 46, Influence, Specialist, 1, 0, true },

@@ -218,6 +218,7 @@ void WorldConfig::BuildConfigCache()
     SetConfigValue<bool>(CONFIG_ESTERIA_WILDERNESS_INVENTORY_POUCHES, "Esteria.Wilderness.InventoryPouches", false);
     SetConfigValue<bool>(CONFIG_ESTERIA_WILDERNESS_ITEM_PICKPOCKET, "Esteria.Wilderness.ItemPickpocket", false);
     SetConfigValue<bool>(CONFIG_ESTERIA_WORLD_PVP_EAR_TROPHIES, "Esteria.WorldPvP.EarTrophies", false);
+    SetConfigValue<uint32>(CONFIG_ESTERIA_ITEMS_FREE_TRADE, "Esteria.Items.FreeTrade", 0, ConfigValueCache::Reloadable::No, [](uint32 const& value) { return value <= 2; }, "<= 2");
     SetConfigValue<bool>(CONFIG_ALLOW_TWO_SIDE_INTERACTION_GUILD, "AllowTwoSide.Interaction.Guild", false);
     SetConfigValue<bool>(CONFIG_ALLOW_TWO_SIDE_INTERACTION_ARENA, "AllowTwoSide.Interaction.Arena", false);
     SetConfigValue<bool>(CONFIG_ALLOW_TWO_SIDE_INTERACTION_AUCTION, "AllowTwoSide.Interaction.Auction", false);

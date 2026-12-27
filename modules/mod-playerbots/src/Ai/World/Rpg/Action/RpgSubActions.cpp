@@ -386,7 +386,8 @@ std::vector<Item*> RpgTradeUsefulAction::CanGiveItems(GuidPosition guidPosition)
 
         for (auto& item : myItems)
         {
-            if (!item->CanBeTraded())
+            // Esteria.Items.FreeTrade frees pickup-bound items for players, not for bots.
+            if (!item->CanBeTraded() || item->GetTemplate()->Bonding == BIND_WHEN_PICKED_UP)
                 continue;
 
             if (bot->GetTradeData() && bot->GetTradeData()->HasItem(item->GetGUID()))

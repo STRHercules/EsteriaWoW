@@ -14,6 +14,7 @@
  */
 
 #include "ClasslessMgr.h"
+#include "BotStatPoints.h"
 #include "Chat.h"
 #include "Config.h"
 #include "DBCStores.h"
@@ -1775,17 +1776,36 @@ uint32 ClasslessMgr::FirstMissingCoAEntry(Player* player, CharState& st, std::ve
     return 0;
 }
 
-std::string ClasslessMgr::CoAEntryName(uint32 coaEntry) const
+uint32 ClasslessMgr::CoAEntrySpell(uint32 coaEntry) const
 {
     auto owner = _coaEntryOwner.find(coaEntry);
-    if (owner != _coaEntryOwner.end())
-    {
-        if (!owner->second.first)
-            return SpellNameOf(owner->second.second);
-        auto talent = _talents.find(owner->second.second);
-        return talent != _talents.end() ? SpellNameOf(talent->second.rankSpells[0]) : std::string();
-    }
-    return {};
+    if (owner == _coaEntryOwner.end())
+        return 0;
+    if (!owner->second.first)
+        return owner->second.second;
+    auto talent = _talents.find(owner->second.second);
+    return talent != _talents.end() ? talent->second.rankSpells[0] : 0;
+}
+
+std::string ClasslessMgr::CoAEntryName(uint32 coaEntry) const
+{
+    uint32 const spell = CoAEntrySpell(coaEntry);
+    return spell ? SpellNameOf(spell) : std::string();
+}
+
+ClasslessMgr::TalentNeed ClasslessMgr::TalentNeeds(Player* player, CharState& st, TalentPoolEntry const& t) const
+{
+    if (uint32 missing = FirstMissingCoAEntry(player, st, t.requiresEntries))
+        return { CoAEntrySpell(missing), 0, false, false };
+    if (!t.dependsOn)
+        return {};
+    // a prerequisite that became an ability is met by owning that ability
+    if (auto rep = _replacedTalents.find(t.dependsOn); rep != _replacedTalents.end() && !rep->second.abilityLines.empty())
+        return { rep->second.abilityLines[0], 0, OwnsReplacedTalent(st, t.dependsOn) || st.talents.count(t.dependsOn), true };
+    auto const owned = st.talents.find(t.dependsOn);
+    uint8 const need = uint8(t.dependsOnRank + 1);
+    TalentEntry const* talent = sTalentStore.LookupEntry(t.dependsOn);
+    return { talent ? talent->RankID[0] : 0, need, owned != st.talents.end() && owned->second >= need, false };
 }
 
 std::string ClasslessMgr::CoARequiredBy(CharState& st, uint32 coaEntry) const
@@ -2276,6 +2296,7 @@ bool ClasslessMgr::ApplyArchetype(Player* player, uint32 archetypeId, std::strin
     }
 
     st.archetype = archetypeId;
+    SpendBotStatPoints(player);
     SaveState(player);
 
     FollowResult got = FollowArchetype(player);
@@ -3254,6 +3275,7 @@ void ClasslessMgr::HandleLogin(Player* player)
     TeachProficiencies(player);
     GrantRidingSkill(player);
     GrantRuneforging(player);
+    SpendBotStatPoints(player);
     ApplyStatMods(player);
     // characters who passed the line before this rule existed, or while
     // logged out
@@ -3492,6 +3514,7 @@ void ClasslessMgr::HandleLevelUp(Player* player, uint8 oldLevel)
     }
 
     st.lastProcessedLevel = std::max(st.lastProcessedLevel, newLevel);
+    SpendBotStatPoints(player);
     UpdateAbilityRanks(player);
     GrantRidingSkill(player);
     GrantRuneforging(player);
@@ -4559,32 +4582,18 @@ bool ClasslessMgr::BuyTalentRank(Player* player, uint32 talentId, std::string* e
     // A talent costs one point, not one per rank: only the first rank is
     // charged, so ranking a talent all the way to 5 still costs a single point.
     uint32 cost = (cfg.talentFlatCost && ownedRank > 0) || t->freeEntry ? 0 : cfg.talentCostPerRank;
-    if (uint32 missing = FirstMissingCoAEntry(player, st, t->requiresEntries))
+    if (TalentNeed const need = TalentNeeds(player, st, *t); !need.met)
     {
-        if (err) *err = Acore::StringFormat("That needs {} first.", CoAEntryName(missing));
+        if (err) *err = need.ability
+            ? Acore::StringFormat("That needs the {} ability first. It is in the Abilities list.", SpellName(need.spell))
+            : Acore::StringFormat("That needs {}{} first.", SpellName(need.spell),
+                                  need.rank > 1 ? Acore::StringFormat(" rank {}", need.rank) : "");
         return false;
     }
     if (st.talentEssence < cost)
     {
         if (err) *err = Acore::StringFormat("Not enough Talent Essence ({} needed).", cost);
         return false;
-    }
-    if (t->dependsOn)
-    {
-        uint8 depRank = 0;
-        if (auto itr = st.talents.find(t->dependsOn); itr != st.talents.end())
-            depRank = itr->second;
-        // a prerequisite that became an ability is met by owning that ability
-        if (OwnsReplacedTalent(st, t->dependsOn))
-            depRank = MAX_TALENT_RANK;
-        if (depRank < t->dependsOnRank + 1)
-        {
-            if (err) *err = "You are missing a prerequisite talent.";
-            if (auto rep = _replacedTalents.find(t->dependsOn); rep != _replacedTalents.end() && !rep->second.abilityLines.empty())
-                if (err) *err = Acore::StringFormat("That needs the {} ability first. It is in the Abilities list.",
-                                                    SpellName(rep->second.abilityLines[0]));
-            return false;
-        }
     }
     // No points-in-tree gate. A class character banks points in one tree and
     // walks down it; a Hero draws from all thirty at once and can never bank
@@ -4692,6 +4701,23 @@ void ClasslessMgr::ApplyStatMods(Player* player)
             player->HandleStatFlatModifier(UnitMods(UNIT_MOD_STAT_START + i), TOTAL_VALUE, float(want), true);
         st.appliedStatBonus[i] = want;
     }
+}
+
+void ClasslessMgr::SpendBotStatPoints(Player* player)
+{
+    CharState& st = GetState(player);
+    if (!player->GetSession()->IsBot() || st.exempt || st.mode != Mode::Classless)
+        return;
+
+    uint32 const budget = StatBudget(player);
+    uint32 const spent = SpentStatPoints(st);
+    if (budget <= spent)
+        return;
+
+    // With no archetype it keeps the balance its owner chose, and does nothing when there is none to keep.
+    st.statAlloc = SpreadStatPoints(st.statAlloc,
+        st.archetype ? ArchetypeStatShares(st.archetype) : st.statAlloc, budget - spent);
+    ApplyStatMods(player);
 }
 
 bool ClasslessMgr::SetStatAllocation(Player* player, std::array<uint32, 5> const& alloc, std::string* err)

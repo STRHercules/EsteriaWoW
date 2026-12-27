@@ -864,58 +864,6 @@ Build a fishing progression loop around **Nat Pagle** as a recognizable fishing 
 
 ---
 
-## 7. Economy, Loot & Vendors
-
-### Remove the Soulbound Mechanic
-
-- Remove **Soulbound / Bind on Pickup / Bind on Equip / Bind on Use** behavior as a default item restriction across Esteria.
-- Allow players to **trade, mail, sell, auction, and transfer previously bound equipment and eligible collectibles** through the existing economy systems.
-- Review legacy binding flags, equip handlers, quest rewards, boss loot, achievements, and imported retail items so they do not silently re-bind items.
-- Handle genuinely nontransferable things (for example, quest progress, account entitlements, or character-specific unlock states) through explicit **eligibility / ownership rules**, not a generic Soulbound flag.
-- Keep loot ownership and initial pickup permissions separate from post-acquisition item trading; removing Soulbound must not allow players to bypass encounter credit or loot distribution.
-
-### Advanced Crafting — Bespoke, Persistent Items
-
-Let artisans customize the **identity of a crafted item**, creating genuinely distinctive equipment or goods from known recipes.
-
-- Starting from an eligible crafting recipe, give the crafter limited controls over the **item name, written description, visual appearance, and maker's signature**.
-- Retain the underlying recipe's required materials, item type, approved stats, and legal appearance options; personalization should not permit arbitrary item powers.
-- Save each result as a persistent **individual item instance**, with its custom identity surviving trading, mailing, storage, auction sales, and server restarts until the item is destroyed.
-- Display the artisan's signature and optional creation history in the item's tooltip; allow the name/description to be inspected through item links and trade windows.
-- Implement moderation, text limits, item-name uniqueness policy, and immutable provenance for signatures where needed.
-- Consider related crafting contracts, player-owned blacksmith/leatherworker shops, legendary commissions, and cosmetic quality tiers.
-
-> **Technical dependency:** Per-item metadata must travel with the item instance. Updating only a shared `item_template` row would incorrectly rename every item made from the same recipe.
-
-### Crafting Quality, Orders & Salvaging
-
-- Add configurable quality tiers and Masterwork items, creator signatures, creation dates, serial numbers for exceptional items, engravings, experimental material combinations, rare recipes/discoveries and crafter reputation. Keep personalization within validated recipe/stat budgets.
-- Add crafting commission orders: public, guild-exclusive or personal, with minimum skill, Ascendant or specialization requirements; customers may supply materials, request approved enhancements and offer payment. Reuse the player contract escrow system; define acceptance, cancellation and material return.
-- Add restoration and salvaging: recover eligible materials from unwanted gear, extract approved enhancements, restore damaged relics, unlock cosmetics, recycle furniture, disassemble engineering devices and donate historical items to museums. Prevent duplication between recovered appearance and physical item or between salvage and resale.
-
-### Equipment Familiarity & Individual Item History
-
-- Give an individual weapon or armor item persistent history and a separate familiarity/bond with its user. Track meaningful use, eligible kills/bosses, Blood Duel wins, previous owners, creator and milestones.
-- Unlock modest capped effectiveness benefits, engravings, custom names, cosmetic effects, item-specific achievements and lore. Keep weapon-category Mastery, Ascendant skill, Artifact trees and sentient/cursed progression distinct.
-- Inspect an item's history via its tooltip/profile: e.g. a named axe with creator, prior owners, 18,492 enemies, 217 bosses and 14 Blood Duel victories (illustrative), familiarity tier and flavor text.
-- Decide which state follows the item versus its current owner; retain provenance across trade, mail, auction and restart in accordance with the removal of Soulbound. Clearly disclose effects, ownership-specific progress and history privacy.
-
-### New Item Quality Tiers
-
-Extend Esteria's item-quality system with three additional labels and matching visual identities:
-
-| Tier | Proposed role | Presentation |
-| --- | --- | --- |
-| **Cosmetic** | Fashion, transmog, and appearance-oriented items; generally not a power upgrade | Dedicated color, tooltip border, inventory accent, and loot-beam style |
-| **Cosmic** | High-end gear quality above conventional item qualities, with custom progression rules | Distinct quality color, animated frame, and world-drop effect |
-| **Astral** | A further exceptional gear quality for especially rare rewards | Unique premium-looking frame, animation, and loot-beam effect |
-
-- Add support to item templates, quality enums, tooltips, item links, bags, chat, vendors, loot windows, and all other quality-aware UI.
-- Define **Cosmic and Astral** stat budgets, drop sources, upgrade paths, and relative ordering before balancing the tiers.
-- Treat **Cosmetic** as an explicitly defined display quality rather than automatically assigning higher combat stats. Whether it sits in the numerical rarity progression remains **TBD**.
-- Ensure the new tiers integrate with [animated tooltips](#animated-item-tooltips--rarity-borders), [Diablo-style physical drops](#diablo-style-physical-loot-drops--loot-beams), loot crates, and the cosmetic shop.
-- Audit 3.3.5a client/server assumptions that item qualities stop at existing values; do not repurpose a vanilla quality ID in a way that breaks old items.
-
 ### Cursed Equipment — Powerful Rewards with Strange Consequences
 
 Occasionally award **exceptionally rare cursed items** that pair desirable powers with distinctive, sometimes bizarre gameplay drawbacks.

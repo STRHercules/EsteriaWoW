@@ -121,7 +121,8 @@ public:
 
     bool Visit(Item* item) override
     {
-        if (item->IsSoulBound())
+        // Esteria.Items.FreeTrade frees pickup-bound items for players, not for bots.
+        if (item->IsSoulBound() || item->GetTemplate()->Bonding == BIND_WHEN_PICKED_UP)
             return true;
 
         return FindItemsByQualityVisitor::Visit(item);
@@ -138,7 +139,7 @@ public:
 
     bool Visit(Item* item) override
     {
-        if (item->IsSoulBound())
+        if (item->IsSoulBound() || item->GetTemplate()->Bonding == BIND_WHEN_PICKED_UP)
             return true;
 
         // Some gray junk (e.g. "NPC Equip", deprecated items) is flagged as trade goods in
@@ -176,7 +177,7 @@ public:
 
     bool Visit(Item* item) override
     {
-        if (item->IsSoulBound())
+        if (item->IsSoulBound() || item->GetTemplate()->Bonding == BIND_WHEN_PICKED_UP)
             return true;
 
         ItemTemplate const* proto = item->GetTemplate();

@@ -257,7 +257,7 @@ private:
     float PriceMultiplierQualityLegendary;
     float PriceMultiplierQualityArtifact;
     float PriceMultiplierQualityHeirloom;
-    float PriceMultiplierCategoryQuality[MAX_ITEM_CLASS][MAX_ITEM_QUALITY];
+    float PriceMultiplierCategoryQuality[MAX_ITEM_CLASS][ITEM_QUALITY_HEIRLOOM + 1];
     float PriceMultiplierCategoryMountQualityPoor;
     float PriceMultiplierCategoryMountQualityNormal;
     float PriceMultiplierCategoryMountQualityUncommon;

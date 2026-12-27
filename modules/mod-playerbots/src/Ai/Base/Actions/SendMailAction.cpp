@@ -131,7 +131,9 @@ bool SendMailAction::Execute(Event event)
         std::vector<Item*> items = visitor.GetResult();
         for (Item* item : items)
         {
-            if (item->IsSoulBound() || item->IsConjuredConsumable())
+            // Esteria.Items.FreeTrade frees pickup-bound items for players, not for bots.
+            if (item->IsSoulBound() || item->GetTemplate()->Bonding == BIND_WHEN_PICKED_UP ||
+                item->IsConjuredConsumable())
             {
                 std::ostringstream out;
                 out << PlayerbotTextMgr::instance().GetBotTextOrDefault(

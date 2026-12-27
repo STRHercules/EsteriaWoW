@@ -905,8 +905,16 @@ std::vector<std::string> PlayerbotHolder::HandlePlayerbotCommand(char const* arg
     }
 
     char* cmd = strtok((char*)args, " ");
-    char* charname = strtok(nullptr, " ");
-    char* genderArg = strtok(nullptr, " ");    // Added for gender choice [male|female|0|1] optionnel
+    // Character names may hold a space, so only addclass reads more than one argument.
+    bool const addClass = cmd && !strcmp(cmd, "addclass");
+    char* charname = strtok(nullptr, addClass ? " " : "");
+    if (charname && !addClass)
+    {
+        charname += strspn(charname, " ");
+        if (!*charname)
+            charname = nullptr;
+    }
+    char* genderArg = addClass ? strtok(nullptr, " ") : nullptr;    // Added for gender choice [male|female|0|1] optionnel
 
     if (!cmd)
     {

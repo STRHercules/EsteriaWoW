@@ -4,6 +4,7 @@
 
 #include "ScriptMgr.h"
 #include "Config.h"
+#include "item_salvage.h"
 #include "item_upgrade.h"
 
 class item_upgrade_worldscript : public WorldScript
@@ -37,6 +38,7 @@ public:
         sItemUpgrade->LoadFromDB();
         sItemUpgrade->BuildWeaponUpgradeReqs();
         sItemUpgrade->BuildWeaponSpeedUpgradeReqs();
+        ItemSalvage::Load();
     }
 };
 

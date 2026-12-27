@@ -60,14 +60,14 @@ namespace
         return !player->IsBeingTeleported() && player->IsAlive() && !player->GetVehicle() && !player->IsInFlight();
     }
 
-    // No loading screen: mod-seamless-ocean's SMSG_ESTERIA_SEAMLESS_TRANSFER (raw opcode, must match it and wowdecomp
+    // No loading screen: mod-seamless-ocean's SMSG_ESTERIA_SEAMLESS_TRANSFER (its layout must match that and wowdecomp
     // Client.cpp) arms the client for this one destination in mode 1 (adopt): the stock far teleport that follows swaps
     // the map in place and keeps every loaded tile the garrison map's `.seamless` manifest names as the sea's own
     // (all of Draenor's, and the garrison tile itself for tier 3), streaming only the rest. Same coordinates, so the
     // player does not move. A client without the extension ignores it and shows the usual loading screen.
     void SeamlessTeleport(Player* player, uint32 mapId)
     {
-        WorldPacket data(0x54F, 4 + 1 + 1);
+        WorldPacket data(SMSG_ESTERIA_SEAMLESS_TRANSFER, 4 + 1 + 1);
         data << uint32(mapId) << uint8(1) << uint8(0);
         player->SendDirectMessage(&data);
         player->TeleportTo(mapId, player->GetPositionX(), player->GetPositionY(), player->GetPositionZ(),

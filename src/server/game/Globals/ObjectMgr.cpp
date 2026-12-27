@@ -3297,7 +3297,7 @@ void ObjectMgr::LoadItemLocales()
     LOG_INFO("server.loading", ">> Loaded {} Item Locale Strings in {} ms", (uint32)_itemLocaleStore.size(), GetMSTimeDiffToNow(oldMSTime));
 }
 
-ServerConfigs const qualityToBuyValueConfig[MAX_ITEM_QUALITY] =
+ServerConfigs const qualityToBuyValueConfig[] =
 {
     RATE_BUYVALUE_ITEM_POOR,                                    // ITEM_QUALITY_POOR
     RATE_BUYVALUE_ITEM_NORMAL,                                  // ITEM_QUALITY_NORMAL
@@ -3309,7 +3309,7 @@ ServerConfigs const qualityToBuyValueConfig[MAX_ITEM_QUALITY] =
     RATE_BUYVALUE_ITEM_HEIRLOOM,                                // ITEM_QUALITY_HEIRLOOM
 };
 
-ServerConfigs const qualityToSellValueConfig[MAX_ITEM_QUALITY] =
+ServerConfigs const qualityToSellValueConfig[] =
 {
     RATE_SELLVALUE_ITEM_POOR,                                   // ITEM_QUALITY_POOR
     RATE_SELLVALUE_ITEM_NORMAL,                                 // ITEM_QUALITY_NORMAL
@@ -3879,8 +3879,9 @@ void ObjectMgr::LoadItemTemplates()
         }
 
         // Set after checks to ensure valid item quality
-        itemTemplate.BuyPrice *= sWorld->getRate(qualityToBuyValueConfig[itemTemplate.Quality]);
-        itemTemplate.SellPrice *= sWorld->getRate(qualityToSellValueConfig[itemTemplate.Quality]);
+        uint32 const stockQuality = GetStockItemQuality(itemTemplate.Quality);
+        itemTemplate.BuyPrice *= sWorld->getRate(qualityToBuyValueConfig[stockQuality]);
+        itemTemplate.SellPrice *= sWorld->getRate(qualityToSellValueConfig[stockQuality]);
 
         // Fill categories map
         for (uint8 i = 0; i < MAX_ITEM_PROTO_SPELLS; ++i)
@@ -3937,6 +3938,37 @@ void ObjectMgr::LoadItemTemplates()
         LOG_ERROR("sql.sql", "Item (Entry: {}) does not exist in `item_template` but is referenced in `CharStartOutfit.dbc`", *itr);
 
     LOG_INFO("server.loading", ">> Loaded {} Item Templates in {} ms", count, GetMSTimeDiffToNow(oldMSTime));
+    LOG_INFO("server.loading", " ");
+}
+
+void ObjectMgr::LoadFreeTradeItems()
+{
+    uint32 const mode = sWorld->getIntConfig(CONFIG_ESTERIA_ITEMS_FREE_TRADE);
+    if (mode == ITEM_FREE_TRADE_OFF)
+        return;
+
+    QueryResult result = WorldDatabase.Query("SELECT `entry` FROM `item_stays_bound`");
+    if (!result)
+    {
+        // Unbinding cannot be undone, so an empty list means a missing update, not permission to free everything.
+        LOG_ERROR("sql.sql", "Table `item_stays_bound` is empty. Esteria.Items.FreeTrade is ignored.");
+        return;
+    }
+
+    std::unordered_set<uint32> staysBound;
+    do
+    {
+        staysBound.insert(result->Fetch()[0].Get<uint32>());
+    } while (result->NextRow());
+
+    uint32 count = 0;
+    for (auto& [entry, itemTemplate] : _itemTemplateStore)
+    {
+        itemTemplate.FreeTrade = itemTemplate.CanBeFreed(mode) && !staysBound.contains(entry);
+        count += itemTemplate.FreeTrade;
+    }
+
+    LOG_INFO("server.loading", ">> Freed {} item templates from binding (Esteria.Items.FreeTrade = {})", count, mode);
     LOG_INFO("server.loading", " ");
 }
 

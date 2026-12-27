@@ -582,7 +582,7 @@ bool Loot::FillLoot(uint32 lootId, LootStore const& store, Player* lootOwner, bo
         for (uint8 i = 0; i < items.size(); ++i)
         {
             if (ItemTemplate const* proto = sObjectMgr->GetItemTemplate(items[i].itemid))
-                if (proto->Quality < uint32(group->GetLootThreshold()))
+                if (GetItemQualityRank(proto->Quality) < uint32(group->GetLootThreshold()))
                     items[i].is_underthreshold = true;
         }
     }

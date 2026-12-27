@@ -17,8 +17,8 @@
 
 // Paths of Fate: starting traits (PerkTraitRules.h) and the perks that are script hooks (numbers: Esteria_Paths_of_Fate_Design_v1.md
 // §3, as reworded in the EsteriaPerks addon's Data.lua). Effects that need a core call site are in game/Handlers/PerkEffects.cpp.
-// Not wired: Mobile Workshop (summons) and the bot perks (Quick Orders, Rally Point, Watchful Guard, Formation Discipline,
-// Companion Bond, Warband Marshal).
+// Mobile Workshop is a command (.perk workshop, scripts/Commands/cs_perk.cpp). Not wired: the bot perks (Quick Orders, Rally
+// Point, Watchful Guard, Formation Discipline, Companion Bond, Warband Marshal).
 
 #include "DBCStores.h"
 #include "Formulas.h"

@@ -22,6 +22,7 @@
 #include "MoveSplineInit.h"
 #include <cmath>
 #include "ObjectAccessor.h"
+#include "Opcodes.h"
 #include "Player.h"
 #include "PlayerScript.h"
 #include "ScriptMgr.h"
@@ -41,10 +42,6 @@ using namespace Acore::ChatCommands;
 
 namespace
 {
-    // shortcut: raw opcode instead of an Opcodes.h entry (that header rebuilds the whole core); move it there
-    // when the prototype becomes a feature. Must match wowdecomp Client.cpp.
-    constexpr uint16 SMSG_ESTERIA_SEAMLESS_TRANSFER = 0x54F;
-
     enum class SwapMode : uint8
     {
         Stream   = 0, // destination tiles differ: stream them in without blocking

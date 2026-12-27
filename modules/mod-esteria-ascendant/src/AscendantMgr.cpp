@@ -69,6 +69,7 @@ void Mgr::LoadConfig()
     _softCap = sConfigMgr->GetOption<uint32>("Ascendant.DailySoftCap", 25000);
     _overPct = std::min<uint32>(100, sConfigMgr->GetOption<uint32>("Ascendant.DailyOverRatePct", 25));
     _catchUp = std::max(1.0f, sConfigMgr->GetOption<float>("Ascendant.CatchUpRate", 2.0f));
+    _mastercraft = std::clamp(sConfigMgr->GetOption<float>("Ascendant.MastercraftPct", 3.0f), 0.0f, 100.0f);
     _itemsPerDay = sConfigMgr->GetOption<uint32>("Ascendant.BonusItemsPerDay", 40);
     _respecBase = sConfigMgr->GetOption<uint32>("Ascendant.RespecBaseGold", 10);
     _respecMax = std::min<uint32>(200000, sConfigMgr->GetOption<uint32>("Ascendant.RespecMaxGold", 1000));

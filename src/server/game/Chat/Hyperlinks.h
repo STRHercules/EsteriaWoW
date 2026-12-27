@@ -60,7 +60,7 @@ namespace Acore::Hyperlinks
         std::array<uint32, 3> GemEnchantId;
         ItemRandomPropertiesEntry const* RandomProperty;
         ItemRandomSuffixEntry const* RandomSuffix;
-        uint32 RandomSuffixBaseAmount; /* ITEM_FIELD_PROPERTY_SEED - only nonzero for RandomSuffix items, AllocationPct from DBC are multiplied with this, then floored, to get stat value */
+        uint32 RandomSuffixBaseAmount; /* ITEM_FIELD_PROPERTY_SEED - for RandomSuffix items, AllocationPct from DBC are multiplied with this, then floored, to get stat value; otherwise the item's identity ID or 0 */
         uint8 RenderLevel;
         bool IsBuggedInspectLink;
     };

@@ -193,7 +193,8 @@ void EquipAction::EquipItem(Item* item)
 
             // Priority 1: Replace main hand if the new weapon is strictly better
             // and if conditions allow (e.g. no conflicting 2H logic)
-            bool betterThanMH = (newItemScore > mainHandScore);
+            bool betterThanMH = newItemScore > mainHandScore &&
+                !(mainHandItem && StatsWeightCalculator::IsJunkSwap(itemProto, mainHandItem->GetTemplate()));
             // If a one-handed weapon is better, we can still use it instead of a two-handed weapon
             bool mhConditionOK = (invType != INVTYPE_2HWEAPON ||
                       (isTwoHander && !canTitanGrip) ||
@@ -211,8 +212,10 @@ void EquipAction::EquipItem(Item* item)
                     bot->GetSession()->HandleAutoEquipItemSlotOpcode(nicePacket);
                 }
 
-                // Try moving old main hand weapon to offhand if beneficial
-                if (mainHandItem && mainHandCanGoOff && (!offHandItem || mainHandScore > offHandScore))
+                // Try moving old main hand weapon to offhand if beneficial. Beside a two-hander it would only push
+                // that back off, and the bot would swap the pair forever.
+                bool const offHandUsable = canDualWield && (!isTwoHander || isValidTGWeapon);
+                if (offHandUsable && mainHandItem && mainHandCanGoOff && (!offHandItem || mainHandScore > offHandScore))
                 {
                     const ItemTemplate* oldMHProto = mainHandItem->GetTemplate();
 
@@ -235,7 +238,8 @@ void EquipAction::EquipItem(Item* item)
             }
 
             // Priority 2: If not better than main hand, check if better than offhand
-            else if (canGoOff && newItemScore > offHandScore)
+            else if (canGoOff && newItemScore > offHandScore &&
+                !(offHandItem && StatsWeightCalculator::IsJunkSwap(itemProto, offHandItem->GetTemplate())))
             {
                 // Equip in offhand
                 WorldPacket eqPacket(CMSG_AUTOEQUIP_ITEM_SLOT, 2);

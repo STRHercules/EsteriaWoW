@@ -58,6 +58,8 @@
 #include "InstanceSaveMgr.h"
 #include "IPLocation.h"
 #include "ItemEnchantmentMgr.h"
+#include "ItemHistory.h"
+#include "ItemIdentity.h"
 #include "LFGMgr.h"
 #include "Language.h"
 #include "Log.h"
@@ -230,6 +232,10 @@ void World::LoadConfigSettings(bool reload)
         LOG_INFO("server.loading", "Client cache version set to: {}", _dbClientCacheVersion);
     }
 
+    // Item queries describe freed items as unbound, so changing the mode must drop the clients' cached items.
+    _worldConfig.OverwriteConfigValue<uint32>(CONFIG_CLIENTCACHE_VERSION,
+        getIntConfig(CONFIG_CLIENTCACHE_VERSION) + getIntConfig(CONFIG_ESTERIA_ITEMS_FREE_TRADE));
+
     //visibility on continents
     _maxVisibleDistanceOnContinents = sConfigMgr->GetOption<float>("Visibility.Distance.Continents", DEFAULT_VISIBILITY_DISTANCE);
     if (_maxVisibleDistanceOnContinents < 45 * getRate(RATE_CREATURE_AGGRO))
@@ -347,6 +353,10 @@ void World::SetInitialWorldSettings()
 
     ///- Init highest guids before any table loading to prevent using not initialized guids in some code.
     sObjectMgr->SetHighestGuids();
+
+    LOG_INFO("server.loading", "Loading Item Identities...");
+    sItemIdentityMgr->LoadFromDB();
+    sItemHistoryMgr->LoadFromDB();
 
     if (!sConfigMgr->isDryRun())
     {
@@ -549,6 +559,7 @@ void World::SetInitialWorldSettings()
 
     LOG_INFO("server.loading", "Loading Items...");                         // must be after LoadRandomEnchantmentsTable and LoadPageTexts
     sObjectMgr->LoadItemTemplates();
+    sObjectMgr->LoadFreeTradeItems();
 
     LOG_INFO("server.loading", "Loading Item Set Names...");                // must be after LoadItemPrototypes
     sObjectMgr->LoadItemSetNames();

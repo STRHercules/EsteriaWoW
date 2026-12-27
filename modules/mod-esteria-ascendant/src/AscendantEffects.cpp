@@ -8,6 +8,7 @@
 #include "GameTime.h"
 #include "Group.h"
 #include "Item.h"
+#include "ItemIdentity.h"
 #include "ItemTemplate.h"
 #include "LootMgr.h"
 #include "ObjectAccessor.h"
@@ -889,6 +890,8 @@ namespace
         }
     }
 
+    constexpr float MASTERCRAFT_LINE_PCT = 3.0f;    // what the Masterwork node adds, for crafters without it
+
     // The gear a Masterwork specialization speaks of: the param of masterwork_a, _b and _plus
     bool OfKind(ItemTemplate const* proto, uint32 kind)
     {
@@ -906,22 +909,30 @@ namespace
     }
 
     // One more line of stats on freshly made gear, as a random property: that field is empty on crafted items and
-    // travels with the item through mail, trade and auctions.
+    // travels with the item through mail, trade and auctions. On gear with an identity (rare or better) it is called a
+    // Mastercraft and every crafter has a chance at it; the nodes add to that chance and to the line.
     void Masterwork(Player* player, State& state, uint16 skill, Item* item)
     {
         ItemTemplate const* proto = item->GetTemplate();
-        Fx const* fx = sAscendantMgr->Find(&state, skill, MASTERWORK);
-        if (!fx || (proto->Class != ITEM_CLASS_WEAPON && proto->Class != ITEM_CLASS_ARMOR) ||
+        Fx const* fx = state.yields && sAscendantMgr->Active(&state, skill) ?
+            sAscendantMgr->Find(&state, skill, MASTERWORK) : nullptr;
+        bool const mastercraft = item->GetIdentityId() != 0;
+        if ((!fx && !mastercraft) || (proto->Class != ITEM_CLASS_WEAPON && proto->Class != ITEM_CLASS_ARMOR) ||
             proto->RandomProperty || proto->RandomSuffix || item->GetItemRandomPropertyId())
             return;
-        float chance = fx->amount;
-        float pct = fx->param;
-        for (Effect const effect : { MASTERWORK_A, MASTERWORK_B })
-            if (Fx const* more = sAscendantMgr->Find(&state, skill, effect); more && OfKind(proto, uint32(more->param)))
-                chance += more->amount;
+        float chance = mastercraft ? sAscendantMgr->MastercraftChance() : 0.0f;
+        float pct = fx ? fx->param : MASTERCRAFT_LINE_PCT;
+        if (fx)
+        {
+            chance += fx->amount;
+            for (Effect const effect : { MASTERWORK_A, MASTERWORK_B })
+                if (Fx const* more = sAscendantMgr->Find(&state, skill, effect);
+                    more && OfKind(proto, uint32(more->param)))
+                    chance += more->amount;
+        }
         if (!roll_chance_f(chance))
             return;
-        if (Fx const* more = sAscendantMgr->Find(&state, skill, MASTERWORK_PLUS);
+        if (Fx const* more = fx ? sAscendantMgr->Find(&state, skill, MASTERWORK_PLUS) : nullptr;
             more && OfKind(proto, uint32(more->param)))
             pct += more->amount;
 
@@ -937,14 +948,27 @@ namespace
         if (step != amounts.begin())
             --step;
         item->SetItemRandomProperties(int32(step->second));
-        ChatHandler(player->GetSession()).PSendSysMessage("Masterwork! Your {} turned out better than its pattern.",
-            proto->Name1);
+        if (mastercraft)
+            sItemIdentityMgr->SetLabel(*item, ItemLabel::Mastercraft);
+        ChatHandler(player->GetSession()).PSendSysMessage("{}! Your {} turned out better than its pattern.",
+            mastercraft ? "Mastercraft" : "Masterwork", proto->Name1);
     }
 
     void OnCraft(Player* player, State& state, SkillLineAbilityEntry const* ability)
     {
         Item* made = player->GetItemByGuid(std::exchange(state.made, ObjectGuid::Empty));
         uint16 const skill = uint16(ability->SkillLine);
+        SpellInfo const* spell = sSpellMgr->GetSpellInfo(ability->Spell);
+        uint32 const perfect = spell ? sAscendantMgr->PerfectCut(spell->Id) : 0;
+        // Only what this recipe makes: something else may have been created since the last craft.
+        auto const makes = [&](SpellEffectInfo const& effect) { return effect.ItemType == made->GetEntry(); };
+        if (made && (!spell || (made->GetEntry() != perfect &&
+            std::none_of(spell->Effects.begin(), spell->Effects.end(), makes))))
+            made = nullptr;
+        // Before the checks below: a Mastercraft does not take an Ascendant tree.
+        if (made)
+            Masterwork(player, state, skill, made);
+
         Skill const* track = sAscendantMgr->GetSkill(skill);
         if (!track || track->kind != KIND_CRAFTING || !sAscendantMgr->Active(&state, skill))
             return;
@@ -957,7 +981,6 @@ namespace
         uint32 const xp = CraftXp(ability->TrivialSkillLineRankHigh, nth);
         sAscendantMgr->Award(player, state, skill, xp);
 
-        SpellInfo const* spell = sSpellMgr->GetSpellInfo(ability->Spell);
         if (!spell || !state.yields)
             return;
         auto find = [&](Effect effect) { return sAscendantMgr->Find(&state, skill, effect); };
@@ -977,12 +1000,8 @@ namespace
             sAscendantMgr->GiveBonus(player, state, skill, CRAFT_RARE);
         Rest(player, find(REST_PCT));
 
-        // Only what this recipe makes: something else may have been created since the last craft.
-        uint32 const perfect = sAscendantMgr->PerfectCut(spell->Id);
-        if (!made || (made->GetEntry() != perfect && std::none_of(spell->Effects.begin(), spell->Effects.end(),
-            [made](SpellEffectInfo const& effect) { return effect.ItemType == made->GetEntry(); })))
+        if (!made)
             return;
-        Masterwork(player, state, skill, made);
 
         ItemTemplate const* proto = made->GetTemplate();
         bool const gem = proto->Class == ITEM_CLASS_GEM;

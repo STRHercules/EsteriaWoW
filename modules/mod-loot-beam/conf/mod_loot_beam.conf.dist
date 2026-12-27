@@ -7,7 +7,7 @@
 # update field. The client extension reads that field and tints its loot beacon accordingly, so the
 # beam is the right colour before the loot window is opened.
 #
-# The value is quality + 1 (poor..heirloom are 1..8); an untouched corpse reads 0, which the client
+# The value is quality + 1 (poor..vanity are 1..11), or 255 for money without items; an untouched corpse reads 0, which the client
 # treats as "no hint" and falls back to the loot it learns on its own.
 #
 

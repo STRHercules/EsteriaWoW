@@ -35,6 +35,7 @@
 #include "Config.h"
 #include "DBCStores.h"
 #include "DatabaseEnv.h"
+#include "EsteriaItems.h"
 #include "Formulas.h"
 #include "GameTime.h"
 #include "Log.h"
@@ -512,7 +513,10 @@ void EndDuel(Player* winner, Player* loser, DuelCompleteType type)
             LOG_INFO("module.duels", "{} {} ended: {} {} {}, {} each{}", TypeName(duel.Type), id, winner->GetName(),
                 isVoid ? "drew with" : "beat", loser->GetName(), GoldText(duel.Stake), ranked ? ", ranked" : "");
             if (ranked && duel.Type == DuelType::Blood)
+            {
                 rankingChanged = true;
+                EsteriaItems::OnBloodDuelWin(*winner, *loser);
+            }
         }
     }
 

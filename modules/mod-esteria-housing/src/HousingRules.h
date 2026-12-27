@@ -164,6 +164,34 @@ namespace EsteriaHousing
             return to == OrderOpen || to == OrderCompleted || to == OrderCancelled || to == OrderExpired;
         return false; // completed, cancelled and expired are final: escrow is paid out exactly once
     }
+
+    enum OrderAudience : uint8_t { OrderForAll = 0, OrderForGuild = 1, OrderForCrafter = 2 };
+
+    // Whether an order is meant for this character. `target` is a guild ID or a character guid.
+    inline bool OrderIsFor(uint8_t audience, uint32_t target, uint32_t guild, uint32_t character)
+    {
+        if (audience == OrderForGuild)
+            return target && target == guild;
+        if (audience == OrderForCrafter)
+            return target == character;
+        return audience == OrderForAll;
+    }
+
+    // One rating of 1 to 5 stars for each finished order.
+    inline bool OrderCanRate(uint8_t state, uint8_t rating, uint32_t stars)
+    {
+        return state == OrderCompleted && rating == 0 && stars >= 1 && stars <= 5;
+    }
+
+    inline constexpr uint32_t RecyclePct = 25; // of the catalog price, in gold
+
+    // How many copies of a decor may be recycled: none that are placed, and never the free ones, which every new house
+    // tops up again.
+    inline uint32_t Recyclable(uint32_t owned, uint32_t placed, uint32_t free)
+    {
+        uint32_t const kept = placed > free ? placed : free;
+        return owned > kept ? owned - kept : 0;
+    }
 }
 
 #endif

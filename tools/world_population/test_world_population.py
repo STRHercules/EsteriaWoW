@@ -10,7 +10,7 @@ import export
 import fill
 import playtest
 from quests import Quests
-from repair import PROFESSION_SORTS
+from repair import PROFESSION_SORTS, sampled_chances
 from snapshot import WORK, region_file
 from transform import REGIONS, spawn_id, trigger_id
 
@@ -35,6 +35,17 @@ class Numbers(unittest.TestCase):
                     if db.execute("SELECT 1 FROM sqlite_master WHERE name=?", (table,)).fetchone():
                         taken = db.execute(f"SELECT COUNT(*) FROM {table} WHERE guid BETWEEN ? AND ?", (fill.GUID, last)).fetchone()[0]
                         self.assertEqual(taken, 0, f"{r['name']} {table}")
+
+
+class Loot(unittest.TestCase):
+    def test_only_the_plain_drops_of_overfull_creatures_take_the_sampled_rate(self):
+        def drop(entry, item, chance, quest=0, reference=0):
+            return dict(Entry=entry, Item=item, Chance=chance, QuestRequired=quest, GroupId=0, Reference=reference)
+        rows = [drop(72895, 1, 90), drop(72895, 2, 90), drop(72895, 3, 90), drop(72895, 4, 90),  # 4 is not sampled
+                drop(72895, 7, 0.2), drop(72895, 5, 100, quest=1), drop(72895, 6, 100, reference=6),
+                drop(72000, 1, 90), drop(80000, 1, 400)]  # an ordinary creature and one outside the packs in question
+        seen = {(e, i): 0.5 for e in (72895, 72000, 80000) for i in (1, 2, 3, 5, 6, 7)}
+        self.assertEqual(sampled_chances(rows, seen), {(72895, i): 0.5 for i in (1, 2, 3)} | {(72895, 7): 0.2})
 
 
 class Text(unittest.TestCase):

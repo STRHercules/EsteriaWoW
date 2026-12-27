@@ -1668,7 +1668,8 @@ public:
         static char const* const qualityNames[MAX_ITEM_QUALITY] =
         {
             "Poor", "Normal", "Uncommon", "Rare",
-            "Epic", "Legendary", "Artifact", "Heirloom"
+            "Epic", "Legendary", "Artifact", "Heirloom",
+            "Cosmic", "Astral", "Vanity"
         };
 
         if (quality < MAX_ITEM_QUALITY)

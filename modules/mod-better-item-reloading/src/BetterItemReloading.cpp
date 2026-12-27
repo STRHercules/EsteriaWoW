@@ -717,7 +717,7 @@ private:
             }
         }
 
-        data << item->Bonding;
+        data << item->GetEffectiveBonding();
         data << description;
         data << item->PageText;
         data << item->LanguageID;

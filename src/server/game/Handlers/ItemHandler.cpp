@@ -18,6 +18,8 @@
 #include "Common.h"
 #include "PerkFx.h"
 #include "Item.h"
+#include "ItemHistory.h"
+#include "ItemIdentity.h"
 #include "Log.h"
 #include "ObjectAccessor.h"
 #include "ObjectMgr.h"
@@ -387,6 +389,51 @@ bool ItemTemplate::HasSpellPowerStat() const
     return invalid;
 }
 
+// CMSG_ESTERIA_ITEM_QUERY: count(u8), count * identity id(u32).
+// SMSG_ESTERIA_ITEM_INFO: count(u8), then per id: id(u32) entry(u32), and unless entry is 0 (no such identity):
+//         created(u32) serial(u32) label(u8) creator name, custom name, description (cstrings) look item(u32, 0 own)
+//         title, engraving (cstrings) frame color(u32 RGB, 0 none), then, all 0 until someone has reached Known:
+//         kills(u32) bosses(u32) blood duels(u32) count(u8), count * owner name(cstring), newest last.
+void WorldSession::HandleEsteriaItemQueryOpcode(WorldPacket& recvData)
+{
+    constexpr uint8 maxIds = 64;
+    if (recvData.size() - recvData.rpos() < 1)
+        return;
+    uint8 count = 0;
+    recvData >> count;
+    if (!count || count > maxIds || recvData.size() - recvData.rpos() != size_t(count) * 4)
+        return;
+
+    WorldPacket data(SMSG_ESTERIA_ITEM_INFO, 1 + count * 40);
+    data << count;
+    for (uint8 i = 0; i < count; ++i)
+    {
+        uint32 id = 0;
+        recvData >> id;
+        data << id;
+        Optional<ItemIdentity> const identity = sItemIdentityMgr->Get(id);
+        data << uint32(identity ? identity->ItemEntry : 0);
+        if (!identity)
+            continue;
+
+        ItemChoice const* title = FindItemChoice(ItemChoiceKind::Title, identity->TitleId);
+        ItemChoice const* engraving = FindItemChoice(ItemChoiceKind::Engraving, identity->EngravingId);
+        data << identity->CreatedAt << identity->Serial << uint8(identity->Label) << identity->CreatorName
+            << identity->Name << identity->Description << identity->LookEntry << (title ? title->Text : "")
+            << (engraving ? engraving->Text : "") << uint32(engraving ? engraving->Value : 0);
+
+        Optional<ItemHistory> history = sItemHistoryMgr->Get(id);
+        if (!history || !history->IsKnown())
+            history = ItemHistory();
+        constexpr std::size_t maxOwners = 5;
+        std::vector<std::string> const owners = history->GetOwnerNames(maxOwners);
+        data << history->Kills << history->Bosses << history->BloodDuels << uint8(owners.size());
+        for (std::string const& owner : owners)
+            data << owner;
+    }
+    SendPacket(&data);
+}
+
 // Only _static_ data send in this packet !!!
 void WorldSession::HandleItemQuerySingleOpcode(WorldPacket& recvData)
 {
@@ -506,7 +553,7 @@ void WorldSession::HandleItemQuerySingleOpcode(WorldPacket& recvData)
                 queryData << uint32(-1);
             }
         }
-        queryData << pProto->Bonding;
+        queryData << pProto->GetEffectiveBonding();
         queryData << Description;
         queryData << pProto->PageText;
         queryData << pProto->LanguageID;
@@ -698,7 +745,7 @@ void WorldSession::HandleSellItemOpcode(WorldPackets::Item::SellItem& packet)
                             return;
                         }
 
-                        uint32 dQualitymodEntryId = (pProto->Quality + 1) * 2;
+                        uint32 dQualitymodEntryId = (GetStockItemQuality(pProto->Quality) + 1) * 2;
                         DurabilityQualityEntry const* dQualitymodEntry = sDurabilityQualityStore.LookupEntry(dQualitymodEntryId);
                         if (!dQualitymodEntry)
                         {

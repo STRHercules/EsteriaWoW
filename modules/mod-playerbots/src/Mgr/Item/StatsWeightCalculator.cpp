@@ -5,7 +5,9 @@
 
 #include "StatsWeightCalculator.h"
 #include "AiFactory.h"
+#include "ClasslessMgr.h"
 #include "DBCStores.h"
+#include "HeroGearRole.h"
 #include "ItemEnchantmentMgr.h"
 #include "ItemTemplate.h"
 #include "ObjectMgr.h"
@@ -46,6 +48,12 @@ bool HasAnySpell(Player* player, uint32 const (&spellIds)[Size])
     return false;
 }
 
+bool StatsWeightCalculator::IsHero(Player* player)
+{
+    ClasslessWildcard::CharState const* state = sClasslessMgr->cfg.enabled ? sClasslessMgr->FindState(player) : nullptr;
+    return state && !state->exempt && state->mode != ClasslessWildcard::Mode::Unchosen;
+}
+
 StatsWeightCalculator::StatsWeightCalculator(Player* player) : player_(player)
 {
     if (PlayerbotAI::IsHeal(player))
@@ -61,6 +69,17 @@ StatsWeightCalculator::StatsWeightCalculator(Player* player) : player_(player)
     cls = player->getClass();
     lvl = player->GetLevel();
     tab = AiFactory::GetPlayerSpecTab(player);
+    if (IsHero(player))
+    {
+        HeroGearRole const role = GearRoleForArchetype(sClasslessMgr->FindState(player)->archetype);
+        any_hands_ = !role.cls;
+        if (role.cls)
+        {
+            cls = role.cls;
+            tab = role.tab;
+            type_ = role.type;
+        }
+    }
     collector_ = std::make_unique<StatsCollector>(type_, cls);
 
     if (cls == CLASS_DEATH_KNIGHT && tab == DEATH_KNIGHT_TAB_UNHOLY)
@@ -303,7 +322,7 @@ void StatsWeightCalculator::GenerateBasicWeights(Player* player)
         stats_weights_[STATS_TYPE_EXPERTISE] += 2.0f;
         stats_weights_[STATS_TYPE_MELEE_DPS] += 7.0f;
     }
-    else if (cls == CLASS_DRUID && tab == DRUID_TAB_FERAL && !PlayerbotAI::IsTank(player))
+    else if (cls == CLASS_DRUID && tab == DRUID_TAB_FERAL && type_ != CollectorType::MELEE_TANK)
     {
         stats_weights_[STATS_TYPE_AGILITY] += 2.2f;
         stats_weights_[STATS_TYPE_STRENGTH] += 2.4f;
@@ -522,8 +541,6 @@ void StatsWeightCalculator::GenerateBasicWeights(Player* player)
 
 void StatsWeightCalculator::GenerateAdditionalWeights(Player* player)
 {
-    uint8 cls = player->getClass();
-    // int tab = AiFactory::GetPlayerSpecTab(player);
     if (cls == CLASS_HUNTER)
     {
         if (player->HasAura(SPELL_CAREFUL_AIM))
@@ -642,8 +659,12 @@ void StatsWeightCalculator::CalculateItemTypePenalty(ItemTemplate const* proto)
                             !(ITEM_SUBCLASS_MASK_WEAPON_RANGED & (1 << proto->SubClass));
 
         if (isDoubleHand)
-        {
             weight_ *= 0.5;
+        if (any_hands_)
+            return;
+
+        if (isDoubleHand)
+        {
             // spec without double hand
             // enhancement, rogue, ice dk, unholy dk, shield tank, fury warrior without titan's grip but with duel wield
             if (((cls == CLASS_SHAMAN && tab == SHAMAN_TAB_ENHANCEMENT && player_->CanDualWield()) ||

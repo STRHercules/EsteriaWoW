@@ -1386,6 +1386,11 @@ enum Opcodes : uint16
     CMSG_ESTERIA_GARRISON_ACTION                    = 0x54C,
     CMSG_ESTERIA_ARCADE                             = 0x54D, // mod-esteria-arcade (consumed in CanPacketReceive)
     SMSG_ESTERIA_ARCADE                             = 0x54E,
+    SMSG_ESTERIA_SEAMLESS_TRANSFER                  = 0x54F, // mod-seamless-ocean, mod-esteria-garrison
+    CMSG_ESTERIA_ITEM_QUERY                         = 0x550,
+    SMSG_ESTERIA_ITEM_INFO                          = 0x551,
+    CMSG_ESTERIA_ITEM_ACTION                        = 0x552, // mod-esteria-items (consumed in CanPacketReceive)
+    SMSG_ESTERIA_ITEM_RESULT                        = 0x553,
     // Manastorm keeps the Ascension wire numbers (mod-manastorm-endless ManastormNativeProtocol.h)
     SMSG_COA_CONFIG                                 = 0x58D,
     CMSG_MANASTORM_ENTER                            = 0x651,

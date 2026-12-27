@@ -307,7 +307,8 @@ void AuctionHouseWorkerThread::BuildListAuctionItems(AuctionSearchListRequest co
                 continue;
         }
 
-        if (searchRequest.searchInfo.quality != 0xffffffff && proto->Quality < searchRequest.searchInfo.quality)
+        if (searchRequest.searchInfo.quality != 0xffffffff &&
+            GetItemQualityRank(proto->Quality) < searchRequest.searchInfo.quality)
             continue;
 
         if (searchRequest.searchInfo.levelmin != 0x00 && (proto->RequiredLevel < searchRequest.searchInfo.levelmin
@@ -534,12 +535,12 @@ int SearchableAuctionEntry::CompareAuctionEntry(uint32 column, SearchableAuction
     }
     case AUCTION_SORT_RARITY:                                             // quality = 1
     {
-        ItemTemplate const* itemProto1 = item.itemTemplate;
-        ItemTemplate const* itemProto2 = auc.item.itemTemplate;
+        uint32 const rank1 = GetItemQualityRank(item.itemTemplate->Quality);
+        uint32 const rank2 = GetItemQualityRank(auc.item.itemTemplate->Quality);
 
-        if (itemProto1->Quality < itemProto2->Quality)
+        if (rank1 < rank2)
             return -1;
-        else if (itemProto1->Quality > itemProto2->Quality)
+        else if (rank1 > rank2)
             return +1;
         break;
     }

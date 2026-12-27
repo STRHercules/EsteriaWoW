@@ -35,6 +35,10 @@ WITCH_DOCTOR_LINE = 1013
 MALEFIC_ARROWS = (801674, 680908, 680909, 680910, 573265, 572364, 572365, 570240, 570241)
 MEND_WRONG, MEND_RIGHT = b"$?s680688[", b"$?s681078["
 
+# The map import built these tables on an old base, so stock rows went missing: Icecrown Citadel's door among them.
+MAPS_ARCHIVE = "Patch-ZZZZZZZZZZZZZZZZZZZZZZZZZZZCoAMapsDbc.MPQ"
+RESTORE = {"AreaTrigger": (), "WorldSafeLocs": range(5, 21), "SoundAmbience": ()}  # table: its string columns
+
 HANDLE, DWORD = ctypes.c_void_p, wintypes.DWORD
 
 
@@ -95,8 +99,8 @@ class Dbc:
     def text(self, offset):
         return self.strings[offset:self.strings.index(b"\0", offset) + 1]
 
-    def pack(self):
-        rows = b"".join(self.rows[key] for key in sorted(self.rows))
+    def pack(self, ordered=True):
+        rows = b"".join(self.rows[key] for key in (sorted(self.rows) if ordered else self.rows))
         return struct.pack("<4s4I", b"WDBC", len(self.rows), self.fields, self.size, len(self.strings)) + rows + self.strings
 
 
@@ -107,6 +111,31 @@ def registry_ids(data, table):
         with open(path, "rb") as source:
             ids |= set(Dbc(source.read()).rows)
     return ids
+
+
+def restored_tables(storm, data):
+    """The map import's tables with the stock rows it lost put back."""
+    files = {}
+    for table, strings in RESTORE.items():
+        name = f"DBFilesClient\\{table}.dbc"
+        stock = Dbc(storm.read(os.path.join(data, "enUS/patch-enUS-3.MPQ"), name))
+        used = Dbc(storm.read(os.path.join(data, MAPS_ARCHIVE), name))
+        assert (stock.fields, stock.size) == (used.fields, used.size), table
+        for row_id in sorted(set(stock.rows) - set(used.rows) - registry_ids(data, table)):
+            row = bytearray(stock.rows[row_id])
+            for column in strings:
+                text = stock.text(struct.unpack_from("<I", row, column * 4)[0])
+                struct.pack_into("<I", row, column * 4, len(used.strings) if text != b"\0" else 0)
+                used.strings += text if text != b"\0" else b""
+            used.rows[row_id] = bytes(row)
+        if table == "AreaTrigger":  # the client reads a map's rows until the first row of a higher map
+            used.rows = dict(sorted(used.rows.items(), key=lambda row: (struct.unpack_from("<I", row[1], 4)[0], row[0])))
+            files[name] = used.pack(ordered=False)
+        else:
+            files[name] = used.pack()
+        check = Dbc(files[name])
+        assert set(stock.rows) <= set(check.rows) | registry_ids(data, table), table
+    return files
 
 
 def main():
@@ -149,6 +178,7 @@ def main():
         assert spell not in spells and row_id < 70000 and row_id not in added
         abilities.rows[row_id] = struct.pack("<14I", row_id, WITCH_DOCTOR_LINE, spell, 0, 1535, 0, 0, 1, *[0] * 6)
     client["DBFilesClient\\SkillLineAbility.dbc"] = abilities.pack()
+    client.update(restored_tables(storm, args.data))
 
     os.makedirs(args.out, exist_ok=True)
     lookups = os.path.join(args.out, LOOKUP_ARCHIVE)

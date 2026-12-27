@@ -544,7 +544,7 @@ public:
         {
             return true;
         }
-        return pItem->GetTemplate()->Quality <= ITEM_QUALITY_NORMAL;
+        return GetItemQualityRank(pItem->GetTemplate()->Quality) <= ITEM_QUALITY_NORMAL;
     }
 
     void OnPlayerGiveXP(Player* player, uint32& amount, Unit* victim, uint8 xpSource) override
@@ -666,7 +666,7 @@ public:
         {
             return true;
         }
-        return pItem->GetTemplate()->Quality <= ITEM_QUALITY_NORMAL;
+        return GetItemQualityRank(pItem->GetTemplate()->Quality) <= ITEM_QUALITY_NORMAL;
     }
 
     bool OnPlayerCanApplyEnchantment(Player* player, Item* /*item*/, EnchantmentSlot /*slot*/, bool /*apply*/, bool /*apply_dur*/, bool /*ignore_condition*/) override

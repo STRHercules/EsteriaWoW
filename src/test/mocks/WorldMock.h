@@ -86,6 +86,13 @@ public:
     MOCK_METHOD(void, SetRealmName, (std::string name), ());
     MOCK_METHOD(void, RemoveOldCorpses, ());
     MOCK_METHOD(void, ReloadRBAC, ());
+    MOCK_METHOD(SQLQueryHolderCallback&, AddQueryHolderCallback, (SQLQueryHolderCallback&& callback), ());
+#ifdef MOD_PLAYERBOTS
+    MOCK_METHOD(char const*, GetPlayerbotsDBRevision, (), (const));
+#endif
+#ifdef ELUNA
+    MOCK_METHOD(Eluna*, GetEluna, (), (const));
+#endif
 };
 #pragma GCC diagnostic pop
 

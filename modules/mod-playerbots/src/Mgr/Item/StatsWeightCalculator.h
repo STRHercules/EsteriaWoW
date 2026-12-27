@@ -37,6 +37,14 @@ public:
     void SetItemSetBonus(bool apply) { enable_item_set_bonus_ = apply; }
     void SetQualityBlend(bool apply) { enable_quality_blend_ = apply; }
     void SetPvpSpec(bool isPvp) { pvpSpec_ = isPvp; }
+    // A poor item never replaces an uncommon or better one, whatever its score.
+    static bool IsJunkSwap(ItemTemplate const* item, ItemTemplate const* equipped)
+    {
+        return item->Quality == ITEM_QUALITY_POOR && equipped->Quality >= ITEM_QUALITY_UNCOMMON;
+    }
+    // A classless Hero, who wears whatever they are proficient with.
+    static bool IsHero(Player* player);
+
     void SetExcludeResilience(bool exclude) { exclude_resilience_ = exclude; }
 
     private:
@@ -70,6 +78,7 @@ private:
 
     float weight_;
     float stats_weights_[STATS_TYPE_MAX];
+    bool any_hands_ = false; // a Hero with no archetype: no one-hand or two-hand spec to judge weapons by
     bool pvpSpec_ = false;
     bool exclude_resilience_ = false;
 };

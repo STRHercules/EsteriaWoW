@@ -11,9 +11,11 @@
 #include "Config.h"
 #include "DatabaseEnv.h"
 #include "EsteriaHousingHooks.h"
+#include "EsteriaItems.h"
 #include "GameObject.h"
 #include "GameTime.h"
 #include "AchievementMgr.h"
+#include "AscendantMgr.h"
 #include "Bag.h"
 #include "Group.h"
 #include "Guild.h"
@@ -22,6 +24,7 @@
 #include "HousingRules.h"
 #include "InstanceSaveMgr.h"
 #include "Item.h"
+#include "ItemIdentity.h"
 #include "Log.h"
 #include "Mail.h"
 #include "Map.h"
@@ -51,6 +54,7 @@
 #include "Tokenize.h"
 #include "WorldPacket.h"
 #include "WorldSession.h"
+#include "item_salvage.h"
 #include <cmath>
 #include <sstream>
 #include <tuple>

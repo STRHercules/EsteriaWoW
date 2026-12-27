@@ -20,6 +20,7 @@
 #include "DatabaseEnv.h"
 #include "GameTime.h"
 #include "ItemEnchantmentMgr.h"
+#include "ItemIdentity.h"
 #include "ObjectMgr.h"
 #include "Player.h"
 #include "ScriptMgr.h"
@@ -386,6 +387,7 @@ void Item::SaveToDB(CharacterDatabaseTransaction trans)
                     stmt->SetData(1, guid);
                     trans->Append(stmt);
                 }
+                sItemIdentityMgr->OnItemSave(*this, trans);
                 break;
             }
         case ITEM_REMOVED:
@@ -471,8 +473,8 @@ bool Item::LoadFromDB(ObjectGuid::LowType guid, ObjectGuid owner_guid, Field* fi
     }
 
     SetUInt32Value(ITEM_FIELD_FLAGS, fields[5].Get<uint32>());
-    // Remove bind flag for items vs NO_BIND set
-    if (IsSoulBound() && proto->Bonding == NO_BIND && sScriptMgr->CanApplySoulboundFlag(this, proto))
+    // Remove bind flag for items vs NO_BIND set, and for items freed by Esteria.Items.FreeTrade
+    if (IsSoulBound() && proto->GetEffectiveBonding() == NO_BIND && sScriptMgr->CanApplySoulboundFlag(this, proto))
     {
         ApplyModFlag(ITEM_FIELD_FLAGS, ITEM_FIELD_FLAG_SOULBOUND, false);
         need_save = true;
@@ -489,6 +491,8 @@ bool Item::LoadFromDB(ObjectGuid::LowType guid, ObjectGuid owner_guid, Field* fi
     // recalculate suffix factor
     if (GetItemRandomPropertyId() < 0)
         UpdateItemSuffixFactor();
+    else
+        sItemIdentityMgr->Attach(*this);
 
     uint32 durability = fields[8].Get<uint16>();
     SetUInt32Value(ITEM_FIELD_DURABILITY, durability);
@@ -1134,6 +1138,14 @@ Item* Item::CreateItem(uint32 item, uint32 count, Player const* player, bool clo
     return pItem;
 }
 
+ItemTemplate const* Item::GetLookTemplate() const
+{
+    uint32 const id = GetIdentityId();
+    uint32 const look = id ? sItemIdentityMgr->GetLook(id) : 0;
+    ItemTemplate const* proto = look ? sObjectMgr->GetItemTemplate(look) : nullptr;
+    return proto ? proto : GetTemplate();
+}
+
 Item* Item::CloneItem(uint32 count, Player const* player) const
 {
     // player CAN be nullptr in which case we must not update random properties because that accesses player's item update queue
@@ -1145,6 +1157,9 @@ Item* Item::CloneItem(uint32 count, Player const* player) const
     newItem->SetUInt32Value(ITEM_FIELD_GIFTCREATOR,  GetUInt32Value(ITEM_FIELD_GIFTCREATOR));
     newItem->SetUInt32Value(ITEM_FIELD_FLAGS,        GetUInt32Value(ITEM_FIELD_FLAGS) & ~(ITEM_FIELD_FLAG_REFUNDABLE | ITEM_FIELD_FLAG_BOP_TRADEABLE));
     newItem->SetUInt32Value(ITEM_FIELD_DURATION,     GetUInt32Value(ITEM_FIELD_DURATION));
+    // Only unstackable items have one, so the clone replaces this item rather than splitting it.
+    if (uint32 const identity = GetIdentityId())
+        newItem->SetIdentityId(identity);
     return newItem;
 }
 

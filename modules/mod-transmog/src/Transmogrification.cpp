@@ -426,13 +426,29 @@ uint32 Transmogrification::GetFakeEntry(ObjectGuid itemGUID) const
 {
     LOG_DEBUG("module", "Transmogrification::GetFakeEntry");
 
-    transmogData::const_iterator itr = dataMap.find(itemGUID);
-    if (itr == dataMap.end()) return 0;
-    transmogMap::const_iterator itr2 = entryMap.find(itr->second);
-    if (itr2 == entryMap.end()) return 0;
-    transmog2Data::const_iterator itr3 = itr2->second.find(itemGUID);
-    if (itr3 == itr2->second.end()) return 0;
-    return itr3->second;
+    std::shared_lock lock(lookLock);
+    transmogData::const_iterator itr = lookMap.find(itemGUID);
+    return itr == lookMap.end() ? 0 : itr->second;
+}
+
+void Transmogrification::LoadFakeEntries()
+{
+    std::unique_lock lock(lookLock);
+    lookMap.clear();
+    // The join skips looks whose item is gone; the caller deletes those rows.
+    QueryResult result = CharacterDatabase.Query("SELECT t.GUID, t.FakeEntry FROM custom_transmogrification t "
+        "JOIN item_instance i ON i.guid = t.GUID");
+    if (!result)
+        return;
+
+    do
+    {
+        uint32 const fakeEntry = (*result)[1].Get<uint32>();
+        if (fakeEntry == HIDDEN_ITEM_ID || sObjectMgr->GetItemTemplate(fakeEntry))
+            lookMap[ObjectGuid::Create<HighGuid::Item>((*result)[0].Get<uint32>())] = fakeEntry;
+    } while (result->NextRow());
+
+    LOG_INFO("module", "Loaded {} transmogrified items", lookMap.size());
 }
 
 void Transmogrification::UpdateItem(Player* player, Item* item) const
@@ -458,8 +474,10 @@ void Transmogrification::DeleteFakeEntry(Player* player, uint8 /*slot*/, Item* i
 void Transmogrification::SetFakeEntry(Player* player, uint32 newEntry, uint8 /*slot*/, Item* itemTransmogrified)
 {
     ObjectGuid itemGUID = itemTransmogrified->GetGUID();
-    entryMap[player->GetGUID()][itemGUID] = newEntry;
-    dataMap[itemGUID] = player->GetGUID();
+    {
+        std::unique_lock lock(lookLock);
+        lookMap[itemGUID] = newEntry;
+    }
     CharacterDatabase.Execute("REPLACE INTO custom_transmogrification (GUID, FakeEntry, Owner) VALUES ({}, {}, {})", itemGUID.GetCounter(), newEntry, player->GetGUID().GetCounter());
     UpdateItem(player, itemTransmogrified);
 }
@@ -632,7 +650,8 @@ TransmogStrings Transmogrification::Transmogrify(Player* player, Item* itemTrans
         itemTransmogrified->SetNotRefundable(player);
         itemTransmogrified->ClearSoulboundTradeable(player);
 
-        if (itemTransmogrifier->GetTemplate()->Bonding == BIND_WHEN_EQUIPPED || itemTransmogrifier->GetTemplate()->Bonding == BIND_WHEN_USE)
+        uint32 const bonding = itemTransmogrifier->GetTemplate()->GetEffectiveBonding();
+        if (bonding == BIND_WHEN_EQUIPPED || bonding == BIND_WHEN_USE)
             itemTransmogrifier->SetBinding(true);
 
         itemTransmogrifier->SetOwnerGUID(player->GetGUID());
@@ -1085,9 +1104,12 @@ bool Transmogrification::IsAllowedQuality(uint32 quality, ObjectGuid const &play
         case ITEM_QUALITY_UNCOMMON: return AllowUncommon;
         case ITEM_QUALITY_RARE: return AllowRare;
         case ITEM_QUALITY_EPIC: return AllowEpic;
+        case ITEM_QUALITY_COSMIC:
+        case ITEM_QUALITY_ASTRAL:
         case ITEM_QUALITY_LEGENDARY: return AllowLegendary || IsPlusFeatureEligible(playerGuid, PLUS_FEATURE_LEGENDARY_ITEMS);
         case ITEM_QUALITY_ARTIFACT: return AllowArtifact;
         case ITEM_QUALITY_HEIRLOOM: return AllowHeirloom;
+        case ITEM_QUALITY_VANITY: return true;              // made to be worn as a look
         default: return false;
     }
 }
@@ -1242,11 +1264,9 @@ void Transmogrification::DeleteFakeFromDB(ObjectGuid::LowType itemLowGuid, Chara
 {
     ObjectGuid itemGUID = ObjectGuid::Create<HighGuid::Item>(itemLowGuid);
 
-    if (dataMap.find(itemGUID) != dataMap.end())
     {
-        if (entryMap.find(dataMap[itemGUID]) != entryMap.end())
-            entryMap[dataMap[itemGUID]].erase(itemGUID);
-        dataMap.erase(itemGUID);
+        std::unique_lock lock(lookLock);
+        lookMap.erase(itemGUID);
     }
     if (trans)
         (*trans)->Append("DELETE FROM custom_transmogrification WHERE GUID = {}", itemLowGuid);

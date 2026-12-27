@@ -12,6 +12,7 @@
 #include "ItemTemplate.h"
 #include "QuestDef.h"
 #include "ItemTemplate.h"
+#include <shared_mutex>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -187,17 +188,15 @@ class Transmogrification
 public:
     static Transmogrification* instance();
 
-    typedef std::unordered_map<ObjectGuid, ObjectGuid> transmogData;
-    typedef std::unordered_map<ObjectGuid, uint32> transmog2Data;
-    typedef std::unordered_map<ObjectGuid, transmog2Data> transmogMap;
+    typedef std::unordered_map<ObjectGuid, uint32> transmogData;
     typedef std::unordered_map<uint32, std::unordered_set<uint32>> collectionCacheMap;
     typedef std::unordered_map<uint32, std::string> searchStringMap;
     typedef std::unordered_map<uint32, std::vector<uint32>> transmogPlusData;
     typedef std::unordered_map<ObjectGuid, uint8> selectedSlotMap;
     
     transmogPlusData plusDataMap;
-    transmogMap entryMap; // entryMap[pGUID][iGUID] = entry
-    transmogData dataMap; // dataMap[iGUID] = pGUID
+    transmogData lookMap; // lookMap[iGUID] = entry; the look belongs to the item and travels with it
+    mutable std::shared_mutex lookLock; // items change hands between map threads
     collectionCacheMap collectionCache;
     selectedSlotMap selectionCache;
 
@@ -300,6 +299,11 @@ public:
     std::string GetItemLink(Item* item, WorldSession* session) const;
     std::string GetItemLink(uint32 entry, WorldSession* session) const;
     uint32 GetFakeEntry(ObjectGuid itemGUID) const;
+    void LoadFakeEntries();
+    // The appearances the player owns that fit the item (transmog_client.cpp), one entry per visible look.
+    std::vector<ItemTemplate const*> GetLooksFor(Player* player, ItemTemplate const* item,
+        std::string const& search) const;
+    bool OwnsLook(Player* player, uint32 entry) const;
     void UpdateItem(Player* player, Item* item) const;
     void DeleteFakeEntry(Player* player, uint8 slot, Item* itemTransmogrified, CharacterDatabaseTransaction* trans = nullptr);
     void SetFakeEntry(Player* player, uint32 newEntry, uint8 slot, Item* itemTransmogrified);

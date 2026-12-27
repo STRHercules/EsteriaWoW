@@ -74,7 +74,7 @@ Item* SelectWildernessPouchItem(Player const& player, bool allowGear, bool allow
             return;
 
         if (!count || count > maxCount || count > item->GetMaxStackCount() ||
-            proto->Quality >= ITEM_QUALITY_LEGENDARY || proto->Bonding >= BIND_QUEST_ITEM ||
+            GetItemQualityRank(proto->Quality) >= ITEM_QUALITY_LEGENDARY || proto->Bonding >= BIND_QUEST_ITEM ||
             proto->Duration || proto->StartQuest ||
             proto->HasFlag(ITEM_FLAG_HAS_LOOT) || proto->HasFlag(ITEM_FLAG_CONJURED) ||
             proto->HasFlag(ITEM_FLAG_NO_USER_DESTROY) || proto->HasFlag(ITEM_FLAG_HAS_QUEST_GLOW) ||
@@ -423,7 +423,8 @@ void Player::DropWildernessItem(Item& item)
     ItemTemplate const* proto = item.GetTemplate();
     uint32 const count = item.GetCount();
     uint32 const value = uint32(Acore::WorldPvp::WildernessItemAuctionValue(proto->SellPrice, count));
-    bool const ownerOnly = item.IsSoulBound() || item.IsBoundByEnchant() || proto->Bonding == BIND_WHEN_PICKED_UP;
+    bool const ownerOnly = item.IsSoulBound() || item.IsBoundByEnchant() ||
+        proto->GetEffectiveBonding() == BIND_WHEN_PICKED_UP;
     Map& map = *GetMap();
     uint32 const phase = GetPhaseMask();
     float const x = GetPositionX();

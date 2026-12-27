@@ -72,6 +72,7 @@ TEST(PerkRulesTest, PreviewsOnlyWithSellPlanned)
 {
     Ranks ranks{};
     EXPECT_EQ(Check(ranks, At(53), 1, 80, Warrior, Live), Planned);
+    EXPECT_TRUE(Cards[At(39)].implemented); // Mobile Workshop
     EXPECT_EQ(Check(ranks, At(53), 1, 80, Warrior, Dev), Ok);
 }
 

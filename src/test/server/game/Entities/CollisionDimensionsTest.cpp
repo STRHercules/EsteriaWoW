@@ -19,6 +19,7 @@
 TEST_F(IntegrationTestFixture, CollisionHeight_MissingNativeDisplayUsesDefault)
 {
     TestCreature* creature = CreateTestCreature(1, 12345, TEST_FACTION_HOSTILE_TO_ALL);
+    creature->SetFloatValue(OBJECT_FIELD_SCALE_X, 1.0f);
     creature->SetNativeDisplayId(0xFFFFFFFF);
 
     EXPECT_FLOAT_EQ(creature->GetCollisionHeight(), DEFAULT_COLLISION_HEIGHT);

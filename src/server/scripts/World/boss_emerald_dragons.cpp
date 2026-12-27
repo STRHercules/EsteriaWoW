@@ -141,9 +141,10 @@ struct emerald_dragonAI : public WorldBossAI
                 events.ScheduleEvent(EVENT_TAIL_SWEEP, 2s);
                 break;
             case EVENT_SUMMON_PLAYER:
+                // Bellowing Roar can leave a player without a path to them, which heals and then resets the dragon
                 if (Unit* target = me->GetVictim())
-                    if (!target->IsWithinRange(me, 50.f))
-                        DoCast(target, SPELL_SUMMON_PLAYER);
+                    if (!target->IsWithinRange(me, 50.f) || me->CanNotReachTarget())
+                        DoCast(target, SPELL_SUMMON_PLAYER, true);
                 events.ScheduleEvent(EVENT_SUMMON_PLAYER, 500ms);
                 break;
         }

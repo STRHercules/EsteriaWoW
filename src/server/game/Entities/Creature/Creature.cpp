@@ -2777,6 +2777,10 @@ bool Creature::CanCreatureAttack(Unit const* victim, bool skipDistCheck) const
     if (!dist)
         return true;
 
+    // World bosses never get the kiting grace above, and their own fears carry a tank past the normal leash
+    if (isWorldBoss())
+        dist = std::max(dist, 100.0f);
+
     float x, y, z;
     x = y = z = 0.0f;
     MovementGenerator* idleSlot = GetMotionMaster()->GetMotionSlot(MOTION_SLOT_IDLE);
