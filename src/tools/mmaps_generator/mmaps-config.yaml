@@ -138,6 +138,36 @@ mmapsConfig:
         tilesOverrides:
           "32,30": # Dark portal
             walkableSlopeAngle: 45 # https://github.com/chromiecraft/chromiecraft/issues/8404#issuecomment-3476012660
+      "1461": # seamless sea: tiles too dense for one navmesh tile (65535 vertices); keys are "y,x" of the log's [x,y]
+        tilesOverrides:
+          "6,53":
+            maxSimplificationError: 2
+          "6,55":
+            maxSimplificationError: 2
+          "6,56":
+            maxSimplificationError: 2
+          "6,57":
+            maxSimplificationError: 2
+          "7,52":
+            maxSimplificationError: 2
+          "7,53":
+            maxSimplificationError: 2
+          "7,54":
+            maxSimplificationError: 2
+          "8,52":
+            maxSimplificationError: 2
+          "8,53":
+            maxSimplificationError: 2
+          "8,54":
+            maxSimplificationError: 2
+          "9,54":
+            maxSimplificationError: 2
+          "9,56":
+            maxSimplificationError: 2
+          "10,56":
+            maxSimplificationError: 2
+          "49,56":
+            maxSimplificationError: 2
       "1462": # seamless sea: tiles too dense for one navmesh tile (65535 vertices)
         tilesOverrides:
           "55,6":

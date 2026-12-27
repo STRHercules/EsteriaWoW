@@ -202,8 +202,8 @@ Visual Studio 2022 with the C++ workload, CMake, and an up-to-date Esteria clien
 
    Pathing uses `src/tools/mmaps_generator/mmaps-config.yaml` from your checkout. Use the current one from `main`: it
    relaxes the tiles that are too dense for one navigation tile. If a tile still fails, its number and the error are in
-   `$work\<map>\extract.log`. Known: 14 dense tiles of the West Sea islands (map 1461) report `Too many vertices` and
-   get no pathing. `extract $work no-pathing` skips pathing.
+   `$work\<map>\extract.log`. For `Too many vertices`, add an override for
+   that map; its key is `"y,x"` of the `[x,y]` in the log. `extract $work no-pathing` skips pathing.
 
 6. Stop the world server, back up the data volume, and install. The volume is named after the Compose project
    (`docker volume ls`); with the defaults:
