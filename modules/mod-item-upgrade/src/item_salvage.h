@@ -3,6 +3,8 @@
  * Without binding nothing else takes gear out of the economy, so it opens with Esteria.Items.FreeTrade.
  *
  * The museum takes crafted items for good and shows what is known about them to everyone. It is always open.
+ *
+ * Players reach both through the EsteriaCurator addon; see npc_esteria_curator.cpp.
  */
 
 #ifndef _ITEM_SALVAGE_H_
@@ -11,9 +13,11 @@
 #include "Define.h"
 #include "SharedDefines.h"
 #include <algorithm>
+#include <string>
 #include <unordered_map>
+#include <vector>
 
-class Creature;
+class Item;
 class Player;
 
 namespace ItemSalvage
@@ -21,6 +25,7 @@ namespace ItemSalvage
     constexpr uint32 RelicDustEntry = 951080; // past about 4 million the client refuses to start
     constexpr uint32 MinReturnPct = 25;
     constexpr uint32 MaxReturnPct = 40;
+    constexpr uint32 CuratorDustPct = 110;  // of the dust the same item gives away from the Curator
 
     typedef std::unordered_map<uint32, uint32> Materials; // item entry -> count
 
@@ -62,23 +67,28 @@ namespace ItemSalvage
         }
     }
 
+    struct Exhibit
+    {
+        uint32 IdentityId = 0;
+        uint32 DonorGuid = 0;
+    };
+
     void Load();
     bool IsOpen();
-    bool ShowList(Player* player, Creature* creature, uint32 page);
-    void Salvage(Player* player, uint32 itemGuid);
 
-    bool ShowDonations(Player* player, Creature* creature, uint32 page);
-    void Donate(Player* player, uint32 itemGuid);
-    bool ShowMuseum(Player* player, Creature* creature, uint32 page);
-    void ShowExhibit(Player* player, uint32 identityId);
+    /// Bags and digital storage.
+    std::vector<Item*> GetSalvageable(Player& player);
+    std::vector<Item*> GetDonatable(Player& player);
 
-    /// Gossip senders at the item upgrade NPC, above the ones it uses itself.
-    constexpr uint32 SenderPage = 131;
-    constexpr uint32 SenderSalvage = 132;
-    constexpr uint32 SenderDonations = 133;
-    constexpr uint32 SenderDonate = 134;
-    constexpr uint32 SenderMuseum = 135;
-    constexpr uint32 SenderExhibit = 136;
+    /// 0 for a crafted item, which returns materials instead.
+    uint32 GetDust(Item const& item);
+
+    /// Both return why not, or nothing when done.
+    std::string Salvage(Player& player, uint32 itemGuid, bool atCurator, Materials& returned);
+    std::string Donate(Player& player, uint32 itemGuid);
+
+    /// Newest first.
+    std::vector<Exhibit> GetExhibits(std::size_t first, std::size_t count, std::size_t& total);
 }
 
 #endif

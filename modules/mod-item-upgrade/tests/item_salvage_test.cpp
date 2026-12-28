@@ -39,3 +39,19 @@ TEST(ItemSalvageTest, DustGrowsWithQualityAndSkipsTheRest)
     EXPECT_LT(RelicDust(ITEM_QUALITY_UNCOMMON, 200), RelicDust(ITEM_QUALITY_RARE, 200));
     EXPECT_LT(RelicDust(ITEM_QUALITY_RARE, 200), RelicDust(ITEM_QUALITY_EPIC, 200));
 }
+
+TEST(ItemSalvageTest, CuratorGivesTenPercentMoreDustOnAverageAndNeverLess)
+{
+    for (uint32 dust = 1; dust <= 60; ++dust)
+    {
+        uint32 total = 0;
+        for (uint32 roll = 0; roll < 100; ++roll)
+        {
+            uint32 const given = ReturnedUnits(dust, CuratorDustPct, roll);
+            ASSERT_GE(given, dust);
+            total += given;
+        }
+        ASSERT_EQ(total, dust * 110);
+        ASSERT_EQ(ReturnedUnits(dust, 100, 0), dust);
+    }
+}

@@ -4,9 +4,6 @@
 
 #include "item_salvage.h"
 #include "Bag.h"
-#include "CharacterCache.h"
-#include "Chat.h"
-#include "Creature.h"
 #include "DBCStores.h"
 #include "DatabaseEnv.h"
 #include "Item.h"
@@ -17,33 +14,22 @@
 #include "Player.h"
 #include "QuestDef.h"
 #include "Random.h"
-#include "ScriptedGossip.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
-#include "StringFormat.h"
 #include "World.h"
-#include "item_upgrade.h"
 #include <mutex>
 #include <unordered_set>
 #include <vector>
 
 namespace
 {
-    constexpr uint32 PageSize = 20;
-
     // Written once at startup, read only afterwards.
     std::unordered_map<uint32, ItemSalvage::Materials> Recipes; // crafted item -> materials it can return
     std::unordered_set<uint32> Excluded;                        // quest rewards and items a vendor sells for gold
     std::unordered_set<uint32> Devices;                         // made by engineers, neither weapon nor armor
 
-    struct Exhibit
-    {
-        uint32 IdentityId = 0;
-        uint32 DonorGuid = 0;
-    };
-
-    std::vector<Exhibit> Exhibits;  // oldest first
-    std::mutex ExhibitsLock;        // maps update on several threads
+    std::vector<ItemSalvage::Exhibit> Exhibits;     // oldest first
+    std::mutex ExhibitsLock;                        // maps update on several threads
 
     ItemSalvage::Materials GetReagents(SpellInfo const& spell, uint32 made)
     {
@@ -95,15 +81,17 @@ namespace
     }
 
     template <typename Check>
-    std::vector<Item const*> GetCarried(Player const& player, Check check)
+    std::vector<Item*> GetCarried(Player& player, Check check)
     {
-        std::vector<Item const*> items;
-        auto const add = [&](Item const* item)
+        std::vector<Item*> items;
+        auto const add = [&](Item* item)
         {
             if (item && check(player, *item))
                 items.push_back(item);
         };
 
+        for (Item* item : player.GetDigitalInventory().Items())
+            add(item);
         for (uint8 slot = INVENTORY_SLOT_ITEM_START; slot < INVENTORY_SLOT_ITEM_END; ++slot)
             add(player.GetItemByPos(INVENTORY_SLOT_BAG_0, slot));
         for (uint8 slot = INVENTORY_SLOT_BAG_START; slot < INVENTORY_SLOT_BAG_END; ++slot)
@@ -114,16 +102,32 @@ namespace
         return items;
     }
 
-    // The item can move while the confirmation is open. In the bank or in digital storage DestroyItem might not reach
-    // it, and what it is destroyed for would be free, so it must still sit in the carried slot it claims.
-    Item* FindToDestroy(Player& player, uint32 itemGuid)
+    // The item can move while the confirmation is open, so it must still be among those that were offered.
+    Item* FindToDestroy(Player& player, uint32 itemGuid, bool (*check)(Player const&, Item const&))
     {
-        Item* item = player.GetItemByGuid(ObjectGuid::Create<HighGuid::Item>(itemGuid));
-        if (!item || !Player::IsInventoryPos(item->GetPos()) || player.GetItemByPos(item->GetPos()) != item ||
-            !player.IsAlive() || player.IsInCombat() || player.GetDigitalInventory().Failed())
+        if (!player.IsAlive() || player.IsInCombat() || player.GetTradeData() || player.IsNonMeleeSpellCast(false) ||
+            player.GetDigitalInventory().Failed())
             return nullptr;
 
-        return item;
+        std::vector<Item*> const found = GetCarried(player, [&](Player const& owner, Item const& item)
+        {
+            return item.GetGUID().GetCounter() == itemGuid && check(owner, item);
+        });
+        return found.empty() ? nullptr : found.front();
+    }
+
+    // One of its stack. DestroyItem does not reach digital storage.
+    void DestroyOne(Player& player, Item* item)
+    {
+        if (Player::IsInventoryPos(item->GetPos()) && player.GetItemByPos(item->GetPos()) == item)
+        {
+            uint32 count = 1;
+            player.DestroyItemCount(item, count, true);
+        }
+        else if (item->GetCount() == 1)
+            player.GetDigitalInventory().Destroy(item->GetGUID().GetCounter());
+        else    // devices, all alike, so any stack of them will do
+            player.GetDigitalInventory().Consume(item->GetEntry(), 1);
     }
 
     // The gems in its sockets, except those that would stay bound.
@@ -137,15 +141,6 @@ namespace
             if (gem && gem->GetEffectiveBonding() == NO_BIND)
                 ++returned[gem->ItemId];
         }
-    }
-
-    void AddPageLinks(Player* player, uint32 sender, uint32 page, bool hasMore)
-    {
-        if (page)
-            AddGossipItemFor(player, GOSSIP_ICON_CHAT, "<- [Previous page]", sender, page - 1);
-        if (hasMore)
-            AddGossipItemFor(player, GOSSIP_ICON_CHAT, "[Next page] ->", sender, page + 1);
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "<- [Back]", GOSSIP_SENDER_MAIN, GOSSIP_ACTION_INFO_DEF);
     }
 
     void LoadExhibits()
@@ -173,6 +168,9 @@ namespace
 
         if (Item* item = Item::CreateItem(entry, count, &player))
         {
+            if (player.GetDigitalInventory().Store(item))
+                return;
+
             item->SaveToDB(trans);
             MailDraft("Salvaged materials", "You could not carry these.")
                 .AddItem(item)
@@ -241,184 +239,91 @@ bool ItemSalvage::IsOpen()
     return sWorld->getIntConfig(CONFIG_ESTERIA_ITEMS_FREE_TRADE) != ITEM_FREE_TRADE_OFF;
 }
 
-bool ItemSalvage::ShowList(Player* player, Creature* creature, uint32 page)
+std::vector<Item*> ItemSalvage::GetSalvageable(Player& player)
 {
-    std::vector<Item const*> const items = GetCarried(*player, CanSalvage);
-    ClearGossipMenuFor(player);
-    std::size_t const first = std::size_t(page) * PageSize;
-    std::size_t const last = std::min(items.size(), first + PageSize);
-    for (std::size_t i = first; i < last; ++i)
-    {
-        Item const* item = items[i];
-        ItemTemplate const* proto = item->GetTemplate();
-        std::string const yield = Recipes.contains(proto->ItemId) ? std::string("part of its materials") :
-            Acore::StringFormat("{} Relic Dust", RelicDust(proto->Quality, proto->ItemLevel));
-        std::string const name = proto->Name1 + (sItemUpgrade->HasUpgrades(player, item) ? " (upgraded)" : "");
-        AddGossipItemFor(player, GOSSIP_ICON_INTERACT_1, Acore::StringFormat("{}: {}", name, yield), SenderSalvage,
-            item->GetGUID().GetCounter(), Acore::StringFormat("Destroy one {} for {}?\n\nThis cannot be undone. Its "
-            "gems come back to you, its upgrades, look and enchants are lost.", name, yield), 0, false);
-    }
-
-    if (items.empty())
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "You carry nothing that can be salvaged.", SenderPage, 0);
-    AddPageLinks(player, SenderPage, page, last < items.size());
-    SendGossipMenuFor(player, DEFAULT_GOSSIP_MESSAGE, creature->GetGUID());
-    return true;
+    return IsOpen() ? GetCarried(player, CanSalvage) : std::vector<Item*>();
 }
 
-void ItemSalvage::Salvage(Player* player, uint32 itemGuid)
+std::vector<Item*> ItemSalvage::GetDonatable(Player& player)
 {
-    ChatHandler handler(player->GetSession());
-    Item* item = IsOpen() ? FindToDestroy(*player, itemGuid) : nullptr;
-    if (!item || !CanSalvage(*player, *item))
-    {
-        handler.SendSysMessage("That item cannot be salvaged now.");
-        return;
-    }
+    return GetCarried(player, CanDonate);
+}
+
+uint32 ItemSalvage::GetDust(Item const& item)
+{
+    ItemTemplate const* proto = item.GetTemplate();
+    return Recipes.contains(proto->ItemId) ? 0 : RelicDust(proto->Quality, proto->ItemLevel);
+}
+
+std::string ItemSalvage::Salvage(Player& player, uint32 itemGuid, bool atCurator, Materials& returned)
+{
+    Item* item = IsOpen() ? FindToDestroy(player, itemGuid, CanSalvage) : nullptr;
+    if (!item)
+        return "That item cannot be salvaged now.";
 
     ItemTemplate const* proto = item->GetTemplate();
-    Materials returned;
+    Materials given;
     auto const recipe = Recipes.find(proto->ItemId);
     if (recipe == Recipes.end())
-        returned[RelicDustEntry] = RelicDust(proto->Quality, proto->ItemLevel);
+        given[RelicDustEntry] = ReturnedUnits(GetDust(*item), atCurator ? CuratorDustPct : 100,
+            atCurator ? urand(0, 99) : 0);
     else
     {
         uint32 const pct = urand(MinReturnPct, MaxReturnPct);
         for (auto const& [entry, count] : recipe->second)
             if (uint32 const units = ReturnedUnits(count, pct, urand(0, 99)))
-                returned[entry] = units;
+                given[entry] = units;
     }
-    AddGems(*item, returned);
+    AddGems(*item, given);
 
-    for (auto const& [entry, count] : returned)
+    for (auto const& [entry, count] : given)
         if (!sObjectMgr->GetItemTemplate(entry))
         {
             LOG_ERROR("module", "Salvage of item {} needs missing item {}", proto->ItemId, entry);
-            handler.SendSysMessage("That item cannot be salvaged now.");
-            return;
+            return "That item cannot be salvaged now.";
         }
 
     // The item and its materials change in one transaction, so a crash leaves all of it or none.
     CharacterDatabaseTransaction trans = CharacterDatabase.BeginTransaction();
-    uint32 count = 1;   // of a stack of devices
-    player->DestroyItemCount(item, count, true);
-    for (auto const& [entry, count] : returned)
-        Deliver(*player, entry, count, trans);
-    player->SaveInventoryAndGoldToDB(trans);
+    DestroyOne(player, item);
+    for (auto const& [entry, count] : given)
+        Deliver(player, entry, count, trans);
+    player.SaveInventoryAndGoldToDB(trans);
     CharacterDatabase.CommitTransaction(trans);
 
-    LOG_INFO("module", "{} salvaged item {} (guid {}) for {} kinds of material", player->GetName(), proto->ItemId,
-        itemGuid, returned.size());
-    if (returned.empty())
-        handler.PSendSysMessage("Nothing of {} could be saved.", proto->Name1);
+    LOG_INFO("module", "{} salvaged item {} (guid {}) for {} kinds of material{}", player.GetName(), proto->ItemId,
+        itemGuid, given.size(), atCurator ? " at the Curator" : "");
+    returned = std::move(given);
+    return "";
 }
 
-bool ItemSalvage::ShowDonations(Player* player, Creature* creature, uint32 page)
+std::string ItemSalvage::Donate(Player& player, uint32 itemGuid)
 {
-    std::vector<Item const*> const items = GetCarried(*player, CanDonate);
-    ClearGossipMenuFor(player);
-    std::size_t const first = std::size_t(page) * PageSize;
-    std::size_t const last = std::min(items.size(), first + PageSize);
-    for (std::size_t i = first; i < last; ++i)
-        if (Optional<ItemIdentity> const identity = sItemIdentityMgr->Get(items[i]->GetIdentityId()))
-        {
-            std::string const& name = identity->Name.empty() ? items[i]->GetTemplate()->Name1 : identity->Name;
-            AddGossipItemFor(player, GOSSIP_ICON_INTERACT_1, name, SenderDonate, items[i]->GetGUID().GetCounter(),
-                Acore::StringFormat("Give {} to the museum?\n\nYou lose the item for good and get nothing for it. "
-                "Everyone can see it there, with your name.", name), 0, false);
-        }
-
-    if (items.empty())
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "The museum only takes signed work and gear with a history. You carry none.",
-            SenderDonations, 0);
-    AddPageLinks(player, SenderDonations, page, last < items.size());
-    SendGossipMenuFor(player, DEFAULT_GOSSIP_MESSAGE, creature->GetGUID());
-    return true;
-}
-
-void ItemSalvage::Donate(Player* player, uint32 itemGuid)
-{
-    ChatHandler handler(player->GetSession());
-    Item* item = FindToDestroy(*player, itemGuid);
-    Optional<ItemIdentity> const identity =
-        item && CanDonate(*player, *item) ? sItemIdentityMgr->Get(item->GetIdentityId()) : std::nullopt;
+    Item* item = FindToDestroy(player, itemGuid, CanDonate);
+    Optional<ItemIdentity> const identity = item ? sItemIdentityMgr->Get(item->GetIdentityId()) : std::nullopt;
     if (!identity)
-    {
-        handler.SendSysMessage("The museum cannot take that item now.");
-        return;
-    }
+        return "The museum cannot take that item now.";
 
-    uint32 const donor = player->GetGUID().GetCounter();
+    uint32 const donor = player.GetGUID().GetCounter();
     CharacterDatabaseTransaction trans = CharacterDatabase.BeginTransaction();
     sItemIdentityMgr->Donate(identity->Id, trans);
-    ItemIdentityMgr::LogEvent(*identity, ItemIdentityEvent::Donated, player->GetSession()->GetAccountId(), donor,
+    ItemIdentityMgr::LogEvent(*identity, ItemIdentityEvent::Donated, player.GetSession()->GetAccountId(), donor,
         trans);
-    player->DestroyItem(item->GetBagSlot(), item->GetSlot(), true);
-    player->SaveInventoryAndGoldToDB(trans);
+    DestroyOne(player, item);
+    player.SaveInventoryAndGoldToDB(trans);
     CharacterDatabase.CommitTransaction(trans);
 
-    {
-        std::lock_guard guard(ExhibitsLock);
-        Exhibits.push_back({ identity->Id, donor });
-    }
-    handler.SendSysMessage("The museum thanks you. Your gift is on display.");
+    std::lock_guard guard(ExhibitsLock);
+    Exhibits.push_back({ identity->Id, donor });
+    return "";
 }
 
-bool ItemSalvage::ShowMuseum(Player* player, Creature* creature, uint32 page)
+std::vector<ItemSalvage::Exhibit> ItemSalvage::GetExhibits(std::size_t first, std::size_t count, std::size_t& total)
 {
-    std::vector<Exhibit> shown; // newest first
-    bool hasMore = false;
-    {
-        std::lock_guard guard(ExhibitsLock);
-        std::size_t const first = std::size_t(page) * PageSize;
-        for (std::size_t i = first; i < Exhibits.size() && shown.size() < PageSize; ++i)
-            shown.push_back(Exhibits[Exhibits.size() - 1 - i]);
-        hasMore = first + shown.size() < Exhibits.size();
-    }
-
-    ClearGossipMenuFor(player);
-    for (Exhibit const& exhibit : shown)
-    {
-        Optional<ItemIdentity> const identity = sItemIdentityMgr->Get(exhibit.IdentityId);
-        ItemTemplate const* proto = identity ? sObjectMgr->GetItemTemplate(identity->ItemEntry) : nullptr;
-        if (proto)
-        {
-            std::string name = identity->Name.empty() ? proto->Name1 : identity->Name;
-            if (!identity->CreatorName.empty())
-                name += ", by " + identity->CreatorName;
-            AddGossipItemFor(player, GOSSIP_ICON_CHAT, name, SenderExhibit, identity->Id);
-        }
-    }
-
-    if (shown.empty())
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Nothing is on display yet.", SenderMuseum, 0);
-    AddPageLinks(player, SenderMuseum, page, hasMore);
-    SendGossipMenuFor(player, DEFAULT_GOSSIP_MESSAGE, creature->GetGUID());
-    return true;
-}
-
-// Sends the item as a link, whose tooltip shows everything the identity holds.
-void ItemSalvage::ShowExhibit(Player* player, uint32 identityId)
-{
-    Optional<ItemIdentity> const identity = sItemIdentityMgr->Get(identityId);
-    ItemTemplate const* proto = identity && (identity->Flags & ITEM_IDENTITY_DONATED) ?
-        sObjectMgr->GetItemTemplate(identity->ItemEntry) : nullptr;
-    if (!proto)
-        return;
-
-    ObjectGuid donor;
-    {
-        std::lock_guard guard(ExhibitsLock);
-        for (Exhibit const& exhibit : Exhibits)
-            if (exhibit.IdentityId == identityId)
-                donor = ObjectGuid::Create<HighGuid::Player>(exhibit.DonorGuid);
-    }
-    std::string donorName;
-    if (!sCharacterCache->GetCharacterNameByGuid(donor, donorName))
-        donorName = "someone long gone";
-
-    ChatHandler(player->GetSession()).PSendSysMessage(
-        "|c{:08x}|Hitem:{}:0:0:0:0:0:0:{}:{}|h[{}]|h|r{}, given by {}.", ItemQualityColors[proto->Quality],
-        proto->ItemId, identityId, player->GetLevel(), identity->Name.empty() ? proto->Name1 : identity->Name,
-        identity->CreatorName.empty() ? "" : ", made by " + identity->CreatorName, donorName);
+    std::lock_guard guard(ExhibitsLock);
+    total = Exhibits.size();
+    std::vector<Exhibit> shown;
+    for (std::size_t i = first; i < total && shown.size() < count; ++i)
+        shown.push_back(Exhibits[total - 1 - i]);
+    return shown;
 }

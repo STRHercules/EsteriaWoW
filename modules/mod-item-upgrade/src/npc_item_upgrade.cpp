@@ -7,7 +7,6 @@
 #include "Creature.h"
 #include "Player.h"
 #include "Item.h"
-#include "item_salvage.h"
 #include "item_upgrade.h"
 
 class npc_item_upgrade : public CreatureScript
@@ -90,10 +89,6 @@ public:
             if (player->GetSession()->GetSecurity() == SEC_ADMINISTRATOR)
                 AddGossipItemFor(player, GOSSIP_ICON_INTERACT_1, "Lock for database edit", GOSSIP_SENDER_MAIN, GOSSIP_ACTION_INFO_DEF + 5, "The NPC will no longer be available to players until you release the lock with .item_upgrade reload command.", 0, false);
         }
-        if (ItemSalvage::IsOpen())
-            AddGossipItemFor(player, GOSSIP_ICON_INTERACT_1, "Salvage gear and devices", ItemSalvage::SenderPage, 0);
-        AddGossipItemFor(player, GOSSIP_ICON_INTERACT_1, "Give an item to the museum", ItemSalvage::SenderDonations, 0);
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Visit the museum", ItemSalvage::SenderMuseum, 0);
         AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Nevermind...", GOSSIP_SENDER_MAIN, GOSSIP_ACTION_INFO_DEF + 1);
         SendGossipMenuFor(player, DEFAULT_GOSSIP_MESSAGE, creature->GetGUID());
         return true;
@@ -106,33 +101,6 @@ public:
         {
             ItemUpgrade::SendMessage(player, "Item Upgrade data is being reloaded by an administrator, please retry.");
             return CloseGossip(player, false);
-        }
-
-        if (sender == ItemSalvage::SenderPage)
-            return ItemSalvage::ShowList(player, creature, action);
-
-        if (sender == ItemSalvage::SenderSalvage)
-        {
-            ItemSalvage::Salvage(player, action);
-            return ItemSalvage::ShowList(player, creature, 0);
-        }
-
-        if (sender == ItemSalvage::SenderDonations)
-            return ItemSalvage::ShowDonations(player, creature, action);
-
-        if (sender == ItemSalvage::SenderDonate)
-        {
-            ItemSalvage::Donate(player, action);
-            return ItemSalvage::ShowDonations(player, creature, 0);
-        }
-
-        if (sender == ItemSalvage::SenderMuseum)
-            return ItemSalvage::ShowMuseum(player, creature, action);
-
-        if (sender == ItemSalvage::SenderExhibit)
-        {
-            ItemSalvage::ShowExhibit(player, action);
-            return ItemSalvage::ShowMuseum(player, creature, 0);
         }
 
         if (sender == GOSSIP_SENDER_MAIN)
