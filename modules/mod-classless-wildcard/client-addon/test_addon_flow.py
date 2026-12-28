@@ -1653,6 +1653,10 @@ def test_build_search(h):
     h.recv("OT|1234:12294:0:1:1:161;")
     h.recv("OTE|")
     CW.SetBoard("BUILD")
+    scan = CW.ScanSpell
+    h.rt.execute("""ClasslessWildcard_API.ScanSpell = function(id)
+        return ({ [133] = { { left = "30 yd range" }, { left = "Hurls an Orb, knocking the target back." } },
+                  [686] = { { left = "Absorbs 5 damage and knockbacks." } } })[id] or {} end""")
     names = lambda: [str(r["name"]["__text"]).split("Spell ")[1].split("|")[0] for r in CW.buildRows.values() if r["__shown"]]
     box = CW.searchBox
 
@@ -1676,6 +1680,12 @@ def test_build_search(h):
             "no match says so, and the tab still counts everything")
     type_text("")
     h.check(len(names()) == 4 and not CW.buildEmpty["__shown"], "clearing it brings everything back")
+    for text, want in (("orb", ["133"]), ("knock back", ["133", "686"]), ("mage", ["133"]), ("absorb", ["686"]),
+                       ("orb silence", []), ("fire knock", ["133"])):
+        type_text(text)
+        h.check(names() == want, "%r looks at the start of words in descriptions (%s)" % (text, names()))
+    CW.ScanSpell = scan
+    type_text("")
     orders = []
     for _ in range(4):
         h.click(CW.buildSortBtn)
@@ -1696,6 +1706,19 @@ def test_build_search(h):
     d = CW.abilEntries[1].data
     h.check(not d.actionOk and "30206" in str(d.stateText).upper(), "and cannot be bought until it is met (%s)" % d.stateText)
     h.check(len(list(CW.abilEntries[2].data.reqs.values())) == 1, "one that needs nothing lists only its price")
+
+
+def test_respec_asks(h):
+    print("--- Respec asks first")
+    CW = h.CW
+    h.recv(state(0))
+    h.clear_sent()
+    h.click(CW.respecBtn)
+    h.check(h.sent() == [] and h.g.LAST_POPUP == "CW_CLASSLESS_RESPEC", "a click only asks (%s)" % h.sent())
+    popup = h.g.StaticPopupDialogs["CW_CLASSLESS_RESPEC"]
+    h.check(str(popup.text).count("%d") == 2, "and says how much would go")
+    popup.OnAccept()
+    h.check(h.sent() == ["RESPEC"], "yes unlearns the build (%s)" % h.sent())
 
 
 def test_builds(h):
@@ -2698,6 +2721,7 @@ def main():
     test_reveal_layout(h)
     test_search(h)
     test_build_search(h)
+    test_respec_asks(h)
     test_builds(h)
     test_player_panel(h)
     test_resource_bars(h)

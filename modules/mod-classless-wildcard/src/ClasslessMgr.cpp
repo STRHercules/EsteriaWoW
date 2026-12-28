@@ -15,9 +15,12 @@
 
 #include "ClasslessMgr.h"
 #include "BotStatPoints.h"
+#include "SearchText.h"
 #include "Chat.h"
 #include "Config.h"
+#include "DBCFileLoader.h"
 #include "DBCStores.h"
+#include "DBCfmt.h"
 #include "DatabaseEnv.h"
 #include "Log.h"
 #include "ObjectMgr.h"
@@ -30,6 +33,8 @@
 #include "StringConvert.h"
 #include "StringFormat.h"
 #include "Tokenize.h"
+#include "Util.h"
+#include "World.h"
 #include "WorldSession.h"
 #include <algorithm>
 #include <set>
@@ -1111,10 +1116,64 @@ void ClasslessMgr::BuildLibrary()
     LoadFormKits();
     LoadArchetypes();
     StripSpellTools();
+    LoadDescriptions();
     _libraryBuilt = true;
 
     LOG_INFO("module", "mod-classless-wildcard: library built — {} ability lines, {} talents.",
              _abilities.size(), _talents.size());
+}
+
+void ClasslessMgr::LoadDescriptions()
+{
+    _descriptions.clear();
+    for (auto const& [firstSpell, e] : _abilities)
+        _descriptions[firstSpell];
+    for (auto const& [talentId, t] : _talents)
+        _descriptions[t.rankSpells[0]];
+
+    auto keep = [this](uint32 spellId, std::string_view text)
+    {
+        auto itr = _descriptions.find(spellId);
+        std::wstring plain;
+        if (itr == _descriptions.end() || text.empty() || !Utf8toWStr(PlainSpellText(text), plain))
+            return;
+        wstrToLower(plain);
+        itr->second = std::move(plain);
+    };
+
+    uint32 constexpr DescriptionField = 170;    // Description_Lang_enUS
+    std::string const path = sWorld->GetDataPath() + "dbc/Spell.dbc";
+    DBCFileLoader dbc;
+    if (dbc.Load(path.c_str(), SpellEntryfmt) && dbc.GetCols() > DescriptionField)
+    {
+        for (uint32 i = 0; i < dbc.GetNumRows(); ++i)
+        {
+            DBCFileLoader::Record const row = dbc.getRecord(i);
+            keep(row.getUInt(0), row.getString(DescriptionField));
+        }
+    }
+    else
+        LOG_ERROR("module.classless", "mod-classless-wildcard: no spell descriptions in {}", path);
+
+    if (QueryResult result = WorldDatabase.Query(
+        "SELECT ID, Description_Lang_enUS FROM spell_dbc WHERE Description_Lang_enUS <> ''"))
+        do
+            keep((*result)[0].Get<uint32>(), (*result)[1].Get<std::string>());
+        while (result->NextRow());
+
+    LOG_INFO("module.classless", "mod-classless-wildcard: {} of {} spells can be searched by description",
+        std::count_if(_descriptions.begin(), _descriptions.end(), [](auto const& d) { return !d.second.empty(); }),
+        _descriptions.size());
+}
+
+bool ClasslessMgr::MatchesSearch(uint32 spellId, std::string const& name, std::wstring const& search) const
+{
+    std::wstring text;
+    if (!Utf8toWStr(name, text))
+        return false;
+    wstrToLower(text);
+    auto itr = _descriptions.find(spellId);
+    return MatchesEveryWord(text, itr != _descriptions.end() ? std::wstring_view(itr->second) : L"", search);
 }
 
 void ClasslessMgr::LoadOverrides(std::unordered_set<uint32>* overridden)

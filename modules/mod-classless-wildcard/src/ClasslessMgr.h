@@ -49,6 +49,8 @@ public:
     uint8 OwnedClassCount(Player* player) const;
     std::map<uint32, ClasslessWildcard::AbilityEntry> const& Abilities() const { return _abilities; }
     std::map<uint32, ClasslessWildcard::TalentPoolEntry> const& Talents() const { return _talents; }
+    // Whether every word of a lowercase search is in the spell's name or starts a word of its description.
+    bool MatchesSearch(uint32 spellId, std::string const& name, std::wstring const& search) const;
     // resolve any spell id (any rank) to its library entry, nullptr if not in library
     ClasslessWildcard::AbilityEntry const* FindAbilityBySpell(uint32 spellId) const;
     // A forged line by the recipe name cw_forged_spells stores, so a script
@@ -338,9 +340,12 @@ private:
     uint32 OwnedClassMask(ClasslessWildcard::CharState const& st) const;
 
     void LoadArchetypes();
+    void LoadDescriptions();
 
     std::map<uint32, ClasslessWildcard::AbilityEntry> _abilities;      // firstSpellId -> entry
     std::map<uint32, ClasslessWildcard::TalentPoolEntry> _talents;     // talentId -> entry
+    // First rank's description, lowercase, for the browser's search: the core loads no spell descriptions.
+    std::unordered_map<uint32, std::wstring> _descriptions;
     // forged lines by recipe name, for the scripts that reach across lines:
     std::unordered_map<std::string, uint32> _forgedByRecipe;
     std::map<uint8, CoAClass> _coaClasses;

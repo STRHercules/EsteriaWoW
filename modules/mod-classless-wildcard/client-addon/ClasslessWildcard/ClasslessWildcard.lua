@@ -114,7 +114,7 @@ CW.BROWSE = {
 CW.abilSort, CW.abilType, CW.talSort, CW.buildSort = 1, 1, 1, 1
 -- Both browsers open on what the character can take right now.
 CW.abilScope, CW.talScope = 1, 1
--- What the search box holds. The server matches it against names in every class
+-- What the search box holds. The server matches it against names and descriptions in every class
 -- and tree; it goes last because it may contain spaces.
 CW.search = ""
 function CW.SearchArg() return CW.search ~= "" and (" " .. CW.search) or "" end
@@ -777,9 +777,10 @@ do
     box:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine("Search abilities and talents")
-        GameTooltip:AddLine("Finds names in every class and tree. The sort, type and level filters still apply.",
+        GameTooltip:AddLine("Looks through names and descriptions in every class and tree, so \"stun\" or \"knock back\" works too. "
+            .. "The sort, type and level filters still apply.",
             1, 1, 1, true)
-        GameTooltip:AddLine("My Build shows what you own that matches, by name, class or spec.", 1, 1, 1, true)
+        GameTooltip:AddLine("My Build shows what you own that matches, by name, description, class or spec.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     box:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1441,9 +1442,18 @@ local statsBtn = CW.FlatButton(frame, 96, 22, "Stats")
 statsBtn:SetPoint("BOTTOMRIGHT", -196, 8)
 CW.statsBtn = statsBtn
 
+StaticPopupDialogs["CW_CLASSLESS_RESPEC"] = {
+    text = "Unlearn your whole build?\n\nThis removes all your abilities (%d) and talents (%d), and ends any archetype you follow. "
+        .. "It is free and gives all your essence back, but you will have to pick everything again.",
+    button1 = "Respec",
+    button2 = "Cancel",
+    OnAccept = function() Send("RESPEC") end,
+    timeout = 0, whileDead = 1, hideOnEscape = 1, showAlert = 1, preferredIndex = 3,
+}
 local respecBtn = CW.FlatButton(frame, 84, 22, "Respec")
 respecBtn:SetPoint("BOTTOMRIGHT", -18, 8)
-respecBtn:SetScript("OnClick", function() Send("RESPEC") end)
+respecBtn:SetScript("OnClick", function() StaticPopup_Show("CW_CLASSLESS_RESPEC", #CW.owned, #CW.ownedT) end)
+CW.respecBtn = respecBtn
 
 -- Rebirth: full reset + switch path, for gold (server enforces the cost).
 StaticPopupDialogs["CW_CLASSLESS_REBIRTH"] = {
@@ -2132,7 +2142,7 @@ function CW.ShowEmptyNote(note, firstRow, scope, what)
         return
     end
     if CW.search ~= "" then
-        note:SetText("No " .. what .. " named \"" .. CW.search .. "\""
+        note:SetText("No " .. what .. " match \"" .. CW.search .. "\""
             .. (scope == 1 and " at your level yet.\nSwitch to Any level to see the rest." or "."))
         note:Show()
         return
@@ -2388,6 +2398,35 @@ function CW.CanStakeScrolls()
     return (s.tuPerScroll or 0) > 0 and (s.tuMaxScrolls or 0) > 0
 end
 
+-- What a spell's tooltip says, lowercase, kept once read. An empty answer is asked for again.
+local spellText = {}
+local function SpellText(spell)
+    if spellText[spell] then return spellText[spell] end
+    local lines = {}
+    for _, line in ipairs(CW.ScanSpell(spell)) do tinsert(lines, line.left or "") end
+    local text = string.lower(table.concat(lines, "\n"))
+    if text ~= "" then spellText[spell] = text end
+    return text
+end
+
+-- The server's rule for the other two lists (SearchText.h): every word is somewhere in the name, or starts a
+-- word of the description, so "orb" does not find "absorb". "knock back" also finds "knockback".
+local function HasWordStart(text, word)
+    local at = string.find(text, word, 1, true)
+    while at and at > 1 and string.find(string.sub(text, at - 1, at - 1), "%a") do
+        at = string.find(text, word, at + 1, true)
+    end
+    return at ~= nil
+end
+
+function CW.MatchesEveryWord(name, spell, search)
+    if HasWordStart(SpellText(spell), (string.gsub(search, "%s", ""))) then return true end
+    for word in string.gmatch(search, "%S+") do
+        if not string.find(name, word, 1, true) and not HasWordStart(SpellText(spell), word) then return false end
+    end
+    return true
+end
+
 local function BuildList()
     local merged = {}
     for _, e in ipairs(CW.owned) do
@@ -2406,7 +2445,7 @@ local function BuildList()
         it.order = i
         it.name = GetSpellInfo(it.spell) or ""
         it.from = (it.class or "") .. ((it.spec and it.spec ~= it.class) and (" " .. it.spec) or "")
-        if needle == "" or string.find(string.lower(it.name .. "  " .. it.from), needle, 1, true) then
+        if needle == "" or CW.MatchesEveryWord(string.lower(it.name .. "  " .. it.from), it.spell, needle) then
             tinsert(found, it)
         end
     end

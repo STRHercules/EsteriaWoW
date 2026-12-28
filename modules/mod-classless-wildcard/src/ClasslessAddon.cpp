@@ -203,8 +203,8 @@ namespace
     // scope 1 keeps only what the Hero's level allows, 0 the whole library; a
     // missing argument means the whole library, which is what a client that
     // does not know about the filter expects to get.
-    // Search text matches part of the name and looks through every class page at
-    // once; the type and level filters still apply.
+    // Search text matches the name or the description and looks through every class page
+    // at once, names first; the type and level filters still apply.
     // Each record: first:rarity:cost:owned:passive:level:type:classpage:spec, then spell:owned for
     // each ability or talent it needs first.
     void SendAbilityPage(Player* player, uint8 classId, uint32 page, uint32 sort, uint32 typeArg,
@@ -223,7 +223,7 @@ namespace
 
         std::vector<AbilityEntry const*> list;
         for (auto const& [firstSpell, e] : sClasslessMgr->Abilities())
-            if (e.enabled && (!search.empty() ? Utf8FitTo(e.name, search)
+            if (e.enabled && (!search.empty() ? sClasslessMgr->MatchesSearch(firstSpell, e.name, search)
                                               : coaClass ? e.coaClass == coaClass
                                               : heroPage ? e.forged : (!e.forged && (e.classMask & classMask)))
                 && (!e.variant || sClasslessMgr->cfg.elementalShowInBrowser)
@@ -261,6 +261,10 @@ namespace
                     return level(a) != level(b) ? level(a) < level(b) : a->name < b->name;
             }
         });
+
+        if (!search.empty())
+            std::stable_partition(list.begin(), list.end(),
+                [&](AbilityEntry const* e) { return Utf8FitTo(e->name, search); });
 
         uint32 totalPages = list.empty() ? 1 : (uint32(list.size()) + LIST_PAGE - 1) / LIST_PAGE;
         if (page >= totalPages)
@@ -338,8 +342,9 @@ namespace
         return t.rankSpells[idx] ? t.rankSpells[idx] : t.rankSpells[0];
     }
 
-    // TAL <tab> <page> [sort] [scope] [search text]. Search text matches part of
-    // the name and looks through every tree at once. scope 1 keeps only the tiers the Hero's
+    // TAL <tab> <page> [sort] [scope] [search text]. Search text matches the
+    // name or the description and looks through every tree at once, names first.
+    // scope 1 keeps only the tiers the Hero's
     // level has opened, 0 the whole tree. Each record:
     // talent:describedspell:rarity:owned:max:row:active:free:tab. The spell is the rank
     // the Hero OWNS, so the tooltip matches what they have; rank 1 when they own
@@ -363,7 +368,7 @@ namespace
             {
                 SpellInfo const* info = sSpellMgr->GetSpellInfo(t.rankSpells[0]);
                 std::string name = info && info->SpellName[0] ? info->SpellName[0] : "";
-                if (search.empty() || Utf8FitTo(name, search))
+                if (search.empty() || sClasslessMgr->MatchesSearch(t.rankSpells[0], name, search))
                     list.push_back({ &t, std::move(name), info && !info->IsPassive() });
             }
         auto tree = [](Row const& a, Row const& b)
@@ -386,6 +391,10 @@ namespace
                     return tree(a, b);
             }
         });
+
+        if (!search.empty())
+            std::stable_partition(list.begin(), list.end(),
+                [&](Row const& row) { return Utf8FitTo(row.name, search); });
 
         uint32 totalPages = list.empty() ? 1 : (uint32(list.size()) + TAL_PAGE - 1) / TAL_PAGE;
         if (page >= totalPages)
