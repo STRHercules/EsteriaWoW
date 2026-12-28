@@ -30,7 +30,8 @@ void SyncReplacements(Player* player)
 
     // The arrow ranks carry no rank chain, so the one that fits is found by spell level.
     uint32 arrow = 0;
-    if (wrath && (player->HasAura(Shadowhunter) || player->HasAura(ArrowTalent)))
+    // Shadowhunter alone does not swap it here: a Hero buys the Malefic Arrow passive on its own and can unlearn it.
+    if (wrath && player->HasAura(ArrowTalent))
         for (uint32 rank : ArrowRanks)
             if (SpellInfo const* info = sSpellMgr->GetSpellInfo(rank); info && (!arrow || info->SpellLevel <= wrath->SpellLevel))
                 arrow = rank;

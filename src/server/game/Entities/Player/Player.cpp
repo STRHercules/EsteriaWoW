@@ -3711,9 +3711,18 @@ void Player::removeSpell(uint32 spell_id, uint8 removeSpecMask, bool onlyTempora
             if (spellInfo->Effects[i].ApplyAuraName == SPELL_AURA_MOD_INCREASE_MOUNTED_FLIGHT_SPEED && spellInfo->Effects[i].CalcValue() == 310)
                 Has310Flyer(true, spell_id);
 
-    // pussywizard: remove dependent skill
+    auto const stillGiven = [this](SpellEffects effect)
+    {
+        return std::any_of(m_spells.begin(), m_spells.end(), [this, effect](PlayerSpellMap::value_type const& known)
+        {
+            return known.second->State != PLAYERSPELL_REMOVED && known.second->IsInSpec(m_activeSpec) &&
+                sSpellMgr->AssertSpellInfo(known.first)->HasEffect(effect);
+        });
+    };
+
+    // pussywizard: remove dependent skill, unless it is dual wield and another spell still gives that
     SpellLearnSkillNode const* spellLearnSkill = sSpellMgr->GetSpellLearnSkill(spell_id);
-    if (spellLearnSkill)
+    if (spellLearnSkill && (spellLearnSkill->skill != SKILL_DUAL_WIELD || !stillGiven(SPELL_EFFECT_DUAL_WIELD)))
     {
         uint32 prev_spell = sSpellMgr->GetPrevSpellInChain(spell_id);
 
@@ -3773,8 +3782,17 @@ void Player::removeSpell(uint32 spell_id, uint8 removeSpecMask, bool onlyTempora
         }
     }
 
-    if (spell_id == SPELL_BURNING_COMMANDER || spell_id == SPELL_VALKYRS_GRIP)
+    // These effects only ever switch the ability on, so it stays until logout unless the last spell giving it clears it.
+    // The two CoA spells are named as well: their kits can blank the effect and leave it to HasCoATwoHandGrip.
+    if (spell_id == SPELL_BURNING_COMMANDER || spell_id == SPELL_VALKYRS_GRIP ||
+        spellInfo->HasEffect(SPELL_EFFECT_TITAN_GRIP) || spellInfo->HasEffect(SPELL_EFFECT_DUAL_WIELD))
+    {
+        if (!HasTalent(46917, GetActiveSpec()) && !stillGiven(SPELL_EFFECT_TITAN_GRIP))
+            SetCanTitanGrip(false);
+        if (!stillGiven(SPELL_EFFECT_DUAL_WIELD))
+            SetCanDualWield(false);
         AutoUnequipOffhandIfNeed();
+    }
 
     // pussywizard: remove from spell book (can't be replaced by previous rank, because such spells can't be unlearnt)
     if (!onlyTemporary || ((!spellInfo->HasAttribute(SpellAttr0(SPELL_ATTR0_PASSIVE | SPELL_ATTR0_DO_NOT_DISPLAY)) || !spellInfo->HasAnyAura()) && !spellInfo->HasEffect(SPELL_EFFECT_LEARN_SPELL)))
