@@ -166,6 +166,10 @@ mmapsConfig:
             maxSimplificationError: 2
           "10,56":
             maxSimplificationError: 2
+          "10,57":
+            maxSimplificationError: 2
+          "33,58":
+            maxSimplificationError: 2
           "49,56":
             maxSimplificationError: 2
       "1462": # seamless sea: tiles too dense for one navmesh tile (65535 vertices)
