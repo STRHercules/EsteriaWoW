@@ -276,6 +276,15 @@ def load_taught(core):
 
 TEAM_ALLIANCE, TEAM_HORDE, TEAM_ANY = 0, 1, 2     # TeamId
 BASELINE_ENTRY = 3000000000     # cw_coa_automatic entry ids of baseline rows: never a CharacterAdvancement id
+# Automatic lines (by rank 1 spell) whose ranks get no spell_ranks chain: every rank already works by itself, no script,
+# proc, talent or bonus row names rank 1 only and no two ranks stack. A chain would change nothing but the spellbook,
+# or, for the Necromancer's 500970 (Lesser and Greater Skeletal Warrior), merge different summons into one line.
+UNCHAINED_AUTOMATIC = {
+    500002, 500038, 500074, 500357, 500517, 500688, 500970, 503875, 520412, 520681, 560294, 572384,
+    572747, 575040, 704159, 706867, 707671, 800311, 800319, 800669, 800852, 801179, 801303, 801624,
+    801790, 801792, 801793, 801794, 801796, 801799, 802024, 802175, 802202, 803766, 804179, 804191,
+    804231, 804495, 804503, 804763, 804940, 805027, 805288, 805568, 806285, 807050, 807070, 807682,
+}
 # Felsworn rifts to capital cities, by the faction their SkillLineAbility.RaceMask allows (1101 Alliance,
 # 690 Horde). CoA gates them by race; Esteria's Heroes include races CoA has no mask for, so they go by faction.
 # 535602 (Stonard) is never granted in CoA and has no destination in AscensionFelswornData.h.
@@ -843,6 +852,14 @@ def write_outputs(spell, icons, pilot, class_names, specs, class_specs, chains, 
         catalog.append("(%d, %d, %d, %d, %d, %d, %d, %d, '%s', 0, 1, %d, %d)" % (
             e["id"], cls, e["spec"], tab_id, kind, first if kind == 0 else 0, talent_id, req_level,
             " ".join(str(r) for r in e["requires"]), e["group"] if e.get("free") else 0, 1 if e.get("free") else 0))
+
+    # Automatic lines need their chains too: scripts, negative spell ids and bonus rows find a rank through rank 1
+    automatic = {}
+    for entry, _cls, _spec, sid, *_rest in signatures:
+        automatic.setdefault(entry, []).append(sid)
+    for line in automatic.values():
+        if len(line) > 1 and line[0] not in UNCHAINED_AUTOMATIC:
+            ranks += ["(%d, %d, %d)" % (line[0], sid, n) for n, sid in enumerate(line, 1)]
 
     for sid in sorted(extra):
         if sid not in emitted:
