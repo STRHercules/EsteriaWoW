@@ -932,7 +932,17 @@ local function build()
         hpBack:SetAllPoints(health); hpBack:SetTexture(0.10, 0.11, 0.15, 1)
         health:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
         local hpText = text(holder, "GameFontHighlightSmall", x, -(gap + 10))
-        return {holder = holder, name = name, health = health, label = hpText, portrait = portrait}
+        -- Types on the HP number's row, right-aligned; the ball after the name marks a foe already in the Pokedex.
+        local types = {}
+        for i = 1, 2 do
+            local pill = BM.ES.TypePill(holder, 58); pill:SetHeight(14)
+            pill:SetPoint("TOPRIGHT", (i - 2) * 62, -(gap + 11))
+            types[i] = pill
+        end
+        local caught = holder:CreateTexture(nil, "OVERLAY"); caught:SetSize(16, 16)
+        caught:SetPoint("LEFT", name, "RIGHT", 5, 0); caught:SetTexture(BM.ItemIcon("POKEBALL")); caught:Hide()
+        return {holder = holder, name = name, health = health, label = hpText, portrait = portrait, types = types,
+            caught = caught}
     end
     for side = 1, 2 do
         ui.bars[side] = healthBlock(side, -22, 46, 40, 19)
@@ -1206,6 +1216,10 @@ function PB.Refresh()
         paintHealth(bar, hp, maxhp)
         paintPortrait(bar, battler)
         bar.label:SetText(hp .. " / " .. maxhp .. "  " .. (battler.status or ""))
+        setPill(bar.types[1], battler.type1); setPill(bar.types[2], battler.type2)
+        if battler.caught == nil then battler.caught = BM.HasCaught(battler.formId) end
+        if index % 2 == 0 and battler.caught and (state.kind == "WILD" or wildDuel) then bar.caught:Show()
+        else bar.caught:Hide() end
     end
     local usable = false
     for i = 1, 4 do

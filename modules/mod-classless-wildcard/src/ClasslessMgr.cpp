@@ -50,6 +50,8 @@ namespace
 
     void Msg(Player* player, std::string const& text)
     {
+        if (sClasslessMgr->IsQuiet())
+            return;
         ChatHandler(player->GetSession()).SendSysMessage(std::string(MSG_PREFIX) + text);
     }
 
@@ -1549,13 +1551,13 @@ void ClasslessMgr::LoadCoAEntries()
     // has already put every one of them in _talents. Anything in a CoA tree
     // that is not switched on below comes back out at the end.
     std::unordered_set<uint32> coaTabs;
-    if (QueryResult tabs = WorldDatabase.Query("SELECT tab_id, class, name FROM cw_coa_tabs"))
+    if (QueryResult tabs = WorldDatabase.Query("SELECT tab_id, class, name, spec FROM cw_coa_tabs"))
         do
         {
             Field* f = tabs->Fetch();
             coaTabs.insert(f[0].Get<uint32>());
             if (cfg.coaEnable)
-                _coaTabs[f[0].Get<uint32>()] = { f[1].Get<uint8>(), f[2].Get<std::string>() };
+                _coaTabs[f[0].Get<uint32>()] = { f[1].Get<uint8>(), f[2].Get<std::string>(), f[3].Get<uint16>() };
         } while (tabs->NextRow());
 
     std::unordered_set<uint32> keptTalents;
@@ -1806,6 +1808,30 @@ ClasslessMgr::TalentNeed ClasslessMgr::TalentNeeds(Player* player, CharState& st
     uint8 const need = uint8(t.dependsOnRank + 1);
     TalentEntry const* talent = sTalentStore.LookupEntry(t.dependsOn);
     return { talent ? talent->RankID[0] : 0, need, owned != st.talents.end() && owned->second >= need, false };
+}
+
+std::vector<std::pair<uint32, bool>> ClasslessMgr::AbilityNeeds(Player* player, CharState& st,
+    AbilityEntry const& e) const
+{
+    std::vector<std::pair<uint32, bool>> needs;
+    for (uint32 coaEntry : e.requiresEntries)
+        if (uint32 const spell = CoAEntrySpell(coaEntry))
+            needs.emplace_back(spell, OwnsCoAEntry(player, st, coaEntry));
+    return needs;
+}
+
+std::string ClasslessMgr::AbilitySpec(AbilityEntry const& e) const
+{
+    if (e.coaClass)
+    {
+        for (auto const& [tabId, tab] : _coaTabs)
+            if (tab.coaClass == e.coaClass && tab.spec == e.coaSpec)
+                return tab.name;
+        return {};
+    }
+    auto const line = _spellSkillLine.find(e.firstSpellId);
+    SkillLineEntry const* skill = line != _spellSkillLine.end() ? sSkillLineStore.LookupEntry(line->second) : nullptr;
+    return skill && skill->name[0] ? skill->name[0] : "";
 }
 
 std::string ClasslessMgr::CoARequiredBy(CharState& st, uint32 coaEntry) const
@@ -2818,6 +2844,8 @@ void ClasslessMgr::LoadCharacter(Player* player, CharState& st)
 
 void ClasslessMgr::SaveState(Player* player)
 {
+    if (_holdWrites)
+        return;
     CharState& st = GetState(player);
     CharacterDatabase.Execute(
         "REPLACE INTO cw_char_state (guid, mode, ability_essence, talent_essence, pity, rerolls, last_level, "
@@ -3013,6 +3041,18 @@ void ClasslessMgr::TeachProficiencies(Player* player)
 // taught spell must still be wanted -- Auto Shot lives on Marksmanship, a class
 // line, and the sweep took it straight back inside the same login, every login,
 // before anything reached character_spell.
+bool ClasslessMgr::OwnsChoiceSibling(CharState const& st, uint32 group, uint32 coaEntry) const
+{
+    auto members = _coaChoiceGroups.find(group);
+    if (!group || members == _coaChoiceGroups.end())
+        return false;
+    for (uint32 other : members->second)
+        if (auto owner = _coaEntryOwner.find(other); other != coaEntry && owner != _coaEntryOwner.end())
+            if (owner->second.first ? st.talents.count(owner->second.second) : st.abilities.count(owner->second.second))
+                return true;
+    return false;
+}
+
 void ClasslessMgr::PushCorrectionsUnlessBulk(Player* player)
 {
     if (!_bulkCorrections)
@@ -3626,7 +3666,7 @@ void ClasslessMgr::GrantAbilityInternal(Player* player, AbilityEntry const& e, G
             if (!player->HasSpell(e.ranks[i]))
                 player->learnSpell(e.ranks[i]);
 
-    if (persist)
+    if (persist && !_holdWrites)
         CharacterDatabase.Execute(
             "REPLACE INTO cw_char_abilities (guid, first_spell, source, locked) VALUES ({}, {}, {}, 0)",
             player->GetGUID().GetCounter(), e.firstSpellId, uint32(source));
@@ -3986,7 +4026,7 @@ void ClasslessMgr::RemoveAbilityInternal(Player* player, AbilityEntry const& e, 
         if (player->HasSpell(rankSpell))
             player->removeSpell(rankSpell, SPEC_MASK_ALL, false);
 
-    if (persist)
+    if (persist && !_holdWrites)
         CharacterDatabase.Execute(
             "DELETE FROM cw_char_abilities WHERE guid = {} AND first_spell = {}",
             player->GetGUID().GetCounter(), e.firstSpellId);
@@ -4041,7 +4081,7 @@ void ClasslessMgr::GrantTalentRankInternal(Player* player, TalentPoolEntry const
             if (AbilityEntry const* e = GetAbility(first))
                 GrantAbilityInternal(player, *e, GrantSource::Talent, persist, false);
 
-    if (persist)
+    if (persist && !_holdWrites)
         CharacterDatabase.Execute(
             "REPLACE INTO cw_char_talents (guid, talent_id, talent_rank) VALUES ({}, {}, {})",
             player->GetGUID().GetCounter(), t.talentId, newRank);
@@ -4067,7 +4107,7 @@ void ClasslessMgr::GrantTalentRankInternal(Player* player, TalentPoolEntry const
     // until the next login. Shield Mastery cutting Shield Block's cooldown is
     // exactly that shape -- the cooldown really is shorter, the tooltip says
     // otherwise.
-    PushSpellCorrections(player);
+    PushCorrectionsUnlessBulk(player);
 }
 
 void ClasslessMgr::RemoveTalentInternal(Player* player, TalentPoolEntry const& t, bool persist)
@@ -4100,7 +4140,7 @@ void ClasslessMgr::RemoveTalentInternal(Player* player, TalentPoolEntry const& t
     player->SetFreeTalentPoints(0);
     player->SendTalentsInfoData(false);
     CW_SyncTalentPetSpell(player);   // and the pet spell it handed over
-    PushSpellCorrections(player);    // the numbers it was moving go back
+    PushCorrectionsUnlessBulk(player); // the numbers it was moving go back
 
     // the ability line the talent handed over goes with it
     for (uint32 first : t.abilityLines)
@@ -4108,7 +4148,7 @@ void ClasslessMgr::RemoveTalentInternal(Player* player, TalentPoolEntry const& t
             if (AbilityEntry const* e = GetAbility(first))
                 RemoveAbilityInternal(player, *e, persist);
 
-    if (persist)
+    if (persist && !_holdWrites)
         CharacterDatabase.Execute(
             "DELETE FROM cw_char_talents WHERE guid = {} AND talent_id = {}",
             player->GetGUID().GetCounter(), t.talentId);

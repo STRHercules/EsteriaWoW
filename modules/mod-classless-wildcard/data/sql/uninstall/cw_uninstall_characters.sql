@@ -16,6 +16,8 @@ DROP TABLE IF EXISTS `cw_char_abilities`;
 DROP TABLE IF EXISTS `cw_char_talents`;
 DROP TABLE IF EXISTS `cw_char_cards`;
 DROP TABLE IF EXISTS `cw_char_bans`;
+DROP TABLE IF EXISTS `cw_char_builds`;
+DROP TABLE IF EXISTS `cw_char_build_entries`;
 
 -- module DB-updater bookkeeping, so reinstalling later re-applies cleanly
 DELETE FROM `updates` WHERE `name` LIKE 'cw_%';

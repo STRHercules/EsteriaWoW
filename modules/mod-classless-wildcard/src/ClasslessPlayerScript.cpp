@@ -584,6 +584,8 @@ public:
         trans->Append("DELETE FROM cw_char_abilities WHERE guid = {}", guid);
         trans->Append("DELETE FROM cw_char_talents WHERE guid = {}", guid);
         trans->Append("DELETE FROM cw_char_bans WHERE guid = {}", guid);
+        trans->Append("DELETE FROM cw_char_builds WHERE guid = {}", guid);
+        trans->Append("DELETE FROM cw_char_build_entries WHERE guid = {}", guid);
         sClasslessMgr->UnloadState(ObjectGuid::Create<HighGuid::Player>(guid));
     }
 

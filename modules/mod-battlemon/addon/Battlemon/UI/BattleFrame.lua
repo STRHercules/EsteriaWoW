@@ -205,9 +205,13 @@ end
 
 -- The plate's left stripe takes the battler's first type colour.
 local function paintStripe(stripe, battler)
-    local species = battler.species or Battlemon.Species[battler.speciesId or 0]
-    local r, g, b = Battlemon.TypeRGB(species and species.type1)
+    local r, g, b = Battlemon.TypeRGB(battler.type1)
     Battlemon.Fill(stripe, r, g, b, 1)
+end
+
+local function paintTypes(pills, battler)
+    pills[1]:SetType(battler.type1)
+    pills[2]:SetType(battler.type2)
 end
 
 -- How far the player's battler is through its current level (0..1); nil when the curve is unknown.
@@ -233,6 +237,9 @@ local function refreshHUD()
 
     if e then
         paintStripe(ui.enemyStripe, e)
+        paintTypes(ui.enemyTypes, e)
+        if e.caught == nil then e.caught = Battlemon.HasCaught(e.formId) end
+        if e.caught then ui.enemyCaught:Show() else ui.enemyCaught:Hide() end
         setPlateName(ui.enemyPlate, e)
         ui.enemyLv:SetText("Lv. " .. (e.level or 1))
         setStatus(ui.enemyStatus, e.status)
@@ -253,6 +260,7 @@ local function refreshHUD()
 
     if p then
         paintStripe(ui.playerStripe, p)
+        paintTypes(ui.playerTypes, p)
         local frac = expFraction(p)
         if frac then
             ui.playerExp.fill:SetWidth(math.max(1, ui.playerExp.barWidth * frac))
@@ -864,6 +872,12 @@ local function build()
     enemyGender:SetSize(14, 14)
     enemyGender:SetPoint("LEFT", enemyName, "RIGHT", 5, 0)
 
+    -- Already in the Pokedex.
+    local enemyCaught = tex(eHud, "OVERLAY")
+    enemyCaught:SetSize(15, 15)
+    enemyCaught:SetPoint("LEFT", enemyGender, "RIGHT", 4, 0)
+    enemyCaught:SetTexture(Battlemon.ItemIcon("POKEBALL"))
+
     local enemyLv = Battlemon.Font(eHud, 13, "", 0.91, 0.77, 0.42)
     enemyLv:SetPoint("TOPRIGHT", -14, -12)
     enemyLv:SetJustifyH("RIGHT")
@@ -915,6 +929,18 @@ local function build()
     pExp:SetPoint("BOTTOMLEFT", 14, 9)
     Battlemon.Fill(pExp.fill, ES.COOL[1], ES.COOL[2], ES.COOL[3], 1)
     pExp.sheen:Hide()
+
+    -- Under the level: the types, the first one leftmost.
+    local function typePills(hud)
+        local second = ES.TypePill(hud, 58)
+        second:SetHeight(14)
+        second:SetPoint("TOPRIGHT", -14, -29)
+        local first = ES.TypePill(hud, 58)
+        first:SetHeight(14)
+        first:SetPoint("TOPRIGHT", -76, -29)
+        return { first, second }
+    end
+    local enemyTypes, playerTypes = typePills(eHud), typePills(pHud)
 
     local weather = CreateFrame("Frame", nil, f)
     weather:SetSize(220, 24)
@@ -1176,6 +1202,9 @@ local function build()
         playerExp = pExp,
         enemyLv = enemyLv,
         enemyGender = enemyGender,
+        enemyCaught = enemyCaught,
+        enemyTypes = enemyTypes,
+        playerTypes = playerTypes,
         enemyStatus = enemyStatus,
         enemyHP = eHP,
         playerName = playerName,

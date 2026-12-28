@@ -171,12 +171,28 @@ namespace
         SORT_LEVEL_DESC = 1,
         SORT_NAME_ASC   = 2,
         SORT_NAME_DESC  = 3,
-        SORT_TYPE       = 4    // grouped by type (talents: active before passive), then level
+        SORT_TYPE       = 4,   // grouped by type (talents: active before passive), then level
+        SORT_SPEC       = 5    // abilities only: grouped by class, then spec, then level
     };
 
     // Not a class id. The addon's twelfth browser button asks for the Hero
     // line, whose spells belong to no class at all.
     constexpr uint8 CLASS_PAGE_HERO = 12;
+
+    // The browser page an ability is found on.
+    uint32 ClassPage(AbilityEntry const& e)
+    {
+        if (e.coaClass)
+            return CLASS_PAGE_COA + e.coaClass;
+        return e.forged || !e.classMask ? CLASS_PAGE_HERO : std::countr_zero(uint32(e.classMask)) + 1;
+    }
+
+    // The addon splits records on every ':' and skips empty fields, so no spec is a dash.
+    std::string SpecField(AbilityEntry const& e)
+    {
+        std::string const spec = Sanitize(sClasslessMgr->AbilitySpec(e));
+        return spec.empty() ? "-" : spec;
+    }
 
     // ABIL <class> <page> [sort] [type] [scope] [search text]. Class 12 is not a class: it is
     // the Hero line, and asks for the forged spells instead. They carry an
@@ -189,7 +205,8 @@ namespace
     // does not know about the filter expects to get.
     // Search text matches part of the name and looks through every class page at
     // once; the type and level filters still apply.
-    // Each record: first:rarity:cost:owned:passive:level:type:classpage
+    // Each record: first:rarity:cost:owned:passive:level:type:classpage:spec, then spell:owned for
+    // each ability or talent it needs first.
     void SendAbilityPage(Player* player, uint8 classId, uint32 page, uint32 sort, uint32 typeArg,
                          uint32 levelScope, std::wstring const& search)
     {
@@ -216,12 +233,10 @@ namespace
                 list.push_back(&e);
 
         auto level = [](AbilityEntry const* e) { return e->rankLevels.empty() ? 1u : uint32(e->rankLevels[0]); };
-        auto classPage = [](AbilityEntry const* e) -> uint32
-        {
-            if (e->coaClass)
-                return CLASS_PAGE_COA + e->coaClass;
-            return e->forged || !e->classMask ? CLASS_PAGE_HERO : std::countr_zero(uint32(e->classMask)) + 1;
-        };
+        std::unordered_map<AbilityEntry const*, std::string> specs;
+        if (sort == SORT_SPEC)
+            for (AbilityEntry const* e : list)
+                specs[e] = sClasslessMgr->AbilitySpec(*e);
         std::stable_sort(list.begin(), list.end(), [&](AbilityEntry const* a, AbilityEntry const* b)
         {
             switch (sort)
@@ -235,6 +250,12 @@ namespace
                 case SORT_TYPE:
                     if (a->type != b->type)
                         return uint8(a->type) < uint8(b->type);
+                    return level(a) != level(b) ? level(a) < level(b) : a->name < b->name;
+                case SORT_SPEC:
+                    if (ClassPage(*a) != ClassPage(*b))
+                        return ClassPage(*a) < ClassPage(*b);
+                    if (specs[a] != specs[b])
+                        return specs[a] < specs[b];
                     return level(a) != level(b) ? level(a) < level(b) : a->name < b->name;
                 default:
                     return level(a) != level(b) ? level(a) < level(b) : a->name < b->name;
@@ -250,9 +271,12 @@ namespace
         for (uint32 i = start; i < list.size() && i < start + LIST_PAGE; ++i)
         {
             AbilityEntry const* e = list[i];
-            body += Acore::StringFormat("{}:{}:{}:{}:{}:{}:{}:{};", e->firstSpellId, uint32(e->rarity),
+            body += Acore::StringFormat("{}:{}:{}:{}:{}:{}:{}:{}:{}", e->firstSpellId, uint32(e->rarity),
                 sClasslessMgr->AbilityCost(*e), st.abilities.count(e->firstSpellId) ? 1 : 0, e->passive ? 1 : 0,
-                level(e), uint32(e->type), classPage(e));
+                level(e), uint32(e->type), ClassPage(*e), SpecField(*e));
+            for (auto const& [spell, met] : sClasslessMgr->AbilityNeeds(player, st, *e))
+                body += Acore::StringFormat(":{}:{}", spell, met ? 1 : 0);
+            body += ';';
         }
         SendAddon(player, body);
     }
@@ -394,8 +418,10 @@ namespace
         for (auto const& [firstSpell, owned] : st.abilities)
         {
             AbilityEntry const* e = sClasslessMgr->GetAbility(firstSpell);
-            std::string piece = Acore::StringFormat("{}:{}:{}:{};", firstSpell,
-                e ? uint32(e->rarity) : 0, owned.locked ? 1 : 0, uint32(owned.source));
+            // the last three, type:classpage:spec, are what My Build sorts and searches on
+            std::string piece = Acore::StringFormat("{}:{}:{}:{}:{}:{}:{};", firstSpell,
+                e ? uint32(e->rarity) : 0, owned.locked ? 1 : 0, uint32(owned.source),
+                e ? uint32(e->type) : 0, e ? ClassPage(*e) : 0, e ? SpecField(*e) : "-");
             if (body.size() + piece.size() > MAX_BODY)
             {
                 SendAddon(player, body);
@@ -593,9 +619,9 @@ namespace
             // says so ("Divine Strength 4/5 (Epic)"). Sending the talent's own
             // base rarity instead left My Build showing every talent in the
             // colour of its tree row, so a rank 5 read as common.
-            std::string piece = Acore::StringFormat("{}:{}:{}:{}:{};", talentId,
+            std::string piece = Acore::StringFormat("{}:{}:{}:{}:{}:{};", talentId,
                 DescribedRank(*t, rank), uint32(sClasslessMgr->RankRarity(*t, rank)),
-                rank, t->maxRank);
+                rank, t->maxRank, t->tabId);
             if (body.size() + piece.size() > MAX_BODY)
             {
                 SendAddon(player, body);
@@ -724,6 +750,32 @@ namespace
         SendAddon(player, "ARE|");
     }
 
+    // BL|slot|name|in use|abilities|talents|not bought yet, one per saved build, then BLE|
+    void SendBuilds(Player* player)
+    {
+        sClasslessMgr->LoadBuilds(player);
+        CharState& st = sClasslessMgr->GetState(player);
+        if (st.mode == Mode::Classless)
+        {
+            if (auto active = st.builds.find(st.activeBuild); active != st.builds.end())
+                sClasslessMgr->CaptureBuild(player, active->second);
+            for (auto const& [slot, b] : st.builds)
+                SendAddon(player, Acore::StringFormat("BL|{}|{}|{}|{}|{}|{}", uint32(slot), b.name,
+                    slot == st.activeBuild ? 1 : 0, b.abilities.size(), b.talents.size(),
+                    b.lateAbilities.size() + b.lateTalents.size()));
+        }
+        SendAddon(player, "BLE|");
+    }
+
+    // BC|part|parts|text
+    void SendBuildCode(Player* player, std::string const& code)
+    {
+        constexpr size_t PART = 200;
+        size_t const parts = (code.size() + PART - 1) / PART;
+        for (size_t i = 0; i < parts; ++i)
+            SendAddon(player, Acore::StringFormat("BC|{}|{}|{}", i + 1, parts, code.substr(i * PART, PART)));
+    }
+
     void HandleRequest(Player* player, std::string_view request)
     {
         std::vector<std::string_view> args = Acore::Tokenize(request, ' ', false);
@@ -846,6 +898,60 @@ namespace
             }
             else
                 SendErr(player, err);
+        }
+        else if (cmd == "BUILDS")
+            SendBuilds(player);
+        else if (cmd == "BLOAD" || cmd == "BNEW" || cmd == "BDUP" || cmd == "BDEL" || cmd == "BNAME")
+        {
+            uint8 const slot = uint8(std::min<uint32>(argNum(1), 255));
+            bool ok = false;
+            if (cmd == "BLOAD")
+                ok = sClasslessMgr->SwapBuild(player, slot, &err);
+            else if (cmd == "BNEW")
+                ok = sClasslessMgr->NewBuild(player, 0, &err);
+            else if (cmd == "BDUP")
+                ok = slot && sClasslessMgr->NewBuild(player, slot, &err);
+            else if (cmd == "BDEL")
+                ok = sClasslessMgr->DeleteBuild(player, slot, &err);
+            else if (args.size() > 2)   // the name is the rest of the line, spaces included
+                ok = sClasslessMgr->RenameBuild(player, slot,
+                    std::string(request.substr(args[2].data() - request.data())), &err);
+            // the list goes out either way: BLOAD's answer is also what ends the addon's wait
+            SendBuilds(player);
+            if (!ok)
+                SendErr(player, err.empty() ? "That build cannot be changed." : err);
+            else if (cmd == "BLOAD")
+                SendOk(player, "BLOAD");
+        }
+        else if (cmd == "BCOPY")
+        {
+            std::string const code = sClasslessMgr->BuildCode(player, uint8(std::min<uint32>(argNum(1), 255)), &err);
+            code.empty() ? SendErr(player, err) : SendBuildCode(player, code);
+        }
+        else if (cmd == "BCODE")
+        {
+            // "BCODE <part> <parts> <text>": the client can send 255 letters at a time
+            constexpr size_t MAX_CODE = 6000;
+            std::string& paste = sClasslessMgr->GetState(player).buildPaste;
+            if (argNum(1) == 1)
+                paste.clear();
+            if (args.size() != 4 || paste.size() + args[3].size() > MAX_CODE)
+            {
+                paste.clear();
+                SendErr(player, "That is not a complete build code.");
+            }
+            else
+            {
+                paste += args[3];
+                if (argNum(1) >= argNum(2))
+                {
+                    bool const ok = sClasslessMgr->PasteBuild(player, paste, &err);
+                    paste.clear();
+                    SendBuilds(player);
+                    if (!ok)
+                        SendErr(player, err);
+                }
+            }
         }
         else if (cmd == "ARCHAPPLY")
             sClasslessMgr->ApplyArchetype(player, argNum(1), &err) ? SendOk(player, "ARCH") : SendErr(player, err);

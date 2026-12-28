@@ -47,6 +47,8 @@ function Battlemon.After(delay,fn) after[#after+1]=fn end
 Battlemon.BattleMusic={Start=function() end,Stop=function() end}
 function Battlemon.ShowParty() partyOpened=true end
 function Battlemon.ShowShop() shopOpened=true end
+function Battlemon.ItemIcon(name) return 'Interface/Icons/BM_'..name end
+function Battlemon.HasCaught(formId) return formId==1 end
 function Battlemon.HideMain() assert(not Battlemon.ForfeitBattle(),'Hiding old panel forfeited battle') end
 function Battlemon.StartWildBattle() Battlemon.Send('WILD') end
 function fire(event,...)
@@ -88,6 +90,15 @@ local enemy='E\t0\t1\t1\tBulbasaur\t8\t1\tM\t35\t45\t0001_Bulbasaur\t0001_Bulbas
 fire('CHAT_MSG_ADDON','BM',player,'WHISPER','Tester')
 fire('CHAT_MSG_ADDON','BM',enemy,'WHISPER','Tester')
 assert(not PB.ui.party:IsShown(), 'party selector should start closed')
+-- Types and the caught ball: nothing from a server that sends no types, then both kinds from one that does.
+local foe,own=PB.ui.bars[2],PB.ui.bars[1]
+assert(not foe.types[1]:IsShown() and foe.caught:IsShown() and not own.caught:IsShown(), 'caught mark')
+fire('CHAT_MSG_ADDON','BM',(enemy:gsub('E\t0\t1\t','E\t0\t2\t'))..'\t\tGRASS\tPOISON','WHISPER','Tester')
+assert(foe.types[1].text:GetText()=='Grass' and foe.types[2].text:GetText()=='Poison' and not foe.caught:IsShown(), 'foe types')
+assert(#PB.state.enemy.moves==1, 'the types were read as a move')
+fire('CHAT_MSG_ADDON','BM',player..'\t\tELECTRIC\t','WHISPER','Tester')
+assert(own.types[1].text:GetText()=='Electric' and own.types[1]:IsShown() and not own.types[2]:IsShown(), 'own types')
+fire('CHAT_MSG_ADDON','BM',enemy,'WHISPER','Tester'); fire('CHAT_MSG_ADDON','BM',player,'WHISPER','Tester')
 assert(not PB.ui.struggle:IsShown(), 'Struggle should be hidden while PP remains')
 PB.ui.change:Click(); assert(PB.ui.party:IsShown(), 'Change Pokemon must open party selector')
 fire('CHAT_MSG_ADDON','BM','BPARTY\t1\t1\t40\t50\t8\t0\t1\tPikachu','WHISPER','Tester')

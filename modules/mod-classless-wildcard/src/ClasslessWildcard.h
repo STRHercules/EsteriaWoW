@@ -199,6 +199,24 @@ namespace ClasslessWildcard
     };
 
     // Per-character runtime state (mirrored to characters DB).
+    // Everything a Classless Hero switches between. Abilities that came free are
+    // left out: they return with whatever brings them.
+    struct SavedBuild
+    {
+        std::string name;
+        uint8  level = 0;                // player level when it was last captured
+        uint8  power = 255;
+        uint32 archetype = 0;
+        bool   used = false;             // the Hero had exactly this once; a new or pasted build has no bars yet
+        std::array<uint32, 5> stats = { 0, 0, 0, 0, 0 };
+        std::set<uint32> abilities;
+        std::map<uint32, uint8> talents;
+        std::map<uint8, uint32> buttons; // slot -> packed action and type
+        // wanted, but it could not be bought at the last swap; tried again at the next
+        std::set<uint32> lateAbilities;
+        std::map<uint32, uint8> lateTalents;
+    };
+
     struct CharState
     {
         Mode   mode = Mode::Unchosen;
@@ -231,6 +249,13 @@ namespace ClasslessWildcard
         std::unordered_map<uint32 /*firstSpellId*/, OwnedAbility> abilities;
         std::unordered_map<uint32 /*talentId*/, uint8 /*rank*/>   talents;
         std::vector<RollBan>   bans;
+
+        // Saved builds, read from the database when the addon first asks.
+        std::map<uint8 /*slot*/, SavedBuild> builds;
+        uint8  activeBuild = 0;          // its live copy is this struct, not the saved one
+        bool   buildsLoaded = false;
+        uint32 lastBuildSwap = 0;        // getMSTime
+        std::string buildPaste;          // a pasted code arrives in pieces
         bool exempt = false;   // bot/system account: classless rules don't apply
         // Did this character load WITH a rune block? Player::InitRunes runs
         // once, at load, and the rune accessors dereference that block with no

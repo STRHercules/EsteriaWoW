@@ -38,6 +38,11 @@ public:
     // What a talent needs first: the first unmet requirement, or the met one, or spell 0 when it has none.
     struct TalentNeed { uint32 spell = 0; uint8 rank = 0; bool met = true; bool ability = false; };
     TalentNeed TalentNeeds(Player* player, ClasslessWildcard::CharState& st, ClasslessWildcard::TalentPoolEntry const& t) const;
+    // What BuyAbility asks for first: the spell of each required entry, and whether the Hero has it.
+    std::vector<std::pair<uint32, bool>> AbilityNeeds(Player* player, ClasslessWildcard::CharState& st,
+        ClasslessWildcard::AbilityEntry const& e) const;
+    // The spec an ability is filed under: its class skill line, or its CoA tree. Empty when it has neither.
+    std::string AbilitySpec(ClasslessWildcard::AbilityEntry const& e) const;
     // How many different classes this Hero has drawn an ability from.
     // Jack of All Trades scales on it, and nothing else can answer it:
     // the class mask lives in the character's state, not on the player.
@@ -54,7 +59,7 @@ public:
     // The CoA classes and trees switched on, for the browser: name and the
     // spell whose icon stands for the class; a tree's class and name.
     struct CoAClass { std::string name; uint32 iconSpell = 0; };
-    struct CoATab { uint8 coaClass = 0; std::string name; };
+    struct CoATab { uint8 coaClass = 0; std::string name; uint16 spec = 0; };
     std::map<uint8, CoAClass> const& CoAClasses() const { return _coaClasses; }
     std::map<uint32, CoATab> const& CoATabs() const { return _coaTabs; }
     // Bit N set = the Hero owns an ability or talent of CoA class N. This is
@@ -102,6 +107,19 @@ public:
     bool UnlearnTalent(Player* player, uint32 talentId, std::string* err);
     bool BuyTalentRank(Player* player, uint32 talentId, std::string* err);
     bool Respec(Player* player, std::string* err);
+
+    // ------- saved builds (ClasslessBuilds.cpp) -------
+    // Reads them on first use, and makes "Build 1" of what the Hero has now.
+    void LoadBuilds(Player* player);
+    void CaptureBuild(Player* player, ClasslessWildcard::SavedBuild& build);
+    bool SwapBuild(Player* player, uint8 slot, std::string* err);
+    // `from` 0 makes an empty build.
+    bool NewBuild(Player* player, uint8 from, std::string* err);
+    bool RenameBuild(Player* player, uint8 slot, std::string const& name, std::string* err);
+    bool DeleteBuild(Player* player, uint8 slot, std::string* err);
+    std::string BuildCode(Player* player, uint8 slot, std::string* err);
+    bool PasteBuild(Player* player, std::string_view code, std::string* err);
+    bool IsQuiet() const { return _quiet; }
 
     // ------- wildcard -------
     // returns granted entry (firstSpellId / talentId) or 0
@@ -254,6 +272,9 @@ private:
     void ResolveTalentAbilityLines();
     void DropUnresolvablePrerequisites();
     std::vector<uint32> TaughtSpells() const;
+    // Owning another member of a choice group: buying this one would drop it.
+    bool OwnsChoiceSibling(ClasslessWildcard::CharState const& st, uint32 group, uint32 coaEntry) const;
+    void SaveBuild(Player* player, uint8 slot);
     // Push the addon's tooltip corrections, unless a bulk operation is running
     // and will push once when it finishes.
     void PushCorrectionsUnlessBulk(Player* player);
@@ -399,6 +420,10 @@ private:
     // archetype follow, a starting hand. Individual grants skip their own
     // correction push and the bulk operation sends one at the end.
     bool _bulkCorrections = false;
+    // Set during a build swap: grants and removals leave the database alone, and
+    // the swap writes the finished build in one transaction. World thread only.
+    bool _holdWrites = false;
+    bool _quiet = false;
 
     struct GrantGuard
     {

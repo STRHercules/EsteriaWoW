@@ -32,7 +32,7 @@ LauncherApi.AllowRegistration = 1
 
 #
 #    LauncherApi.TokenHours
-#        Description: How long a launcher login stays valid.
+#        Description: How long a launcher login stays valid without being used. It survives a restart.
 #        Default:     168 (7 days)
 #
 LauncherApi.TokenHours = 168

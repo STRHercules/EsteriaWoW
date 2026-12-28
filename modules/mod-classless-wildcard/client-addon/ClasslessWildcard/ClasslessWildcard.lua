@@ -98,7 +98,7 @@ end
 -- filters, so a page comes back in the order asked for; the choice is kept in
 -- ClasslessWildcardDB across sessions.
 CW.BROWSE = {
-    ABIL_SORTS = { "Level 1-80", "Level 80-1", "Name A-Z", "Name Z-A", "By type" },
+    ABIL_SORTS = { "Level 1-80", "Level 80-1", "Name A-Z", "Name Z-A", "By type", "By spec" },
     TAL_SORTS  = { "Tier 1-11", "Tier 11-1", "Name A-Z", "Name Z-A", "By type" },
     -- label, and the type argument the server expects (0 = everything)
     ABIL_TYPES = { { "All", 0 }, { "Melee", 2 }, { "Ranged", 3 }, { "Spells", 4 },
@@ -108,8 +108,10 @@ CW.BROWSE = {
     -- character's level lets them take, 0 keeps the whole list. Shared by both
     -- browsers, which each remember their own choice.
     SCOPES = { { "My level", 1 }, { "Any level", 0 } },
+    -- My Build is sorted here: the client already holds all of it.
+    BUILD_SORTS = { "By kind", "By class", "By type", "Name A-Z" },
 }
-CW.abilSort, CW.abilType, CW.talSort = 1, 1, 1
+CW.abilSort, CW.abilType, CW.talSort, CW.buildSort = 1, 1, 1, 1
 -- Both browsers open on what the character can take right now.
 CW.abilScope, CW.talScope = 1, 1
 -- What the search box holds. The server matches it against names in every class
@@ -765,7 +767,8 @@ do
         self.wait = self.wait - elapsed
         if self.wait > 0 then return end
         self.wait = nil
-        if CW.search ~= "" and CW.boardKey == "BUILD" then CW.SetBoard("ABIL") end
+        CW.buildPageNo = 0
+        CW.RenderBuild()
         RequestAbil(0)
         RequestTal(0)
     end)
@@ -776,6 +779,7 @@ do
         GameTooltip:AddLine("Search abilities and talents")
         GameTooltip:AddLine("Finds names in every class and tree. The sort, type and level filters still apply.",
             1, 1, 1, true)
+        GameTooltip:AddLine("My Build shows what you own that matches, by name, class or spec.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     box:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1144,6 +1148,17 @@ do
     local talSortBtn = Chip(CW.containers.TAL, W - 84 - 6 - 92, 92, B.TAL_SORTS[1])
     local talScopeBtn = Chip(CW.containers.TAL, W - 84, 84, B.SCOPES[1][1])
 
+    local buildSortBtn = Chip(CW.containers.BUILD, W - 92, 92, B.BUILD_SORTS[1])
+    buildSortBtn:SetScript("OnClick", function()
+        CW.buildSort = CW.buildSort % #B.BUILD_SORTS + 1
+        buildSortBtn:SetText(B.BUILD_SORTS[CW.buildSort])
+        SaveBrowseChoice("buildSort", CW.buildSort)
+        CW.buildPageNo = 0
+        CW.RenderBuild()
+    end)
+    CW.buildSortBtn = buildSortBtn
+
+    CW.buildEmpty = CW.MakeEmptyNote(CW.containers.BUILD)
     CW.abilEmpty = CW.MakeEmptyNote(CW.containers.ABIL)
     CW.talEmpty = CW.MakeEmptyNote(CW.containers.TAL)
     abilSortBtn:SetScript("OnClick", function()
@@ -1187,6 +1202,8 @@ do
         CW.talSort = B.TAL_SORTS[ClasslessWildcardDB.talSort or 0] and ClasslessWildcardDB.talSort or 1
         CW.abilScope = B.SCOPES[ClasslessWildcardDB.abilScope or 0] and ClasslessWildcardDB.abilScope or 1
         CW.talScope = B.SCOPES[ClasslessWildcardDB.talScope or 0] and ClasslessWildcardDB.talScope or 1
+        CW.buildSort = B.BUILD_SORTS[ClasslessWildcardDB.buildSort or 0] and ClasslessWildcardDB.buildSort or 1
+        buildSortBtn:SetText(B.BUILD_SORTS[CW.buildSort])
         abilSortBtn:SetText(B.ABIL_SORTS[CW.abilSort])
         abilTypeBtn:SetText(B.ABIL_TYPES[CW.abilType][1])
         talSortBtn:SetText(B.TAL_SORTS[CW.talSort])
@@ -1249,7 +1266,7 @@ do
     end
     d.reqHead = CW.Label(body, 9, ES.GOLD_DIM, "REQUIRES")
     d.reqs = {}
-    for i = 1, 3 do
+    for i = 1, 4 do
         local sq = ES.Solid(body, "ARTWORK", ES.GOOD, 1)
         sq:SetWidth(7); sq:SetHeight(7)
         local fs = CW.Label(body, 11, ES.TEXT)
@@ -2152,6 +2169,7 @@ local function RenderAbilPane()
             local typeName = CW.BROWSE.TYPE_NAMES[e.type or 0]
             local typeTag = (CW.abilSort == 5 or CW.abilType ~= 1)
                 and ("|cffaaaaaa" .. (typeName or "") .. "|r  ") or ""
+            if CW.abilSort == 6 and e.spec then typeTag = "|cffaaaaaa" .. e.spec .. "|r  " end
             local className = CLASS_NAMES[e.class or CLASS_ORDER[CW.classIndex]] or ""
             if CW.search ~= "" then typeTag = "|cffffd100" .. className .. "|r  " end
             className = string.upper(className)
@@ -2170,12 +2188,22 @@ local function RenderAbilPane()
                 w.sub:SetText(typeTag .. e.cost .. " Ability Essence" .. lvlText)
                 d.reqs[#d.reqs + 1] = { e.cost .. " Ability Essence  (" .. (s.ae or 0) .. " held)", (s.ae or 0) >= e.cost }
                 local block = BuyBlock(s, e.lvl, e.cost, s.ae, "Ability Essence")
+                -- what the server will ask for first
+                local unmet
+                for _, need in ipairs(e.needs) do
+                    local name = GetSpellInfo(need.spell) or ("Spell " .. need.spell)
+                    d.reqs[#d.reqs + 1] = { name, need.met }
+                    if not need.met then unmet = unmet or name end
+                end
+                if unmet then block = block or ("Learn " .. unmet .. " first.") end
                 if known then
                     d.stateText, d.stateColor, d.actionText = "KNOWN", ES.GOLD, "KNOWN"
                     d.reason = "Unlearn it from My Build for a refund."
                 else
                     if tooLow then
                         d.stateText, d.stateColor = "LOCKED  ·  LEVEL " .. e.lvl, ES.MUTED
+                    elseif unmet then
+                        d.stateText, d.stateColor = "NEEDS " .. string.upper(unmet), ES.BAD
                     elseif block then
                         d.stateText, d.stateColor = "NEEDS " .. e.cost .. " ESSENCE", ES.BAD
                     else
@@ -2363,22 +2391,56 @@ end
 local function BuildList()
     local merged = {}
     for _, e in ipairs(CW.owned) do
-        tinsert(merged, { kind = "A", id = e.id, spell = e.id, rarity = e.rarity, locked = e.locked, source = e.source })
+        tinsert(merged, { kind = "A", id = e.id, spell = e.id, rarity = e.rarity, locked = e.locked, source = e.source,
+                          type = e.type, class = CLASS_NAMES[e.class or 0], spec = e.spec })
     end
     for _, t in ipairs(CW.ownedT) do
-        tinsert(merged, { kind = "T", id = t.talentId, spell = t.spell, rarity = t.rarity, rank = t.rank, max = t.max })
+        local class
+        for _, tab in ipairs(CW.tabs) do if tab.id == t.tab then class = CLASS_NAMES[tab.class] end end
+        tinsert(merged, { kind = "T", id = t.talentId, spell = t.spell, rarity = t.rarity, rank = t.rank, max = t.max,
+                          class = class, spec = CW.TREE_NAMES[t.tab or 0] })
     end
-    return merged
+    local found = {}
+    local needle = string.lower(CW.search)
+    for i, it in ipairs(merged) do
+        it.order = i
+        it.name = GetSpellInfo(it.spell) or ""
+        it.from = (it.class or "") .. ((it.spec and it.spec ~= it.class) and (" " .. it.spec) or "")
+        if needle == "" or string.find(string.lower(it.name .. "  " .. it.from), needle, 1, true) then
+            tinsert(found, it)
+        end
+    end
+    -- Whatever the sort leaves equal goes by name, then by the server's order.
+    local key = ({
+        [2] = function(it) return it.from ~= "" and it.from or "~" end,
+        [3] = function(it) return it.kind == "T" and "9" or tostring(it.type or 0) end,
+        [4] = function() return "" end,
+    })[CW.buildSort]
+    if key then
+        table.sort(found, function(a, b)
+            local x, y = key(a), key(b)
+            if x ~= y then return x < y end
+            if a.name ~= b.name then return a.name < b.name end
+            return a.order < b.order
+        end)
+    end
+    return found, #merged
 end
 
 CW.buildRows = buildRows
 
 local function RenderBuild()
     local s = CW.state
-    local list = BuildList()
+    local list, all = BuildList()
+    if CW.search ~= "" and not list[1] then
+        CW.buildEmpty:SetText("Nothing in your build matches \"" .. CW.search .. "\".")
+        CW.buildEmpty:Show()
+    else
+        CW.buildEmpty:Hide()
+    end
     buildHeader:SetText(string.upper(#CW.owned .. " abilit" .. (#CW.owned == 1 and "y" or "ies") .. "  ·  "
         .. #CW.ownedT .. " talent" .. (#CW.ownedT == 1 and "" or "s")))
-    CW.boardTabs[3].count:SetText(#list)
+    CW.boardTabs[3].count:SetText(all)
     local total = math.max(1, math.ceil(#list / BUILD_ROWS))
     if CW.buildPageNo >= total then CW.buildPageNo = total - 1 end
     buildPage:SetText((CW.buildPageNo + 1) .. " / " .. total)
@@ -2400,12 +2462,17 @@ local function RenderBuild()
             local origin = freebie and (it.source == 3 and "came free" or "with a talent") or nil
             if origin then suffix = suffix .. "  |cffaaaaaa" .. origin .. "|r" end
             r.name:SetText(SpellLabel(it.spell, it.rarity) .. suffix)
-            r.sub:SetText((it.kind == "T" and ("Talent  ·  rank " .. it.rank .. " of " .. it.max) or "Ability")
+            -- the row is narrow: class and spec stand alone, unless the list is sorted by type
+            local what = it.kind == "T" and "Talent"
+                or CW.buildSort == 3 and CW.BROWSE.TYPE_NAMES[it.type or 0] or "Ability"
+            if it.from ~= "" then what = CW.buildSort == 3 and (what .. "  ·  " .. it.from) or it.from end
+            r.sub:SetText(what
                 .. (origin and ("  ·  " .. origin) or "")
                 .. ((s.mode == 1 and it.kind == "A" and it.locked == 1) and "  ·  |cffe8c46blocked|r" or ""))
             local d = { key = "B" .. it.kind .. ":" .. it.id, kind = it.kind, spell = it.spell, rarity = it.rarity,
                         rank = it.kind == "T" and it.rank or 1, max = it.kind == "T" and it.max or 1 }
-            d.kindLine = (it.kind == "T" and "TALENT" or "ABILITY") .. "  ·  IN YOUR BUILD"
+            d.kindLine = (it.kind == "T" and "TALENT" or "ABILITY")
+                .. (it.from ~= "" and ("  ·  " .. string.upper(it.from)) or "") .. "  ·  IN YOUR BUILD"
             d.stateText = it.kind == "T" and ("RANK " .. it.rank .. " OF " .. it.max) or "KNOWN"
             d.stateColor = ES.GOLD
             if freebie then
@@ -2517,6 +2584,8 @@ local function RenderBuild()
     end
     CW.MaybeCascade(CW.containers.BUILD, table.concat(ids, ","))
 end
+
+CW.RenderBuild = RenderBuild
 
 -- What each stat does for a Hero, and what it is doing for THIS character
 -- right now. The stock tooltips describe stats by class, which says nothing
@@ -2690,6 +2759,7 @@ function CW.SetTab(key)
         RequestTal(CW.talPage)
     end
     Send("OWN"); Send("OWNT")
+    if CW.state.mode == 0 then Send("BUILDS") else CW.RenderBuilds() end
     if key == "STAT" then Send("STATS"); statFly:Show() end
     if statFly:IsShown() then Send("STATS") end
     RenderList()
@@ -4011,6 +4081,228 @@ do
         GameTooltip:Show()
     end)
     setBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+end
+
+-- ---------------------------------------------------------------------------
+-- saved builds: the chip on My Build and its flyout
+--
+-- The server keeps the builds and does the switching; this lists them and
+-- carries the text codes. Builds are a Classless thing, and a server without
+-- them never sends the list, so the chip stays hidden until one arrives.
+-- ---------------------------------------------------------------------------
+do
+    local ROW_H, PART = 46, 200
+    CW.builds = {}
+
+    local chip = CW.FlatButton(CW.containers.BUILD, 150, 20, "")
+    chip:SetPoint("TOPLEFT", UI.BOARD_W - 92 - 6 - 150, -50)
+    chip:Hide()
+    CW.buildsBtn = chip
+
+    local fly = CreateFrame("Frame", "ClasslessWildcardBuilds", frame)
+    fly:SetWidth(400)
+    fly:SetPoint("TOPRIGHT", chip, "BOTTOMRIGHT", 98, -4)
+    fly:SetFrameStrata("DIALOG")
+    CW.Skin(fly)
+    fly:EnableMouse(true)
+    fly:Hide()
+    CW.buildFly = fly
+
+    local title = CW.Label(fly, 13, ES.GOLD, "Saved Builds")
+    title:SetPoint("TOP", 0, -12)
+    local intro = CW.Label(fly, 11, ES.MUTED,
+        "Changing builds swaps abilities, talents, stats and action bars. The one you leave is saved first. Gear and glyphs stay as they are.")
+    intro:SetPoint("TOPLEFT", 14, -32)
+    intro:SetWidth(372)
+    intro:SetJustifyH("LEFT")
+
+    -- One text field does the naming, the copying and the pasting.
+    local box = CreateFrame("EditBox", "ClasslessWildcardBuildText", fly)
+    box:SetHeight(22)
+    box:SetAutoFocus(false)
+    box:SetMaxLetters(6000)
+    box:SetFontObject("GameFontHighlightSmall")
+    box:SetTextInsets(7, 7, 0, 0)
+    ES.Solid(box, "BACKGROUND", ES.INK, 0.9):SetAllPoints(box)
+    ES.Border(box, ES.GOLD_DIM, 0.8)
+    local boxLabel = CW.Label(fly, 11, ES.GOLD)
+    boxLabel:SetPoint("BOTTOMLEFT", box, "TOPLEFT", 0, 4)
+    local ok = CW.FlatButton(fly, 60, 22, "OK")
+    ok:SetPoint("LEFT", box, "RIGHT", 6, 0)
+    fly.box, fly.boxLabel, fly.ok = box, boxLabel, ok
+
+    local function Ask(mode, label, text, slot)
+        fly.mode, fly.slot = mode, slot
+        boxLabel:SetText(label or "")
+        box:SetText(text or "")
+        if mode then
+            box:SetFocus()
+            box:HighlightText()
+        else
+            box:ClearFocus()
+        end
+        CW.RenderBuilds()
+    end
+    fly.Ask = Ask
+
+    local function Accept()
+        local text = strtrim((string.gsub(box:GetText() or "", "|", "")))
+        if fly.mode == "name" and text ~= "" then
+            Send("BNAME " .. fly.slot .. " " .. text)
+        elseif fly.mode == "paste" then
+            text = string.gsub(text, "%s", "")
+            if text == "" then return end
+            local parts = math.ceil(#text / PART)
+            for i = 1, parts do
+                Send("BCODE " .. i .. " " .. parts .. " " .. string.sub(text, (i - 1) * PART + 1, i * PART))
+            end
+        end
+        Ask(nil)
+    end
+    ok:SetScript("OnClick", Accept)
+    box:SetScript("OnEnterPressed", Accept)
+    box:SetScript("OnEscapePressed", function() Ask(nil) end)
+
+    StaticPopupDialogs["CW_CLASSLESS_DELBUILD"] = {
+        text = "Delete the saved build |cffffd100%s|r?",
+        button1 = YES or "Yes", button2 = NO or "No",
+        OnAccept = function(_, slot) Send("BDEL " .. slot) end,
+        timeout = 0, whileDead = 1, hideOnEscape = 1, preferredIndex = 3,
+    }
+
+    local rows = {}
+    fly.rows = rows
+    for i = 1, 5 do
+        local r = CreateFrame("Frame", nil, fly)
+        r:SetWidth(372); r:SetHeight(ROW_H - 4)
+        ES.Solid(r, "BACKGROUND", { 1, 1, 1 }, 0.03):SetAllPoints(r)
+        r.name = CW.Label(r, 13, ES.TEXT)
+        r.name:SetPoint("TOPLEFT", 6, -5)
+        r.name:SetWidth(200); r.name:SetJustifyH("LEFT")
+        r.sub = CW.Label(r, 11, ES.MUTED)
+        r.sub:SetPoint("TOPRIGHT", -6, -6)
+        r.sub:SetJustifyH("RIGHT")
+        local x = 6
+        for _, def in ipairs({ { "use", "Use", 78 }, { "copy", "Copy code", 78 }, { "dup", "Duplicate", 74 },
+                               { "ren", "Rename", 62 }, { "del", "Delete", 56 } }) do
+            local b = CW.FlatButton(r, def[3], 17, def[2])
+            b:SetPoint("BOTTOMLEFT", x, 3)
+            r[def[1]] = b
+            x = x + def[3] + 3
+        end
+        r.use:SetScript("OnClick", function()
+            -- the client would announce every spell that comes and goes
+            CW.swapUntil = GetTime() + 10
+            Send("BLOAD " .. r.build.slot)
+        end)
+        r.copy:SetScript("OnClick", function() CW.buildCode = nil; Send("BCOPY " .. r.build.slot) end)
+        r.dup:SetScript("OnClick", function() Send("BDUP " .. r.build.slot) end)
+        r.ren:SetScript("OnClick", function() Ask("name", "New name", r.build.name, r.build.slot) end)
+        r.del:SetScript("OnClick", function()
+            local popup = StaticPopup_Show("CW_CLASSLESS_DELBUILD", r.build.name)
+            if popup then popup.data = r.build.slot end
+        end)
+        rows[i] = r
+    end
+
+    local new = CW.FlatButton(fly, 110, 22, "New empty")
+    local paste = CW.FlatButton(fly, 110, 22, "Paste code")
+    paste:SetPoint("LEFT", new, "RIGHT", 6, 0)
+    new:SetScript("OnClick", function() Send("BNEW") end)
+    paste:SetScript("OnClick", function() Ask("paste", "Paste a build code here") end)
+    fly.new, fly.paste = new, paste
+
+    function CW.RenderBuilds()
+        local active
+        for _, b in ipairs(CW.builds) do if b.active then active = b end end
+        if CW.state.mode == 0 and active then
+            chip:SetText(active.name)
+            chip:Show()
+        else
+            chip:Hide(); fly:Hide()
+            return
+        end
+        local y = 32 + math.max(26, intro:GetStringHeight() or 0) + 10
+        for i, r in ipairs(rows) do
+            local b = CW.builds[i]
+            r.build = b
+            if b then
+                r:ClearAllPoints()
+                r:SetPoint("TOPLEFT", 14, -y)
+                r.name:SetText(b.name)
+                CW.SetColor(r.name, b.active and ES.GOLD or ES.TEXT)
+                r.sub:SetText(b.abilities .. " abilities  ·  " .. b.talents .. " talents"
+                    .. (b.late > 0 and ("  ·  |cffff8800" .. b.late .. " waiting|r") or ""))
+                -- the one in use can be picked again only to buy what was missing
+                r.use:SetText(b.active and (b.late > 0 and "Buy missing" or "In use") or "Use")
+                if b.active and b.late == 0 then r.use:Disable() else r.use:Enable() end
+                if b.active then r.del:Disable() else r.del:Enable() end
+                if #CW.builds < #rows then r.dup:Enable() else r.dup:Disable() end
+                r:Show()
+                y = y + ROW_H
+            else
+                r:Hide()
+            end
+        end
+        new:ClearAllPoints()
+        new:SetPoint("TOPLEFT", 14, -y - 4)
+        if #CW.builds < #rows then new:Enable(); paste:Enable() else new:Disable(); paste:Disable() end
+        y = y + 34
+        if fly.mode then
+            box:ClearAllPoints()
+            box:SetPoint("TOPLEFT", 14, -y - 18)
+            box:SetWidth(fly.mode == "copy" and 372 or 306)
+            box:Show(); boxLabel:Show()
+            if fly.mode == "copy" then ok:Hide() else ok:Show() end
+            y = y + 46
+        else
+            box:Hide(); boxLabel:Hide(); ok:Hide()
+        end
+        fly:SetHeight(y + 8)
+    end
+
+    -- BC|part|parts|text
+    function CW.TakeBuildCode(part, parts, text)
+        CW.buildCode = (part == 1 and "" or CW.buildCode or "") .. text
+        if part >= parts then Ask("copy", "Press Ctrl+C to copy", CW.buildCode) end
+    end
+
+    chip:SetScript("OnClick", function()
+        if fly:IsShown() then
+            fly:Hide()
+        else
+            CW.helpFly:Hide(); CW.statFly:Hide(); CW.archFly:Hide(); CW.setFly:Hide()
+            Ask(nil)
+            Send("BUILDS")
+            fly:Show()
+        end
+    end)
+    chip:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Saved builds")
+        GameTooltip:AddLine("Keep up to five builds and change between them out of combat.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    chip:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+    -- As with the login filter: built from the client's own strings.
+    local patterns = {}
+    for _, key in ipairs({ "ERR_SPELL_UNLEARNED_S", "ERR_LEARN_SPELL_S", "ERR_LEARN_ABILITY_S", "ERR_LEARN_PASSIVE_S" }) do
+        local raw = _G[key]
+        if type(raw) == "string" then
+            tinsert(patterns, (raw:gsub("([%^%$%(%)%.%[%]%*%+%-%?])", "%%%1"):gsub("%%s", ".+")))
+        end
+    end
+    if ChatFrame_AddMessageEventFilter then
+        ChatFrame_AddMessageEventFilter("CHAT_MSG_SYSTEM", function(_, _, msg)
+            if msg and GetTime() < (CW.swapUntil or 0) then
+                for _, pattern in ipairs(patterns) do
+                    if msg:match(pattern) then return true end
+                end
+            end
+            return false
+        end)
+    end
 end
 
 -- ---------------------------------------------------------------------------
@@ -5834,7 +6126,7 @@ local function ParseEntries(blob, fieldCount)
     for entry in string.gmatch(blob or "", "([^;]+)") do
         local fields = {}
         for f in string.gmatch(entry, "([^:]+)") do
-            tinsert(fields, tonumber(f) or 0)
+            tinsert(fields, tonumber(f) or f)      -- a spec name stays text
         end
         if #fields >= fieldCount then
             tinsert(out, fields)
@@ -5936,7 +6228,10 @@ local function HandleMessage(msg)
         CW.abilTotal = tonumber(p[4]) or 1
         CW.abilRows = {}
         for _, f in ipairs(ParseEntries(p[5], 5)) do
-            tinsert(CW.abilRows, { id = f[1], rarity = f[2], cost = f[3], owned = f[4], passive = f[5], lvl = f[6] or 1, type = f[7] or 0, class = f[8] })
+            local needs = {}
+            for i = 10, #f - 1, 2 do tinsert(needs, { spell = f[i], met = f[i + 1] == 1 }) end
+            tinsert(CW.abilRows, { id = f[1], rarity = f[2], cost = f[3], owned = f[4], passive = f[5], lvl = f[6] or 1, type = f[7] or 0, class = f[8],
+                spec = f[9] ~= "-" and f[9] or nil, needs = needs })
         end
         RenderList()
 
@@ -5971,7 +6266,8 @@ local function HandleMessage(msg)
             CW._collectingOwned = true
         end
         for _, f in ipairs(ParseEntries(p[2], 4)) do
-            tinsert(CW.owned, { id = f[1], rarity = f[2], locked = f[3], source = f[4] })
+            tinsert(CW.owned, { id = f[1], rarity = f[2], locked = f[3], source = f[4],
+                type = f[5], class = f[6], spec = f[7] ~= "-" and f[7] or nil })
         end
     elseif kind == "OAE" then
         CW._collectingOwned = false
@@ -6014,7 +6310,7 @@ local function HandleMessage(msg)
             CW._collectingOwnedT = true
         end
         for _, f in ipairs(ParseEntries(p[2], 5)) do
-            tinsert(CW.ownedT, { talentId = f[1], spell = f[2], rarity = f[3], rank = f[4], max = f[5] })
+            tinsert(CW.ownedT, { talentId = f[1], spell = f[2], rarity = f[3], rank = f[4], max = f[5], tab = f[6] })
         end
     elseif kind == "OTE" then
         CW._collectingOwnedT = false
@@ -6133,7 +6429,19 @@ local function HandleMessage(msg)
                                maxRank = tonumber(p[8]) or 0 })
         end
 
+    elseif kind == "BL" then
+        -- BL|slot|name|in use|abilities|talents|not bought yet
+        CW.buildsIn = CW.buildsIn or {}
+        tinsert(CW.buildsIn, { slot = tonumber(p[2]) or 0, name = p[3] or "?", active = p[4] == "1",
+                               abilities = tonumber(p[5]) or 0, talents = tonumber(p[6]) or 0, late = tonumber(p[7]) or 0 })
+    elseif kind == "BLE" then
+        CW.builds, CW.buildsIn = CW.buildsIn or {}, nil
+        CW.RenderBuilds()
+    elseif kind == "BC" then
+        CW.TakeBuildCode(tonumber(p[2]) or 1, tonumber(p[3]) or 1, p[4] or "")
+
     elseif kind == "OK" then
+        if p[2] == "BLOAD" then CW.swapUntil = nil end
         if p[2] == "MODE" then
             CW.pendingHand = true -- open the starting hand once state arrives
         end
@@ -6144,6 +6452,7 @@ local function HandleMessage(msg)
         if hand:IsShown() and p[2] ~= "LOCK" then Send("OWN") end
 
     elseif kind == "ERR" then
+        CW.swapUntil = nil
         Print("|cffff4444" .. (p[2] or "Error") .. "|r")
         -- a refused reroll must not leave the die spinning forever
         if CW.CancelReroll then CW.CancelReroll() end
@@ -6493,8 +6802,9 @@ events:SetScript("OnEvent", function(self, event, arg1, arg2, arg3, arg4)
 end)
 
 -- the flyouts fade in rather than pop
-for _, fly in ipairs({ CW.statFly, CW.archFly, CW.helpFly, CW.setFly }) do
+for _, fly in ipairs({ CW.statFly, CW.archFly, CW.helpFly, CW.setFly, CW.buildFly }) do
     fly:HookScript("OnShow", function(self)
+        if self ~= CW.buildFly then CW.buildFly:Hide() end
         ES.Tween(self, 0.18, 0, function(p) self:SetAlpha(p) end)
     end)
 end

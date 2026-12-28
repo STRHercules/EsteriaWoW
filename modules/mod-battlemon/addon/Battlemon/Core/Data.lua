@@ -317,6 +317,32 @@ function Battlemon.SpeciesSprite(speciesId)
     return species and species.sprite or ""
 end
 
+-- Whether any form of this Pokemon's species was ever caught, shiny or not. The owned list counts too: the Pokedex
+-- lists come at login, a catch only refreshes the owned one.
+function Battlemon.HasCaught(formId)
+    local form = Battlemon.Forms[formId or 0]
+    if not form then
+        return false
+    end
+    local function same(id)
+        local caught = Battlemon.Forms[id]
+        return caught and caught.species_id == form.species_id
+    end
+    for _, set in ipairs({ Battlemon.state.dexOwned, Battlemon.state.dexShiny }) do
+        for id in pairs(set) do
+            if same(id) then
+                return true
+            end
+        end
+    end
+    for _, mon in pairs(Battlemon.state.owned) do
+        if same(mon.formId) then
+            return true
+        end
+    end
+    return false
+end
+
 function Battlemon.PrintDataReport()
     Battlemon.Print("data payloads:")
     local keys = { "types", "type_chart", "abilities", "moves", "items", "species", "forms" }

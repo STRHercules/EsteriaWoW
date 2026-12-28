@@ -576,6 +576,8 @@ def test_browser(h):
     sub = str(CW.abilEntries[1].sub["__text"])
     h.check("Melee" in sub and "1 Ability Essence" in sub, "rows carry the type while filtering: %r" % sub)
     h.click(CW.abilSortBtn)
+    h.check(str(CW.abilSortBtn["__text"]) == "By spec" and "ABIL 1 0 5 2 1" in h.sent(), "then By spec, sort 5")
+    h.click(CW.abilSortBtn)
     h.check(str(CW.abilSortBtn["__text"]) == "Level 1-80", "the sort cycles back to level ascending")
     g.ClasslessWildcardDB.abilType = 1
     CW.LoadBrowseChoices()
@@ -1641,6 +1643,103 @@ def test_search(h):
     h.click(CW.classButtons[1])
 
 
+def test_build_search(h):
+    print("--- My Build: search, sort and where each piece comes from; requirements on an ability")
+    CW = h.CW
+    h.recv(state(0))
+    CW.tabs = h.rt.table_from([h.rt.table_from({"id": 161, "class": 1})])
+    h.recv("OA|133:0:0:1:3:8:Fire;1752:0:0:1:1:4:Combat;686:0:0:1:3:9:-;")
+    h.recv("OAE|")
+    h.recv("OT|1234:12294:0:1:1:161;")
+    h.recv("OTE|")
+    CW.SetBoard("BUILD")
+    names = lambda: [str(r["name"]["__text"]).split("Spell ")[1].split("|")[0] for r in CW.buildRows.values() if r["__shown"]]
+    box = CW.searchBox
+
+    def type_text(text):
+        box["__text"] = text
+        box["__scripts"].OnTextChanged(box)
+        box["__scripts"].OnUpdate(box, 0.5)
+
+    h.check(names() == ["133", "1752", "686", "12294"], "everything is listed at first (%s)" % names())
+    h.check("Mage Fire" in str(CW.buildRows[1].sub["__text"]), "an ability says its class and spec")
+    h.check("Warrior Arms" in str(CW.buildRows[4].sub["__text"]), "and so does a talent")
+    type_text("ROGUE")
+    h.check(CW.boardKey == "BUILD" and names() == ["1752"], "searching stays on My Build and matches a class (%s)" % names())
+    type_text("spell 12")
+    h.check(names() == ["12294"], "and part of a name (%s)" % names())
+    h.clear_sent()
+    h.click(CW.buildRows[1].actBtn)
+    h.check(h.sent() == ["TALUNL 1234"], "the button unlearns what the search found (%s)" % h.sent())
+    type_text("zzz")
+    h.check(names() == [] and CW.buildEmpty["__shown"] and str(CW.boardTabs[3].count["__text"]) == "4",
+            "no match says so, and the tab still counts everything")
+    type_text("")
+    h.check(len(names()) == 4 and not CW.buildEmpty["__shown"], "clearing it brings everything back")
+    orders = []
+    for _ in range(4):
+        h.click(CW.buildSortBtn)
+        orders.append(names())
+    h.check(orders == [["133", "1752", "686", "12294"], ["1752", "133", "686", "12294"],
+                       ["12294", "133", "1752", "686"], ["133", "1752", "686", "12294"]], "class, type, name, back (%s)" % orders)
+    # an older server sends none of the new fields
+    h.recv("OA|133:0:0:1;")
+    h.recv("OAE|")
+    h.check(str(CW.buildRows[1].sub["__text"]) == "Ability", "an older server's list still draws")
+
+    CW.SetBoard("ABIL")
+    h.recv(state(0))
+    h.recv("AB|112|0|1|800796:0:1:0:0:1:1:4:Combat:4038:1:30206:0;133:0:1:0:0:1:3:8:Fire;")
+    reqs = CW.abilEntries[1].data.reqs
+    got = [(str(r[1]), bool(r[2])) for r in reqs.values()]
+    h.check(got[-2:] == [("Spell 4038", True), ("Spell 30206", False)], "an ability lists what it needs first (%s)" % got)
+    d = CW.abilEntries[1].data
+    h.check(not d.actionOk and "30206" in str(d.stateText).upper(), "and cannot be bought until it is met (%s)" % d.stateText)
+    h.check(len(list(CW.abilEntries[2].data.reqs.values())) == 1, "one that needs nothing lists only its price")
+
+
+def test_builds(h):
+    print("--- My Build: saved builds")
+    CW = h.CW
+    fly = CW.buildFly
+    h.recv("BLE|")
+    h.check(not CW.buildsBtn["__shown"], "no list, no button (an older server)")
+    h.recv(state(0))
+    h.recv("BL|1|Frost Mage|1|12|5|0")
+    h.recv("BL|3|Raid: no|0|3|0|2")
+    h.recv("BLE|")
+    h.check(CW.buildsBtn["__shown"] and CW.buildsBtn["__text"] == "Frost Mage", "the button names the build in use")
+    h.click(CW.buildsBtn)
+    r1, r2, r3 = fly.rows[1], fly.rows[2], fly.rows[3]
+    h.check(fly["__shown"] and r1["__shown"] and r2["__shown"] and not r3["__shown"], "one row per build")
+    h.check(r1["use"]["__enabled"] is False and r1["del"]["__enabled"] is False, "the one in use is neither picked nor deleted")
+    h.check("2 waiting" in str(r2.sub["__text"]), "and one with missing pieces says so")
+    h.clear_sent()
+    for key in ("use", "copy", "dup"):
+        h.click(r2[key])
+    h.click(fly.new)
+    h.check(h.sent() == ["BLOAD 3", "BCOPY 3", "BDUP 3", "BNEW"], "the buttons ask for the right build (%s)" % h.sent())
+    h.recv("BC|1|2|ESB1-aa")
+    h.recv("BC|2|2|.bb--0.0.0.0.0.0-E")
+    h.check(fly.box["__text"] == "ESB1-aa.bb--0.0.0.0.0.0-E" and fly.box["__shown"], "a code arrives whole")
+    h.clear_sent()
+    h.click(r2["ren"])
+    fly.box["__text"] = " My|Raid set "
+    h.click(fly.ok)
+    h.check(h.sent() == ["BNAME 3 MyRaid set"] and not fly.box["__shown"], "rename (%s)" % h.sent())
+    h.clear_sent()
+    h.click(fly.paste)
+    fly.box["__text"] = "ESB1-" + "a" * 395 + "\n -E"
+    h.click(fly.ok)
+    sent = h.sent()
+    h.check(len(sent) == 3 and sent[0].startswith("BCODE 1 3 ESB1-a") and max(map(len, sent)) < 250
+            and "".join(m.split(" ", 3)[3] for m in sent) == "ESB1-" + "a" * 395 + "-E", "a long code goes out in pieces")
+    h.recv(state(1))
+    CW.RenderBuilds()
+    h.check(not CW.buildsBtn["__shown"] and not fly["__shown"], "Wildcard Heroes have none")
+    h.recv(state(0))
+
+
 def test_player_panel(h):
     print("--- resources inside DragonUI's player frame")
     CW, g = h.CW, h.g
@@ -2598,6 +2697,8 @@ def main():
     test_talent_reroll(h)
     test_reveal_layout(h)
     test_search(h)
+    test_build_search(h)
+    test_builds(h)
     test_player_panel(h)
     test_resource_bars(h)
     test_settings(h)

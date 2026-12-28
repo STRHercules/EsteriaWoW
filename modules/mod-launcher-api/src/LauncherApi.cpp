@@ -5,6 +5,7 @@
 #include "CalendarMgr.h"
 #include "CharacterCache.h"
 #include "Config.h"
+#include "CryptoHash.h"
 #include "DBCStores.h"
 #include "DatabaseEnv.h"
 #include "GuildMgr.h"
@@ -96,7 +97,7 @@ namespace
     struct Token
     {
         uint32 account = 0;
-        Clock::time_point expires;
+        std::time_t expires = 0;
     };
 
     struct Task
@@ -176,6 +177,7 @@ namespace
                 acceptor_.reset();
                 return;
             }
+            LoadTokens();
             running_ = true;
             listener_ = std::thread([this] { Accept(); });
             LOG_INFO("module.launcherapi", "Launcher API listening on {}:{} ({})", s.bind, s.port, tls_ ? "TLS" : "plain HTTP");
@@ -378,8 +380,10 @@ namespace
 
             if (post && route == "logout")
             {
+                std::string const key = TokenKey(header.substr(7));
                 std::lock_guard lock(mutex_);
-                tokens_.erase(header.substr(7));
+                tokens_.erase(key);
+                LoginDatabase.Execute("DELETE FROM launcher_session WHERE token_hash = '{}'", key);
                 return {200, {{"ok", true}}};
             }
             if (get && route == "presence")
@@ -419,16 +423,55 @@ namespace
 
         // ---- sessions and throttling ---------------------------------------------------------------------------
 
-        uint32 Authenticate(std::string const& token)
+        // Tokens are kept in launcher_session too, so a realm restart does not sign every launcher out. Only their
+        // hash is stored: the table alone cannot sign anyone in.
+        static std::string TokenKey(std::string const& token)
+        {
+            return ByteArrayToHexStr(Acore::Crypto::SHA256::GetDigestOf(token));
+        }
+
+        // A sign-in made before the account's password changed (in game, by a GM, on the site) is dropped here.
+        void LoadTokens()
+        {
+            LoginDatabase.DirectExecute("DELETE s FROM launcher_session s LEFT JOIN account a ON a.id = s.account "
+                "AND a.verifier = s.verifier WHERE a.id IS NULL OR s.expires < {}", std::time(nullptr));
+            std::lock_guard lock(mutex_);
+            if (QueryResult result = LoginDatabase.Query("SELECT token_hash, account, expires FROM launcher_session"))
+                do
+                {
+                    Field* f = result->Fetch();
+                    tokens_[f[0].Get<std::string>()] = {f[1].Get<uint32>(), std::time_t(f[2].Get<uint64>())};
+                } while (result->NextRow());
+            LOG_INFO("module.launcherapi", "Launcher API restored {} sign-in(s)", tokens_.size());
+        }
+
+        void Revoke(uint32 account)
         {
             std::lock_guard lock(mutex_);
-            auto found = tokens_.find(token);
+            std::erase_if(tokens_, [account](auto const& entry) { return entry.second.account == account; });
+            LoginDatabase.Execute("DELETE FROM launcher_session WHERE account = {}", account);
+        }
+
+        uint32 Authenticate(std::string const& token)
+        {
+            std::string const key = TokenKey(token);
+            std::lock_guard lock(mutex_);
+            auto found = tokens_.find(key);
             if (found == tokens_.end())
                 return 0;
-            if (found->second.expires < Clock::now())
+            std::time_t const now = std::time(nullptr);
+            if (found->second.expires < now)
             {
                 tokens_.erase(found);
                 return 0;
+            }
+            // Used in the second half of its life: start it over, so a launcher opened regularly stays signed in.
+            std::time_t const life = std::time_t(settings_.tokenHours ? settings_.tokenHours : 1) * 3600;
+            if (found->second.expires - now < life / 2)
+            {
+                found->second.expires = now + life;
+                LoginDatabase.Execute("UPDATE launcher_session SET expires = {} WHERE token_hash = '{}'",
+                    found->second.expires, key);
             }
             return found->second.account;
         }
@@ -436,11 +479,15 @@ namespace
         std::string Issue(uint32 account, uint32 hours)
         {
             std::string token = Hex(32);
+            std::string const key = TokenKey(token);
+            std::time_t const now = std::time(nullptr);
+            std::time_t const expires = now + std::time_t(hours ? hours : 1) * 3600;
             std::lock_guard lock(mutex_);
-            auto now = Clock::now();
-            for (auto it = tokens_.begin(); it != tokens_.end();)
-                it = it->second.expires < now ? tokens_.erase(it) : std::next(it);
-            tokens_[token] = {account, now + std::chrono::hours(hours ? hours : 1)};
+            std::erase_if(tokens_, [now](auto const& entry) { return entry.second.expires < now; });
+            tokens_[key] = {account, expires};
+            LoginDatabase.Execute("DELETE FROM launcher_session WHERE expires < {}", now);
+            LoginDatabase.Execute("INSERT INTO launcher_session (token_hash, account, verifier, expires) "
+                "SELECT '{}', id, verifier, {} FROM account WHERE id = {}", key, expires, account);
             return token;
         }
 
@@ -905,6 +952,7 @@ namespace
                 return Fail(401, "bad_credentials", "Current password is wrong.");
             if (AccountMgr::ChangePassword(account, next) != AOR_OK)
                 return Fail(400, "rejected", "The server rejected that password.");
+            Instance().Revoke(account);
             return {200, {{"ok", true}}};
         }
 
@@ -1101,7 +1149,7 @@ namespace
 
         std::mutex mutex_;
         Settings settings_;
-        std::unordered_map<std::string, Token> tokens_;
+        std::unordered_map<std::string, Token> tokens_; // by TokenKey
         std::unordered_map<std::string, std::deque<Clock::time_point>> hits_;
         std::unordered_map<std::string, std::pair<Clock::time_point, Json>> lookups_;
         std::unordered_map<uint32, Presence> online_;

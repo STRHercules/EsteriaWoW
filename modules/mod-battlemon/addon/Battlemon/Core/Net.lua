@@ -95,6 +95,14 @@ function Battlemon.ParseBattler(a)
         idx = idx + 1
         i = i + 4
     end
+    -- After the moves, an empty field and its current types; an older server leaves them out.
+    b.type1, b.type2 = a[i + 1], a[i + 2]
+    if (b.type1 or "") == "" and b.species then
+        b.type1, b.type2 = b.species.type1, b.species.type2
+    end
+    if b.type2 == b.type1 then
+        b.type2 = nil
+    end
     return b
 end
 

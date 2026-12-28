@@ -33,6 +33,7 @@ receive('OWNEDEND')
 receive('BOXES\t\tElectric\t\t\t\t\t\t')
 receive('PARTYSLOTS\t9001\t0\t0\t0\t0\t0')
 local o = Battlemon.state.owned
+assert(Battlemon.HasCaught(2065) and not Battlemon.HasCaught(1), 'a fresh catch counts before the Pokedex list is resent')
 assert(o[9001].nick=='Sparky' and o[9001].box==2 and o[9001].pokerus==1, 'storage fields parsed')
 assert(o[9002].pokerus==2 and o[9003].box==0 and o[9003].nick=='')
 assert(Battlemon.BoxName(2)=='Electric' and Battlemon.BoxName(3)=='Box 3', 'named and default boxes')

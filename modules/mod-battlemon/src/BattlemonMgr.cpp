@@ -2068,6 +2068,9 @@ std::string BattlemonMgr::FormatState(BattlemonBattler const& b, char side) cons
             continue;
         ss << '\t' << m.def->internalName << '\t' << m.def->name << '\t' << m.pp << '\t' << m.maxPp;
     }
+    // An empty field ends the moves; then its types right now (a Mega's, a changed one's). A disguise shows its own.
+    BattlemonSpecies const* disguise = b.illusion && b.form ? GetSpecies(b.form->speciesId) : nullptr;
+    ss << "\t\t" << (disguise ? disguise->type1 : BmType1(b)) << '\t' << (disguise ? disguise->type2 : BmType2(b));
     return ss.str();
 }
 
