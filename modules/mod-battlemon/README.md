@@ -318,8 +318,8 @@ demand from the same menu, so eggs also hatch while you are logged out. Menu onl
 `python tests/test_breedingrules.py`; the data they rely on: `python tests/test_breeding_data.py`.
 
 **Breeding Pen** (housing decor 40400 "Breeding Pen", Collections; `src/BattlemonPen.cpp`,
-`2026_11_28_03_battlemon_pen.sql`, `2026_11_28_04_battlemon_breeding_pen.sql`, which must run after
-mod-esteria-housing's `housing_world.sql`). Place it in your house and use it: leave two stored Pokemon, take them
+`2026_11_28_03_battlemon_pen.sql`, `db-world/updates/rev_20261128040000000_battlemon_breeding_pen.sql`). World SQL that
+uses the housing catalog belongs in `db-world/updates`: files in `base` run before the housing tables exist. Place it in your house and use it: leave two stored Pokemon, take them
 back, collect eggs, or ask how they are doing. The same compatibility rules apply; a compatible pair leaves an egg
 every `Battlemon.Breeding.PenMinHours`-`PenMaxHours` (1-6) hours, set by the baby's egg cycles (Magikarp quickest,
 Dratini and longer slowest) and how well they get along (`BattlemonBreedingRules::PenIntervalSeconds`), and up to

@@ -22,7 +22,7 @@
 #include <mutex>
 #include <unordered_map>
 
-// Battlemon pieces for player housing (data/sql/db-world/base/2026_11_28_07_battlemon_housing.sql):
+// Battlemon pieces for player housing (data/sql/db-world/updates/rev_20261128070000000_battlemon_housing.sql):
 //  - Berry Soil (gameobject 9506301): plant a berry from the Battlemon bag; it sprouts, grows into a tree and bears
 //    berries for as long as it stands (BattlemonGardenRules.h). The plot belongs to the placed object
 //    (characters.battlemon_berry_plot by housing placement id); anyone from the house owner's account tends it.

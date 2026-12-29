@@ -25,8 +25,8 @@
 #include <unordered_set>
 
 // The Breeding Pen: a piece of housing decor (gameobject 9506200, decor 40400; see
-// data/sql/db-world/base/2026_11_28_04_battlemon_breeding_pen.sql). A character leaves two of its Pokemon there; a
-// compatible pair leaves an egg every PenMinHours-PenMaxHours (by the baby's egg cycles and how well they get
+// data/sql/db-world/updates/rev_20261128040000000_battlemon_breeding_pen.sql). A character leaves two of its Pokemon
+// there; a compatible pair leaves an egg every PenMinHours-PenMaxHours (by the baby's egg cycles and how well they get
 // along), and up to PenMaxEggs wait at the pen, also while the owner is away, until collected. The pen belongs to the
 // character, not the object: any Breeding Pen they use shows the same pair.
 
@@ -225,7 +225,7 @@ bool BattlemonMgr::PenTake(Player* player, uint32 ownedId)
 
 namespace
 {
-constexpr uint32 BattlemonPenEntry = 9506300; // gameobject_template (2026_11_28_04_battlemon_breeding_pen.sql)
+constexpr uint32 BattlemonPenEntry = 9506300; // gameobject_template (rev_20261128040000000_battlemon_breeding_pen.sql)
 constexpr float PenReach = 12.0f;
 
 // The pair always walks about at each pen: the house owner's character that last used it (or, after a restart, the
