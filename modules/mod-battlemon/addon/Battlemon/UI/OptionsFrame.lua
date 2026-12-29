@@ -29,6 +29,13 @@ local function leadId()
 end
 
 local SECTIONS = {
+    { column = 1, title = "BATTLEMON", rows = {
+        { label = "Battlemon", hint = "OFF hides all of it. /bm brings this page back.",
+          value = function() return onOff(not Battlemon.Off()) end,
+          click = function()
+              if not Battlemon.SetEnabled(Battlemon.Off()) then Battlemon.Print("Finish your battle first.") end
+          end },
+    } },
     { column = 1, title = "BATTLE", rows = {
         { label = "Exp. Share", hint = "The whole party earns EXP; the bench gets half.",
           value = function() return onOff(Battlemon.GetServerOption("expshare", 1) == 1) end,
@@ -160,6 +167,7 @@ function Battlemon.BuildOptions()
             end)
             button:SetPoint("TOPRIGHT", f, "TOPLEFT", x + COL_W - 8, y[col] - 6)
             rows[#rows + 1] = { def = def, button = button }
+            if def.label == "Battlemon" then f.offButton = button end
             y[col] = y[col] - ROW_H
         end
         y[col] = y[col] - 12
@@ -247,10 +255,16 @@ Battlemon.PacketTap = function(cmd, a)
 end
 
 -- World announcements off: drop the server's gold [Battlemon] system lines (outbreaks) from every chat frame.
+-- Battlemon off: drop every Battlemon line; the server starts each with this colour (BattlemonChat.h).
 if ChatFrame_AddMessageEventFilter then
     ChatFrame_AddMessageEventFilter("CHAT_MSG_SYSTEM", function(_, _, message)
-        if not Battlemon.GetOption("announcements") and type(message) == "string"
-                and string.find(message, "[Battlemon]", 1, true) then
+        if type(message) ~= "string" then
+            return false
+        end
+        if Battlemon.Off() and string.find(message, "|cffe8c46b", 1, true) then
+            return true
+        end
+        if not Battlemon.GetOption("announcements") and string.find(message, "[Battlemon]", 1, true) then
             return true
         end
         return false

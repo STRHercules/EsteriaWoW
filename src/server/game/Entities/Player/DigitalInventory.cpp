@@ -17,6 +17,8 @@
 #include "Opcodes.h"
 #include "Player.h"
 #include "Spell.h"
+#include "SpellInfo.h"
+#include "SpellMgr.h"
 #include "WorldPacket.h"
 #include "WorldPvpEar.h"
 #include "WorldSession.h"
@@ -802,6 +804,14 @@ void DigitalInventory::PerformItemAction(uint8 action, Item* item, uint64 target
         {
             if (spell.SpellId <= 0 || spell.SpellTrigger != ITEM_SPELLTRIGGER_ON_USE)
                 continue;
+            // A key, scroll or stone needs an item to point at, which only the client's cursor can pick.
+            if (SpellInfo const* info = sSpellMgr->GetSpellInfo(spell.SpellId);
+                info && (info->GetExplicitTargetMask() & TARGET_FLAG_ITEM_MASK))
+            {
+                ChatHandler(session).SendNotification("{} is in your bags. Use it again, then pick an item.",
+                    item->GetTemplate()->Name1);
+                return;
+            }
             WorldPacket packet(CMSG_USE_ITEM);
             packet << item->GetBagSlot() << item->GetSlot() << uint8(0) << uint32(spell.SpellId)
                 << item->GetGUID() << uint32(0) << uint8(0);
@@ -811,6 +821,12 @@ void DigitalInventory::PerformItemAction(uint8 action, Item* item, uint64 target
             targets.Write(packet);
             session->HandleUseItemOpcode(packet);
             return;
+        }
+        if (item->GetTemplate()->HasFlag(ITEM_FLAG_HAS_LOOT))
+        {
+            WorldPacket packet(CMSG_OPEN_ITEM);
+            packet << item->GetBagSlot() << item->GetSlot();
+            session->HandleOpenItemOpcode(packet);
         }
     }
 }

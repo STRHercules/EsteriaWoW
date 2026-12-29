@@ -1,4 +1,5 @@
 #include "BattlemonBall.h"
+#include "BattlemonChat.h"
 #include "BattlemonDexNav.h"
 #include "BattlemonMgr.h"
 #include "BattlemonSpawns.h"
@@ -59,7 +60,7 @@ constexpr Milestone MILESTONES[] = {
 
 void Tell(Player* player, std::string const& text)
 {
-    ChatHandler(player->GetSession()).SendSysMessage(text);
+    ChatHandler(player->GetSession()).SendSysMessage(BATTLEMON_CHAT_TAG + text);
 }
 
 uint32 Today()

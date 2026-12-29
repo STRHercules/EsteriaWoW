@@ -22,6 +22,12 @@ WorldLocation ReleasePoint()
     return WorldLocation(MAP_EASTERN_KINGDOMS, -8833.38f, 628.628f, 94.0066f, 1.06535f);
 }
 
+// Where the Stockades' own exit leads.
+WorldLocation EscapePoint()
+{
+    return WorldLocation(MAP_EASTERN_KINGDOMS, -8764.83f, 846.075f, 87.4842f, 3.77934f);
+}
+
 uint64 CityTime()
 {
     return GameTime::GetGameTime().count();
@@ -86,7 +92,7 @@ WorldLocation Player::CityDestination()
     if (!CityPrisonBlock())
     {
         ClearScriptedPrivateInstance();
-        return ReleasePoint();
+        return _cityCase.escaped ? EscapePoint() : ReleasePoint();
     }
 
     PrepareScriptedPrivateInstance(MAP_STORMWIND_STOCKADE, ReleasePoint(),
@@ -147,16 +153,18 @@ void Player::BeginCityCase()
     stmt->SetData(0, guid);
     if (PreparedQueryResult offenses = CharacterDatabase.Query(stmt))
     {
-        uint32 evasion = 0, burglary = 0;
+        uint32 evasion = 0, burglary = 0, escapes = 0;
         do
         {
             uint8 const source = offenses->Fetch()[0].Get<uint8>();
             evasion += source == uint8(CityCharge::Evading);
             burglary += source == uint8(CityCharge::BreakingAndEntering);
+            escapes += source == uint8(CityCharge::PrisonEscape);
         } while (offenses->NextRow());
-        if (evasion || burglary)
-            ChatHandler(GetSession()).PSendSysMessage("Charges include Evading Pursuit x{} and Breaking & Entering x{}.",
-                evasion, burglary);
+        if (evasion || burglary || escapes)
+            ChatHandler(GetSession()).PSendSysMessage(
+                "Charges include Evading Pursuit x{}, Breaking & Entering x{} and Prison Escape x{}.",
+                evasion, burglary, escapes);
     }
     InterruptNonMeleeSpells(true);
     SetControlled(true, UNIT_STATE_ROOT);
@@ -184,7 +192,8 @@ void Player::SendCityCase()
             "Service starts automatically in {} seconds.",
             _cityCase.fine / GOLD, _cityCase.id, _cityCase.duration / MINUTE, _cityCase.id, left);
     else if (!_cityCase.notified && left)
-        ChatHandler(GetSession()).PSendSysMessage("Stockades sentence: {} seconds remaining.", left);
+        ChatHandler(GetSession()).PSendSysMessage("Stockades sentence: {} seconds remaining. "
+            "With a lockpick in your inventory you could try the exit.", left);
 
     _cityCase.notified = true;
 }
@@ -255,6 +264,51 @@ void Player::ChooseCityPenalty(uint64 id, bool pay)
 
     StopCityWatch();
     SetControlled(false, UNIT_STATE_ROOT);
+}
+
+bool Player::CanEscapeCity() const
+{
+    return _cityCase.state == CityCase::Serving && _cityCase.block && !_cityCase.failed && IsAlive() && IsInWorld() &&
+        !IsBeingTeleported() && GetMap()->CityPrisonBlock() == _cityCase.block;
+}
+
+bool Player::EscapeCityCase()
+{
+    if (!CanEscapeCity())
+        return false;
+
+    uint32 const guid = GetGUID().GetCounter();
+    auto trans = CharacterDatabase.BeginTransaction();
+    auto* charge = CharacterDatabase.GetPreparedStatement(CHAR_INS_CITY_CHARGE);
+    charge->SetData(0, guid);
+    charge->SetData(1, uint8(CityCharge::PrisonEscape));
+    charge->SetData(2, Acore::Crime::EscapePoints);
+    trans->Append(charge);
+
+    // Ends this case without settling its charges or its bounty, so the next arrest counts them again.
+    auto* release = CharacterDatabase.GetPreparedStatement(CHAR_RELEASE_CITY_CASE);
+    release->SetData(0, uint8(0));
+    release->SetData(1, guid);
+    release->SetData(2, _cityCase.id);
+    trans->Append(release);
+    if (!CharacterDatabase.AsyncCommitTransaction(trans).m_future.get())
+    {
+        FailCityCase();
+        return false;
+    }
+
+    if (!ReloadCityWarrant())
+        _cityOffenses.Record(false, Acore::Crime::EscapePoints, CityTime() + DAY);
+
+    _cityCase.state = CityCase::Releasing;
+    _cityCase.block = 0;
+    _cityCase.escaped = true;
+    if (!TransferCityCase())
+    {
+        FailCityCase();
+        return false;
+    }
+    return true;
 }
 
 void Player::UpdateCityCase()
@@ -380,9 +434,13 @@ void Player::UpdateCityCase()
         return;
     }
 
+    bool const escaped = _cityCase.escaped;
     _cityCase = {};
     WorldPacket packet;
     ChatHandler::BuildChatPacket(packet, CHAT_MSG_WHISPER, LANG_ADDON, this, this, "EsteriaCrime\tJ\t0\t0\t0");
     SendDirectMessage(&packet);
-    ChatHandler(GetSession()).SendNotification("Your case is settled. You are free to go.");
+    if (escaped)
+        _nextCityWatchCheck = GameTime::GetGameTimeMS() + Seconds(10); // a head start on the guards outside
+    ChatHandler(GetSession()).SendNotification(escaped ? "You broke out! The city watch still wants you." :
+        "Your case is settled. You are free to go.");
 }

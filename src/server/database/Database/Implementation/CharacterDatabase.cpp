@@ -570,6 +570,9 @@ void CharacterDatabaseConnection::DoPrepareStatements()
     PrepareStatement(CHAR_DEL_CHAR_ACHIEVEMENT_OFFLINE_UPDATES, "DELETE FROM character_achievement_offline_updates WHERE guid = ?", CONNECTION_ASYNC);
     PrepareStatement(CHAR_DEL_CHAR_REPUTATION_BY_FACTION, "DELETE FROM character_reputation WHERE guid = ? AND faction = ?", CONNECTION_ASYNC);
     PrepareStatement(CHAR_INS_CHAR_REPUTATION_BY_FACTION, "INSERT INTO character_reputation (guid, faction, standing, flags) VALUES (?, ?, ? , ?)", CONNECTION_ASYNC);
+    PrepareStatement(CHAR_UPD_ACCOUNT_REPUTATION, "INSERT INTO account_reputation (account, faction, standing) VALUES (?, ?, ?) "
+                     "ON DUPLICATE KEY UPDATE standing = standing + VALUES(standing)", CONNECTION_ASYNC);
+    PrepareStatement(CHAR_DEL_ACCOUNT_REPUTATION, "DELETE FROM account_reputation WHERE account = ?", CONNECTION_ASYNC);
     PrepareStatement(CHAR_UPD_CHAR_ARENA_POINTS, "UPDATE characters SET arenaPoints = (arenaPoints + ?) WHERE guid = ?", CONNECTION_ASYNC);
     PrepareStatement(CHAR_DEL_ITEM_REFUND_INSTANCE, "DELETE FROM item_refund_instance WHERE item_guid = ?", CONNECTION_ASYNC);
     PrepareStatement(CHAR_INS_ITEM_REFUND_INSTANCE, "INSERT INTO item_refund_instance (item_guid, player_guid, paidMoney, paidExtendedCost) VALUES (?, ?, ?, ?)", CONNECTION_ASYNC);
@@ -793,6 +796,10 @@ void CharacterDatabaseConnection::DoPrepareStatements()
         "SELECT thief_guid, victim_guid, 2, nonce, ?, attempted_at, attempted_at + INTERVAL 1 DAY "
         "FROM character_world_pvp_pickpocket WHERE thief_account = ? AND victim_account = ? AND nonce = ? "
         "AND settled = 1 ON DUPLICATE KEY UPDATE receipt = receipt", CONNECTION_ASYNC);
+    PrepareStatement(CHAR_INS_CITY_CHARGE,
+        "INSERT INTO character_city_offense "
+        "(offender_guid, victim_guid, source, receipt, points, occurred_at, expires_at) "
+        "VALUES (?, 0, ?, UUID_SHORT(), ?, UTC_TIMESTAMP(), UTC_TIMESTAMP() + INTERVAL 1 DAY)", CONNECTION_ASYNC);
     PrepareStatement(CHAR_SEL_CITY_AUTOMATIC_REWARD,
         "SELECT CAST(COALESCE(SUM(amount), 0) AS UNSIGNED) FROM character_world_pvp_bounty "
         "WHERE target_guid = ? AND sponsor_guid = 0 AND state = 1 AND expires_at > UTC_TIMESTAMP()",
@@ -803,7 +810,7 @@ void CharacterDatabaseConnection::DoPrepareStatements()
         "LEFT JOIN character_city_case c ON c.active_guid = ?",
         CONNECTION_BOTH);
     PrepareStatement(CHAR_SEL_CITY_CHARGES,
-        "SELECT CAST(COUNT(IF(source IN (1,4),1,NULL)) AS UNSIGNED), CAST(COALESCE(SUM(IF(source IN (2,3,5,6),points,0)),0) AS "
+        "SELECT CAST(COUNT(IF(source IN (1,4),1,NULL)) AS UNSIGNED), CAST(COALESCE(SUM(IF(source IN (2,3,5,6,7),points,0)),0) AS "
         "UNSIGNED), CAST(COALESCE(MAX(id),0) AS UNSIGNED), CAST(COALESCE((SELECT SUM(amount) FROM "
         "character_world_pvp_bounty WHERE target_guid=? AND sponsor_guid=0 AND state=1 AND "
         "expires_at>UTC_TIMESTAMP()),0) AS UNSIGNED) FROM character_city_offense WHERE offender_guid=? AND "

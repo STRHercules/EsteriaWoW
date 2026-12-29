@@ -24,6 +24,7 @@
 #include "World.h"
 #include "WorldPacket.h"
 #include "WorldSession.h"
+#include <algorithm>
 
 const int32 ReputationMgr::PointsInRank[MAX_REPUTATION_RANK] = {36000, 3000, 3000, 3000, 6000, 12000, 21000, 1000};
 const int32 ReputationMgr::Reputation_Cap    =  42999;
@@ -132,7 +133,8 @@ int32 ReputationMgr::GetClientStanding(FactionState const& faction) const
                 (factionEntry->BaseRepClassMask[i] & classMask || !factionEntry->BaseRepClassMask[i]))
             clientBase = factionEntry->BaseRepValue[i];
 
-    return faction.Standing + GetBaseReputation(factionEntry) - clientBase;
+    int32 const standing = faction.Standing + GetBaseReputation(factionEntry);
+    return std::clamp(standing, Reputation_Bottom, Reputation_Cap) - clientBase;
 }
 
 int32 ReputationMgr::GetReputation(FactionEntry const* factionEntry) const
@@ -142,9 +144,83 @@ int32 ReputationMgr::GetReputation(FactionEntry const* factionEntry) const
         return 0;
 
     if (FactionState const* state = GetState(factionEntry))
-        return GetBaseReputation(factionEntry) + state->Standing;
+        return std::clamp(GetBaseReputation(factionEntry) + state->Standing, Reputation_Bottom, Reputation_Cap);
 
     return 0;
+}
+
+bool ReputationMgr::IsAccountWide(FactionState const& faction) const
+{
+    return _account && AccountReputationMgr::IsShared(sFactionStore.LookupEntry(faction.ID));
+}
+
+int32 ReputationMgr::GetBankedReputation(FactionEntry const* factionEntry) const
+{
+    FactionState const* state = GetState(factionEntry);
+    return state ? std::max(GetBaseReputation(factionEntry) + state->Standing - Reputation_Cap, 0) : 0;
+}
+
+int32 ReputationMgr::GetWithdrawableReputation(FactionEntry const* factionEntry) const
+{
+    FactionState const* state = GetState(factionEntry);
+    if (!state || !IsAccountWide(*state))
+        return 0;
+
+    return AccountReputation::Withdrawable(_account->Get(state->ReputationListID), GetBaseReputation(factionEntry));
+}
+
+bool ReputationMgr::WithdrawReputation(FactionEntry const* factionEntry, int32 amount)
+{
+    FactionStateList::iterator itr = _factions.find(factionEntry->reputationListID);
+    if (itr == _factions.end() || !IsAccountWide(itr->second) ||
+        !_account->Take(itr->first, amount, GetBaseReputation(factionEntry)))
+        return false;
+
+    itr->second.Unsaved -= amount;
+    ApplyStanding(itr->second, factionEntry, _account->Get(itr->first));
+    SendState(&itr->second);
+    return true;
+}
+
+bool ReputationMgr::DepositReputation(FactionEntry const* factionEntry, int32 amount)
+{
+    FactionStateList::iterator itr = _factions.find(factionEntry->reputationListID);
+    if (itr == _factions.end() || !IsAccountWide(itr->second) || amount <= 0 ||
+        _account->Get(itr->first) > AccountReputation::MaxEarned - amount)
+        return false;
+
+    itr->second.Unsaved += amount;
+    ApplyStanding(itr->second, factionEntry, _account->Add(itr->first, amount));
+    SendState(&itr->second);
+    return true;
+}
+
+void ReputationMgr::Update()
+{
+    if (_account && _account->GetVersion() != _accountVersion)
+        ApplyAccountStandings();
+}
+
+void ReputationMgr::ApplyAccountStandings()
+{
+    _accountVersion = _account->GetVersion();
+
+    FactionState const* changed = nullptr;
+    for (auto& [listId, faction] : _factions)
+    {
+        if (!IsAccountWide(faction))
+            continue;
+
+        int32 const standing = _account->Get(listId);
+        if (standing == faction.Standing)
+            continue;
+
+        ApplyStanding(faction, sFactionStore.LookupEntry(faction.ID), standing);
+        changed = &faction;
+    }
+
+    if (changed)
+        SendState(changed);                                 // carries every faction marked needSend
 }
 
 ReputationRank ReputationMgr::GetRank(FactionEntry const* factionEntry) const
@@ -304,6 +380,7 @@ void ReputationMgr::Initialize()
             newFaction.ID = factionEntry->ID;
             newFaction.ReputationListID = factionEntry->reputationListID;
             newFaction.Standing = 0;
+            newFaction.Unsaved = 0;
             newFaction.Flags = GetDefaultStateFlags(factionEntry);
             newFaction.needSend = true;
             newFaction.needSave = true;
@@ -433,54 +510,65 @@ bool ReputationMgr::SetOneFactionReputation(FactionEntry const* factionEntry, fl
             standing += itr->second.Standing + BaseRep;
         }
 
-        if (standing > Reputation_Cap)
-            standing = Reputation_Cap;
+        // Shared reputation keeps growing past Exalted; the extra is banked for tokens.
+        int32 const cap = incremental && IsAccountWide(itr->second) ? AccountReputation::MaxEarned : Reputation_Cap;
+        if (standing > cap)
+            standing = cap;
         else if (standing < Reputation_Bottom)
             standing = Reputation_Bottom;
 
-        ReputationRank old_rank = ReputationToRank(itr->second.Standing + BaseRep);
-        ReputationRank new_rank = ReputationToRank(standing);
-        if (repMaxCap && new_rank > *repMaxCap)
-        {
+        if (repMaxCap && ReputationToRank(standing) > *repMaxCap)
             standing = ReputationRankToStanding(*repMaxCap);
-            new_rank = *repMaxCap;
-        }
 
         if (sScriptMgr->OnPlayerReputationChange(_player, factionEntry->ID, standing, incremental))
         {
-            itr->second.Standing = standing - BaseRep;
-            itr->second.needSend = true;
-            itr->second.needSave = true;
-
-            SetVisible(&itr->second);
-
-            if (new_rank <= REP_HOSTILE)
-                SetAtWar(&itr->second, true);
-
-            if (old_rank <= REP_HOSTILE && new_rank >= REP_UNFRIENDLY && factionEntry->CanBeSetAtWar())
-                SetAtWar(&itr->second, false);
-
-            if (new_rank > old_rank)
-                _sendFactionIncreased = true;
-
-            if (new_rank != old_rank)
+            int32 earned = standing - BaseRep;
+            if (IsAccountWide(itr->second))
             {
-                sScriptMgr->OnPlayerReputationRankChange(_player, factionEntry->ID, new_rank, old_rank, _sendFactionIncreased);
+                int32 const delta = earned - itr->second.Standing;
+                itr->second.Unsaved += delta;
+                earned = _account->Add(itr->first, delta);
             }
 
-            UpdateRankCounters(old_rank, new_rank);
-
-            _player->ReputationChanged(factionEntry);
-            _player->UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_KNOWN_FACTIONS, factionEntry->ID);
-            _player->UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_GAIN_REPUTATION, factionEntry->ID);
-            _player->UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_GAIN_EXALTED_REPUTATION, factionEntry->ID);
-            _player->UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_GAIN_REVERED_REPUTATION, factionEntry->ID);
-            _player->UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_GAIN_HONORED_REPUTATION, factionEntry->ID);
-
+            ApplyStanding(itr->second, factionEntry, earned);
             return true;
         }
     }
     return false;
+}
+
+void ReputationMgr::ApplyStanding(FactionState& faction, FactionEntry const* factionEntry, int32 standing)
+{
+    int32 const BaseRep = GetBaseReputation(factionEntry);
+    ReputationRank const old_rank = ReputationToRank(faction.Standing + BaseRep);
+    ReputationRank const new_rank = ReputationToRank(standing + BaseRep);
+
+    faction.Standing = standing;
+    faction.needSend = true;
+    faction.needSave = true;
+
+    SetVisible(&faction);
+
+    if (new_rank <= REP_HOSTILE)
+        SetAtWar(&faction, true);
+
+    if (old_rank <= REP_HOSTILE && new_rank >= REP_UNFRIENDLY && factionEntry->CanBeSetAtWar())
+        SetAtWar(&faction, false);
+
+    if (new_rank > old_rank)
+        _sendFactionIncreased = true;
+
+    if (new_rank != old_rank)
+        sScriptMgr->OnPlayerReputationRankChange(_player, factionEntry->ID, new_rank, old_rank, _sendFactionIncreased);
+
+    UpdateRankCounters(old_rank, new_rank);
+
+    _player->ReputationChanged(factionEntry);
+    _player->UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_KNOWN_FACTIONS, factionEntry->ID);
+    _player->UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_GAIN_REPUTATION, factionEntry->ID);
+    _player->UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_GAIN_EXALTED_REPUTATION, factionEntry->ID);
+    _player->UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_GAIN_REVERED_REPUTATION, factionEntry->ID);
+    _player->UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_GAIN_HONORED_REPUTATION, factionEntry->ID);
 }
 
 void ReputationMgr::SetVisible(FactionTemplateEntry const* factionTemplateEntry)
@@ -648,6 +736,40 @@ void ReputationMgr::LoadFromDB(PreparedQueryResult result)
             }
         } while (result->NextRow());
     }
+
+    LoadAccountStandings();
+}
+
+void ReputationMgr::LoadAccountStandings()
+{
+    // Runs before the player is in the world, so nothing is sent and no achievement is checked here.
+    WorldSession const* session = _player->GetSession();
+    std::shared_ptr<AccountReputation> const account = sAccountReputationMgr->Get(session->GetAccountId());
+    _accountVersion = account->GetVersion();
+
+    for (auto& [listId, faction] : _factions)
+    {
+        FactionEntry const* factionEntry = sFactionStore.LookupEntry(faction.ID);
+        if (!AccountReputationMgr::IsShared(factionEntry))
+            continue;
+
+        // A bot may keep standing it was set up with, but only for itself.
+        int32 const earned = account->Get(listId);
+        int32 const standing = session->IsBot() ? std::max(faction.Standing, earned) : earned;
+        if (standing == faction.Standing)
+            continue;
+
+        int32 const base = GetBaseReputation(factionEntry);
+        ReputationRank const rank = ReputationToRank(standing + base);
+        UpdateRankCounters(ReputationToRank(faction.Standing + base), rank);
+        faction.Standing = standing;
+        faction.needSave = true;
+        SetVisible(&faction);
+        SetAtWar(&faction, rank <= REP_HOSTILE);
+    }
+
+    if (!session->IsBot())
+        _account = account;
 }
 
 void ReputationMgr::SaveToDB(CharacterDatabaseTransaction trans)
@@ -669,6 +791,20 @@ void ReputationMgr::SaveToDB(CharacterDatabaseTransaction trans)
             trans->Append(stmt);
 
             itr->second.needSave = false;
+        }
+
+        // Saved as a change, in the same transaction as whatever earned or spent it, so characters of one account
+        // never overwrite each other and a lost save loses both sides.
+        if (itr->second.Unsaved)
+        {
+            CharacterDatabasePreparedStatement* stmt =
+                CharacterDatabase.GetPreparedStatement(CHAR_UPD_ACCOUNT_REPUTATION);
+            stmt->SetData(0, _player->GetSession()->GetAccountId());
+            stmt->SetData(1, uint16(itr->second.ID));
+            stmt->SetData(2, itr->second.Unsaved);
+            trans->Append(stmt);
+
+            itr->second.Unsaved = 0;
         }
     }
 }

@@ -1,5 +1,6 @@
 #include "BattlemonBall.h"
 #include "BattlemonBreedingRules.h"
+#include "BattlemonChat.h"
 #include "BattlemonFollower.h"
 #include "BattlemonMgr.h"
 #include "BattlemonOverworld.h"
@@ -38,7 +39,7 @@ namespace
 void Tell(Player* player, std::string const& text)
 {
     if (player && player->GetSession())
-        ChatHandler(player->GetSession()).SendSysMessage(text);
+        ChatHandler(player->GetSession()).SendSysMessage(BATTLEMON_CHAT_TAG + text);
 }
 
 std::string Label(BattlemonOwned const& row)

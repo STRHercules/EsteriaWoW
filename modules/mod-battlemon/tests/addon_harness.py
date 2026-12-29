@@ -15,7 +15,7 @@ from lupa.lua51 import LuaRuntime
 M = Path(__file__).resolve().parents[1]
 
 
-def load(addon: Path) -> LuaRuntime:
+def load(addon: Path, before: str = '') -> LuaRuntime:
     spec = importlib.util.spec_from_file_location('smoke', M / 'tools/smoke_ui.py')
     smoke = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(smoke)
@@ -58,6 +58,7 @@ function row(ownedId)
  error('Missing row '..ownedId)
 end
 """)
+    lua.execute(before)
     for line in (addon / 'Battlemon.toc').read_text(encoding='utf-8').splitlines():
         if line.endswith('.lua'):
             lua.execute((addon / line.replace('\\', '/')).read_text(encoding='utf-8-sig'))

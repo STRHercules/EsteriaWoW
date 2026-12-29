@@ -22,6 +22,7 @@
 #include "World.h"
 #include "Incarnations.h"
 #include "AccountMgr.h"
+#include "AccountReputation.h"
 #include "AchievementMgr.h"
 #include "AddonMgr.h"
 #include "ArenaSeasonMgr.h"
@@ -475,6 +476,9 @@ void World::SetInitialWorldSettings()
 
     LOG_INFO("server.loading", "Loading Instance Template...");
     sObjectMgr->LoadInstanceTemplate();
+
+    LOG_INFO("server.loading", "Loading Account Reputations...");
+    sAccountReputationMgr->LoadFromDB();
 
     LOG_INFO("server.loading", "Loading Character Cache...");
     sCharacterCache->LoadCharacterCacheStorage();

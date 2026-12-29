@@ -311,6 +311,7 @@ end
 -- The single entry point every Show* funnels into. In split mode it is just
 -- "show that window"; in unified mode it raises the shell and swaps the page.
 function Battlemon.OpenPanel(key)
+    if Battlemon.Off() then key = "options" end
     local page = pageFor(key)
     if not page then
         return nil

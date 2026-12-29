@@ -2808,137 +2808,21 @@ std::vector<Player*> PlayerbotAI::GetAllPlayersInGroup()
     return members;
 }
 
-bool PlayerbotAI::SayToGuild(const std::string& msg)
-{
-    if (msg.empty())
-    {
-        return false;
-    }
+// Bots never speak in public: guild, channels, say and yell stay silent. They only answer their owner (TellMaster).
+bool PlayerbotAI::SayToGuild(const std::string& /*msg*/) { return false; }
 
-    if (bot->GetGuildId())
-    {
-        if (Guild* guild = sGuildMgr->GetGuildById(bot->GetGuildId()))
-        {
-            if (!guild->HasRankRight(bot, GR_RIGHT_GCHATSPEAK))
-            {
-                return false;
-            }
-            guild->BroadcastToGuild(bot->GetSession(), false, msg.c_str(), LANG_UNIVERSAL);
-            return true;
-        }
-    }
+bool PlayerbotAI::SayToWorld(const std::string& /*msg*/) { return false; }
 
-    return false;
-}
-
-bool PlayerbotAI::SayToWorld(const std::string& msg)
-{
-    if (msg.empty())
-    {
-        return false;
-    }
-
-    ChannelMgr* cMgr = ChannelMgr::forTeam(bot->GetTeamId());
-    if (!cMgr)
-        return false;
-
-    // no zone
-    if (Channel* worldChannel = cMgr->GetChannel("World", bot))
-    {
-        worldChannel->Say(bot->GetGUID(), msg.c_str(), LANG_UNIVERSAL);
-        return true;
-    }
-
-    return false;
-}
-
-bool PlayerbotAI::SayToChannel(const std::string& msg, const ChatChannelId& chanId)
-{
-    // Checks whether the message or ChannelMgr is valid
-    if (msg.empty())
-        return false;
-
-    ChannelMgr* cMgr = ChannelMgr::forTeam(bot->GetTeamId());
-    if (!cMgr)
-        return false;
-
-    AreaTableEntry const* current_zone = GetCurrentZone();
-    if (!current_zone)
-        return false;
-
-    const auto current_str_zone = GetLocalizedAreaName(current_zone);
-
-    std::mutex socialMutex;
-    std::lock_guard<std::mutex> lock(socialMutex);  // Blocking for thread safety when accessing SocialMgr
-
-    for (auto const& [key, channel] : cMgr->GetChannels())
-    {
-        // Checks if the channel pointer is valid
-        if (!channel)
-            continue;
-
-        // Checks if the channel matches the specified ChatChannelId
-        if (channel->GetChannelId() == chanId)
-        {
-            // If the channel name is empty, skip it to avoid access problems
-            if (channel->GetName().empty())
-                continue;
-
-            // Checks if the channel name contains the current zone
-            const auto does_contains = channel->GetName().find(current_str_zone) != std::string::npos;
-            if (chanId != ChatChannelId::LOOKING_FOR_GROUP && chanId != ChatChannelId::WORLD_DEFENSE && !does_contains)
-            {
-                continue;
-            }
-            else if (chanId == ChatChannelId::LOOKING_FOR_GROUP || chanId == ChatChannelId::WORLD_DEFENSE)
-            {
-                // Here you can add the capital check if necessary
-            }
-
-            // Final check to ensure the channel is correct before trying to say something
-            if (channel)
-            {
-                channel->Say(bot->GetGUID(), msg.c_str(), LANG_UNIVERSAL);
-                return true;
-            }
-        }
-    }
-
-    return false;
-}
+bool PlayerbotAI::SayToChannel(const std::string& /*msg*/, const ChatChannelId& /*chanId*/) { return false; }
 
 bool PlayerbotAI::SayToParty(const std::string& msg)
 {
-    if (!bot->GetGroup())
-        return false;
-
-    WorldPacket data;
-    ChatHandler::BuildChatPacket(data, CHAT_MSG_PARTY, msg.c_str(), LANG_UNIVERSAL, CHAT_TAG_NONE, bot->GetGUID(),
-                                 bot->GetName());
-
-    for (auto receiver : GetRealPlayersInGroup())
-    {
-        ServerFacade::instance().SendPacket(receiver, &data);
-    }
-
-    return true;
+    return bot->GetGroup() && TellMasterNoFacing(msg);
 }
 
 bool PlayerbotAI::SayToRaid(const std::string& msg)
 {
-    if (!bot->GetGroup() || !bot->GetGroup()->isRaidGroup())
-        return false;
-
-    WorldPacket data;
-    ChatHandler::BuildChatPacket(data, CHAT_MSG_RAID, msg.c_str(), LANG_UNIVERSAL, CHAT_TAG_NONE, bot->GetGUID(),
-                                 bot->GetName());
-
-    for (auto receiver : GetRealPlayersInGroup())
-    {
-        ServerFacade::instance().SendPacket(receiver, &data);
-    }
-
-    return true;
+    return bot->GetGroup() && bot->GetGroup()->isRaidGroup() && TellMasterNoFacing(msg);
 }
 
 bool PlayerbotAI::Yell(const std::string& msg)
@@ -2997,17 +2881,6 @@ bool PlayerbotAI::TellMasterNoFacing(std::ostringstream& stream, PlayerbotSecuri
 bool PlayerbotAI::TellMasterNoFacing(std::string const text, PlayerbotSecurityLevel securityLevel)
 {
     Player* master = GetMaster();
-    PlayerbotAI* masterBotAI = nullptr;
-    if (master)
-        masterBotAI = GET_PLAYERBOT_AI(master);
-
-    if ((!master || (masterBotAI && !IsSelfBot(master))) &&
-        (sPlayerbotAIConfig.randomBotSayWithoutMaster || HasStrategy("debug", BOT_STATE_NON_COMBAT)))
-    {
-        bot->Say(text, (bot->GetTeamId() == TEAM_ALLIANCE ? LANG_COMMON : LANG_ORCISH));
-        return true;
-    }
-
     if (!IsTellAllowed(securityLevel))
         return false;
 
@@ -3017,9 +2890,10 @@ bool PlayerbotAI::TellMasterNoFacing(std::string const text, PlayerbotSecurityLe
     {
         whispers[text] = time(nullptr);
 
-        ChatMsg type = CHAT_MSG_WHISPER;
-        if (currentChat.second - time(nullptr) >= 1)
-            type = currentChat.first;
+        // Party chat when grouped with the owner, a whisper otherwise; only the owner is sent the packet.
+        ChatMsg type = bot->GetGroup() && bot->IsInSameRaidWith(master) ? CHAT_MSG_PARTY : CHAT_MSG_WHISPER;
+        if (currentChat.first == CHAT_MSG_ADDON && currentChat.second - time(nullptr) >= 1)
+            type = CHAT_MSG_ADDON;
 
         WorldPacket data;
         ChatHandler::BuildChatPacket(data, type == CHAT_MSG_ADDON ? CHAT_MSG_PARTY : type,

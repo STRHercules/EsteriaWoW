@@ -1,4 +1,5 @@
 #include "BattlemonBattles.h"
+#include "BattlemonChat.h"
 #include "BattlemonNpcTrainers.h"
 #include "BattlemonBall.h"
 #include "BattlemonCenter.h"
@@ -200,7 +201,7 @@ public:
         sBattlemonMgr->TryBuy(player, shop[action].itemInternal, end == code ? 1 : static_cast<uint32>(
             std::min<unsigned long>(qty, 99)), message);
         if (!message.empty())
-            ChatHandler(player->GetSession()).SendSysMessage(message);
+            ChatHandler(player->GetSession()).SendSysMessage(BATTLEMON_CHAT_TAG + message);
         return true;
     }
 

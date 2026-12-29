@@ -1,4 +1,5 @@
 #include "BattlemonBreedingRules.h"
+#include "BattlemonChat.h"
 #include "BattlemonProgress.h"
 #include "BattlemonWild.h"
 #include "BattlemonFollower.h"
@@ -27,7 +28,7 @@ namespace
 void Tell(Player* player, std::string const& text)
 {
     if (player && player->GetSession())
-        ChatHandler(player->GetSession()).SendSysMessage(text);
+        ChatHandler(player->GetSession()).SendSysMessage(BATTLEMON_CHAT_TAG + text);
 }
 
 bool Knows(BattlemonOwned const& row, std::string const& move)

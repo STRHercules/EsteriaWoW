@@ -1,4 +1,5 @@
 #include "BattlemonCenter.h"
+#include "BattlemonChat.h"
 #include "BattlemonGardenRules.h"
 #include "BattlemonMgr.h"
 #include "BattlemonOverworld.h"
@@ -77,7 +78,7 @@ uint32 Now()
 
 void Tell(Player* player, std::string const& text)
 {
-    ChatHandler(player->GetSession()).SendSysMessage(text);
+    ChatHandler(player->GetSession()).SendSysMessage(BATTLEMON_CHAT_TAG + text);
 }
 
 uint32 StageDisplay(Garden::Stage stage)

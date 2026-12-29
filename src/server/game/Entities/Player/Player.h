@@ -2009,10 +2009,13 @@ public:
     [[nodiscard]] bool IsWorldPvpWanted() const;
     [[nodiscard]] Acore::Crime::Warrant GetCityWarrant();
     [[nodiscard]] bool ReloadCityWarrant();
-    enum class CityCharge : uint8 { Evading = 5, BreakingAndEntering = 6 };
+    enum class CityCharge : uint8 { Evading = 5, BreakingAndEntering = 6, PrisonEscape = 7 };
     [[nodiscard]] bool RecordCityCharge(CityCharge charge);
     [[nodiscard]] bool InCityCustody() const { return _cityCase.id != 0; }
     [[nodiscard]] uint32 CityPrisonBlock() const { return _cityCase.block; }
+    [[nodiscard]] bool CanEscapeCity() const;
+    // Out of the Stockades with every charge still open, plus one for the escape.
+    [[nodiscard]] bool EscapeCityCase();
     void ChooseCityPenalty(uint64 id, bool pay);
     void SendCityCase();
     void RecordCityTheft(uint16 points, uint64 expiry) { _cityOffenses.Record(false, points, expiry); }
@@ -3344,6 +3347,7 @@ private:
         bool transfer = false;
         bool notified = false;
         bool failed = false;
+        bool escaped = false;
     } _cityCase;
     bool ReadCityCase(PreparedQueryResult result);
     bool RefreshCityCase();

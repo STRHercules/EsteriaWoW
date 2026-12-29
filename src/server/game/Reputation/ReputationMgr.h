@@ -18,11 +18,13 @@
 #ifndef __ACORE_REPUTATION_MGR_H
 #define __ACORE_REPUTATION_MGR_H
 
+#include "AccountReputation.h"
 #include "DatabaseEnvFwd.h"
 #include "DBCStructure.h"
 #include "Language.h"
 #include "SharedDefines.h"
 #include <map>
+#include <memory>
 
 constexpr std::array<uint32, MAX_REPUTATION_RANK> ReputationRankStrIndex =
 {
@@ -48,7 +50,8 @@ struct FactionState
 {
     uint32 ID;
     RepListID ReputationListID;
-    int32  Standing;
+    int32  Standing;                                    // on top of the base; can pass the cap when shared
+    int32  Unsaved;                                     // change to the account balance not yet written
     uint8 Flags;
     bool needSend;
     bool needSave;
@@ -103,6 +106,11 @@ public:                                                 // accessors
     int32 GetReputation(FactionEntry const* factionEntry) const;
     int32 GetBaseReputation(FactionEntry const* factionEntry) const;
 
+    //! Reputation earned past Exalted, kept for tokens
+    int32 GetBankedReputation(FactionEntry const* factionEntry) const;
+    //! Most that can be put into tokens: earned on this account and not below Neutral
+    int32 GetWithdrawableReputation(FactionEntry const* factionEntry) const;
+
     ReputationRank GetRank(FactionEntry const* factionEntry) const;
     ReputationRank GetBaseRank(FactionEntry const* factionEntry) const;
     uint32 GetReputationRankStrIndex(FactionEntry const* factionEntry) const
@@ -125,6 +133,13 @@ public:                                                 // modifiers
     {
         return SetReputation(factionEntry, standing, true, noSpillOver, repMaxCap);
     }
+
+    //! Exact transfers for tokens: no rates, no spillover. The caller saves the player in the same transaction.
+    bool WithdrawReputation(FactionEntry const* factionEntry, int32 amount);
+    bool DepositReputation(FactionEntry const* factionEntry, int32 amount);
+
+    //! Picks up changes made by the account's other characters
+    void Update();
 
     void SetVisible(FactionTemplateEntry const* factionTemplateEntry);
     void SetVisible(FactionEntry const* factionEntry);
@@ -153,10 +168,17 @@ private:                                                // internal helper funct
     void SetInactive(FactionState* faction, bool inactive) const;
     void SendVisible(FactionState const* faction) const;
     void UpdateRankCounters(ReputationRank old_rank, ReputationRank new_rank);
+    void ApplyStanding(FactionState& faction, FactionEntry const* factionEntry, int32 standing);
+    void LoadAccountStandings();
+    void ApplyAccountStandings();
+    bool IsAccountWide(FactionState const& faction) const;
 private:
     Player* _player;
     FactionStateList _factions;
     ForcedReactions _forcedReactions;
+    // null for bots: they use the account's standing, never change it
+    std::shared_ptr<AccountReputation> _account;
+    uint32 _accountVersion = 0;
     uint8 _visibleFactionCount : 8;
     uint8 _honoredFactionCount : 8;
     uint8 _reveredFactionCount : 8;

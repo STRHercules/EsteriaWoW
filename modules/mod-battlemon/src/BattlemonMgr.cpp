@@ -1,5 +1,6 @@
 #include "BattlemonNpcTrainers.h"
 #include "LegacyMgr.h"
+#include "BattlemonChat.h"
 #include "BattlemonTuning.h"
 #include "BattlemonTrainerProgression.h"
 #include "BattlemonMgr.h"
@@ -4356,7 +4357,10 @@ void BattlemonMgr::FishWithRod(Player* player, std::string const& rodArg, bool c
     constexpr uint32 BobberEntry = 35591; // the stock fishing bobber; only a visual here, no fishing spell runs
     if (!player || !player->GetMap())
         return;
-    auto tell = [](Player* p, std::string const& text) { ChatHandler(p->GetSession()).SendSysMessage(text.c_str()); };
+    auto tell = [](Player* p, std::string const& text)
+    {
+        ChatHandler(p->GetSession()).SendSysMessage(BATTLEMON_CHAT_TAG + text);
+    };
     uint32 const owner = SessionLowGuid(player);
     // Better rods reach stronger Pokemon: the level cap of what bites (0 = the zone's own levels, a little higher).
     struct Rod { char const* item; uint32 cap; };
@@ -4544,7 +4548,7 @@ void BattlemonMgr::ThrowOverworld(Player* player, std::string const& ballArg, It
         / (ball == "MASTERBALL" ? 1 : OverworldOddsDivisor);
     if (!ThrowAt(player, owner, ball, foe, odds, caught, why, say, hold))
     {
-        ChatHandler(player->GetSession()).SendSysMessage(why.c_str());
+        ChatHandler(player->GetSession()).SendSysMessage(BATTLEMON_CHAT_TAG + why);
         std::lock_guard<std::mutex> g(_lock);
         _throwing.erase(player->GetGUID());
         return;
@@ -4596,7 +4600,10 @@ void BattlemonMgr::ThrowOverworld(Player* player, std::string const& ballArg, It
 
     // Each step looks the player, the orb and the Pokemon up again: any of them may be gone by then.
     auto creature = [](Player* p, ObjectGuid guid) -> Creature* { return p->GetMap()->GetCreature(guid); };
-    auto tell = [](Player* p, std::string const& text) { ChatHandler(p->GetSession()).SendSysMessage(text.c_str()); };
+    auto tell = [](Player* p, std::string const& text)
+    {
+        ChatHandler(p->GetSession()).SendSysMessage(BATTLEMON_CHAT_TAG + text);
+    };
 
     player->m_Events.AddEventAtOffset([player, orbGuid, spot, creature]()
     {

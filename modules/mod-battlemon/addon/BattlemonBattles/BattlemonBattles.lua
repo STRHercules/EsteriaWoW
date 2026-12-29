@@ -18,6 +18,7 @@ local busyAt = 0
 local playback = false
 
 local function send(command)
+    if BM.Off() then return end
     local me = UnitName("player")
     if me then SendAddonMessage("BMB", command, "WHISPER", me) end
 end
@@ -1855,8 +1856,16 @@ function PB.Open()
     refreshLobby(); refreshWager(); lobby:Show()
 end
 
+-- Battlemon switched off (Battlemon.SetEnabled).
+function PB.HideAll()
+    for _, f in pairs({ lobby or false, invite or false, raidLobby or false, toast or false }) do
+        if f then f:Hide() end
+    end
+end
+
 SLASH_BATTLEMONBATTLES1 = "/bmb"
 SlashCmdList.BATTLEMONBATTLES = function(message)
+    if BM.Off() then BM.ShowHub(); return end
     local command = string.lower(string.match(message or "", "^%s*(%S*)") or "")
     if command == "duel" then send("CHALLENGE")
     elseif command == "doubles" then send("CHALLENGE\tDOUBLES")
@@ -1885,7 +1894,7 @@ events:SetScript("OnEvent", function(_, event, ...)
         BM.After(.7, function() if savedMode then send("MODE\t" .. savedMode) end end)
     elseif event == "CHAT_MSG_ADDON" then
         local prefix, message, _, sender = ...
-        if prefix ~= "BMB" or sender ~= UnitName("player") then return end
+        if prefix ~= "BMB" or sender ~= UnitName("player") or BM.Off() then return end
         PB.Receive(message)
     elseif event == "PLAYER_REGEN_DISABLED" then
         if state.active then send("FORFEIT") end

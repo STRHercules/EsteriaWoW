@@ -150,10 +150,11 @@ bool Player::RecordCityCharge(CityCharge charge)
     bool const fleeing = charge == CityCharge::Evading;
     uint16 const points = fleeing ? 9 : 12;
     auto trans = CharacterDatabase.BeginTransaction();
-    trans->Append("INSERT INTO character_city_offense "
-        "(offender_guid,victim_guid,source,receipt,points,occurred_at,expires_at) "
-        "VALUES ({},0,{},UUID_SHORT(),{},UTC_TIMESTAMP(),UTC_TIMESTAMP()+INTERVAL 1 DAY)",
-        GetGUID().GetCounter(), uint32(charge), points);
+    auto* insert = CharacterDatabase.GetPreparedStatement(CHAR_INS_CITY_CHARGE);
+    insert->SetData(0, GetGUID().GetCounter());
+    insert->SetData(1, uint8(charge));
+    insert->SetData(2, points);
+    trans->Append(insert);
     if (!CharacterDatabase.AsyncCommitTransaction(trans).m_future.get())
         return false;
 

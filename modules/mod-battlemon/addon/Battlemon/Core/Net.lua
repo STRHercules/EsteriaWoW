@@ -31,6 +31,7 @@ function Battlemon.OnNet(cmd, fn)
 end
 
 function Battlemon.Send(cmd, arg)
+    if Battlemon.Off() then return end
     local payload = cmd
     if arg and arg ~= "" then
         payload = cmd .. "\t" .. arg
@@ -132,7 +133,7 @@ netFrame:SetScript("OnEvent", function(_, event, ...)
         end
     end
     local me = UnitName("player")
-    if sender and sender ~= me then
+    if Battlemon.Off() or (sender and sender ~= me) then
         return
     end
     local a = splitTab(message or "")

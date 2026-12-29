@@ -1,4 +1,5 @@
 #include "BattlemonFollower.h"
+#include "BattlemonChat.h"
 #include "BattlemonMgr.h"
 #include "BattlemonRaid.h"
 #include "BattlemonSidecarServer.h"
@@ -102,7 +103,7 @@ public:
         uint32 wait = sBattlemonMgr->SecondsUntilReady(acc);
         std::string ready = wait == 0 ? "Fight is ready" : Acore::StringFormat("Fight in {}s", wait);
         ChatHandler(player->GetSession()).SendSysMessage(Acore::StringFormat(
-            "|cff00ff00Battlemon:|r {} Lv.{} — {}. Open the Battlemon addon (/bm).",
+            BATTLEMON_CHAT_TAG "|cff00ff00Battlemon:|r {} Lv.{} — {}. Open the Battlemon addon (/bm).",
             form ? form->name : "???", lead.level ? lead.level : 1, ready));
     }
 

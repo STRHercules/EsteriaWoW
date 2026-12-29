@@ -30,6 +30,7 @@ end
 -- Options kept on this client (BattlemonDB.options). The server-side ones (expshare, battlespeed) live in
 -- Battlemon.state.serverOptions and change through Battlemon.SetServerOption.
 local OPTION_DEFAULTS = {
+    enabled = true,          -- false hides everything Battlemon on this client (Battlemon.SetEnabled)
     transition = true,       -- the curtain cut into and out of a battle
     toasts = true,           -- catch and encounter cards
     levelUpWindow = true,    -- the level-up stats box
@@ -60,6 +61,43 @@ function Battlemon.SetOption(key, value)
         Battlemon.ES.reduceMotion = value and true or false
     elseif key == "uiScale" and Battlemon.ApplyUIScale then
         Battlemon.ApplyUIScale()
+    end
+end
+
+function Battlemon.Off()
+    return Battlemon.GetOption("enabled") == false
+end
+
+-- The off switch, on this client only: the client hides the creatures and furniture (EsteriaBattlemon_SetOff), the
+-- add-on stops talking to the server and shows nothing but the Options page. Returns false during a battle.
+function Battlemon.SetEnabled(on)
+    local PB = BattlemonBattles
+    if not on and ((Battlemon.InBattle and Battlemon.InBattle()) or (PB and PB.state and PB.state.active)) then
+        return false
+    end
+    Battlemon.SetOption("enabled", on and true or false)
+    Battlemon.ApplyEnabled()
+    if on then
+        Battlemon.Send("HELLO")
+        Battlemon.Send("LEARNQ")
+        if PB and PB.Send then PB.Send("HELLO") end
+    else
+        for _, f in ipairs(Battlemon.windows or {}) do
+            if f.bmName ~= "BattlemonMainFrame" and f.bmName ~= "BattlemonOptionsFrame" then f:Hide() end
+        end
+        for _, name in ipairs({ "BattlemonDexNavMini", "BattlemonLevelUpToast", "BattlemonRideFitter" }) do
+            if _G[name] then _G[name]:Hide() end
+        end
+        if PB and PB.HideAll then PB.HideAll() end
+    end
+    return true
+end
+
+function Battlemon.ApplyEnabled()
+    local off = Battlemon.Off()
+    if EsteriaBattlemon_SetOff then EsteriaBattlemon_SetOff(off) end
+    if Battlemon.minimapButton then
+        if off then Battlemon.minimapButton:Hide() else Battlemon.minimapButton:Show() end
     end
 end
 

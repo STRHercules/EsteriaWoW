@@ -1,5 +1,6 @@
 #include "BattlemonTrade.h"
 #include "BattlemonBall.h"
+#include "BattlemonChat.h"
 #include "BattlemonTuning.h"
 #include "BattlemonFollower.h"
 #include "BattlemonMgr.h"
@@ -33,7 +34,7 @@ uint32 Now()
 void Chat(Player* player, std::string const& text)
 {
     if (player && player->GetSession())
-        ChatHandler(player->GetSession()).SendSysMessage(text);
+        ChatHandler(player->GetSession()).SendSysMessage(BATTLEMON_CHAT_TAG + text);
 }
 
 std::string FormName(BattlemonOwned const& row)

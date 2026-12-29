@@ -93,8 +93,8 @@ Its name carries a title, "Pikachu" over "<Zach's Follower>". The client caches 
 template entry, so every followed Pokemon (per form; an evolution gets a new one) takes its own template from a pool
 of 4096 (`creature_template` 1100000-1104095, claims in `world.battlemon_follower_title`,
 `data/sql/db-world/base/2026_11_25_08_battlemon_follower_titles.sql`). Slots are never reused, so no client ever
-shows a stale name. When the pool is used up, followers come out untitled and the server log says so. A renamed
-character keeps the old name in titles claimed before the rename.
+shows a stale name. When the pool is used up, followers come out untitled and the server log says so. A traded
+Pokemon or a renamed owner claims a new slot, so the title always names the current owner.
 Size and place: a follower is `Battlemon.Follower.Scale` (default half) of the same Pokemon's wild size, capped at `MaxScale`, and its hover is capped, so a Dragonite does not tower over you or float at head height. It walks at least `Distance` yards away, more for big models (both bodies plus a yard of air), at `Angle` degrees from your facing (default 135, behind and to the left, so a following camera does not put it in front of you). One that ends up standing inside you is put back at its place; changing these options and reloading replaces followers already out.
 In the addon, open the Party screen, select any Pokemon you own (it does not need a party slot) and press FOLLOW
 (STOP FOLLOW when it is already the follower); the server confirms with `BM	FOLLOW	<id>`. The addon source is not in
@@ -219,6 +219,13 @@ Regenerate the world with `python tools/gen_trainers.py [--report]` (it reads an
 housing_dev_world). It writes `data/sql/db-world/base/2026_11_25_07_battlemon_trainers.sql`; the characters tables
 are in `data/sql/db-characters/base/2026_11_25_02_battlemon_badges.sql`. Check the data with
 `python tests/test_trainers_sql.py`.
+
+## Switching Battlemon off
+
+Options > Battlemon ON/OFF hides everything Battlemon for that player only: Pokemon, followers, trainers and Centers,
+the housing furniture, windows, sounds and chat. Nothing changes on the server. The client does the hiding
+(`EsteriaBattlemon_SetOff`, wowdecomp `HiddenObjects.h`: add new creature or furniture entries there), and the add-on
+drops system lines that carry `BATTLEMON_CHAT_TAG`, so every new `SendSysMessage` needs it. `/bm` reopens the page.
 
 ## GM panel
 

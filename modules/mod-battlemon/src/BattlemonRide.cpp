@@ -1,4 +1,5 @@
 #include "BattlemonMgr.h"
+#include "BattlemonChat.h"
 #include "BattlemonOverworld.h"
 
 #include "Chat.h"
@@ -142,7 +143,7 @@ char const* RideOption(Ride kind)
 
 void Tell(Player* player, std::string const& text)
 {
-    ChatHandler(player->GetSession()).SendSysMessage(text);
+    ChatHandler(player->GetSession()).SendSysMessage(BATTLEMON_CHAT_TAG + text);
 }
 
 // The open world, or a dungeon where WoW mounts work (Spell::CheckCast's rule); never a battleground or arena.

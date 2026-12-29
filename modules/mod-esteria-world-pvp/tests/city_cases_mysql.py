@@ -153,6 +153,20 @@ def test_cases():
     assert result[:4] == ["4\tPlayer1\t2", "4\tPlayer2\t1", "4\tPlayer3\t1", "5\tPlayer3\t960"], result
     assert result[5:] == ["6\tPlayer1\t550000"], result
     assert result[4].startswith("5\tPlayer2\t") and 120 <= int(result[4].split("\t")[2]) < 150
+    # A breakout ends the case and frees the bed, but leaves the old charges and adds its own.
+    run(insert.format(40, 3, 12) + insert.format(40, 4, 10))
+    admit(40)
+    escaped = case(40)[0]
+    run(statement("SERVE_CITY_CASE", 40, escaped))
+    run("START TRANSACTION;" + statement("INS_CITY_CHARGE", 40, 7, 30) + statement("RELEASE_CITY_CASE", 0, 40, escaped) +
+        "COMMIT;")
+    assert case(40)[1] == "NULL" and case(40)[6] == "3"
+    run(statement("CLOSE_CITY_CASE", 40, escaped))
+    assert case(40)[0] == "NULL"
+    assert run(statement("SEL_CITY_CHARGES", 40, 40))[0].split("\t")[:2] == ["1", "42"]
+    admit(40)
+    assert case(40)[0] not in ("NULL", escaped), "can be arrested again"
+    print("Passed: prison escape keeps every charge and frees the bed")
     print("Passed: arrest totals, paid and pending exclusion, offline cap and partial service")
     print(
         "Passed: admission, overflow, payment validation, replay, settlement, contracts, offline deadlines, reuse"

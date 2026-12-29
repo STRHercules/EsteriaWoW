@@ -40,6 +40,7 @@ function EasyMenu(menu) lastMenu=menu end
 function StaticPopup_Show(id) popup=id end
 Battlemon={state={bag={POKEBALL=3,POTION=2},balls=3},battle={},MovesByInternal={},ItemsById={}}
 function Battlemon.Print(text) lastPrint=text end
+function Battlemon.Off() return false end
 function Battlemon.Media(name) return 'Interface/AddOns/Battlemon/Media/'..name end
 function Battlemon.ClickSound() end
 function Battlemon.Copy(t) local c={} for k,v in pairs(t) do c[k]=v end return c end

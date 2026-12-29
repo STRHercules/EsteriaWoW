@@ -35,6 +35,7 @@
 #include "Pet.h"
 #include "Player.h"
 #include "RBAC.h"
+#include "ReputationMgr.h"
 #include "ScriptMgr.h"
 #include "SkillDiscovery.h"
 #include "SpellAuraEffects.h"
@@ -101,6 +102,7 @@ void Player::Update(uint32 p_time)
         UpdateFFAPvPFlag(now);
     }
     UpdateWorldPvpClient();
+    m_reputationMgr->Update();
 
     UpdateContestedPvP(p_time);
 

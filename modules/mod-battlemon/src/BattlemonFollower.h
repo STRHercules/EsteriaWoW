@@ -7,6 +7,7 @@
 #include <mutex>
 #include <string>
 #include <unordered_map>
+#include <utility>
 
 class Player;
 
@@ -36,6 +37,7 @@ public:
     // which every client caches by entry, so each followed Pokemon (and each form it evolves into) gets a template of
     // its own from a pool loaded at startup (world.creature_template 1100000+, see the follower-titles SQL). A slot is
     // claimed once, named before its creature exists, and never reused, so no client ever caches a stale name.
+    // A traded Pokemon (or a renamed owner) claims a new slot; the old one is retired.
     // Called at startup once the world database is up: names the slots claimed in earlier sessions.
     void LoadTitles();
 
@@ -79,7 +81,7 @@ private:
     static bool NameTemplate(uint32 entry, std::string const& name, std::string const& title);
 
     std::mutex _titleLock;
-    std::unordered_map<uint64, uint32> _titles; // (ownedId << 32 | formId) -> template entry
+    std::unordered_map<uint64, std::pair<uint32, std::string>> _titles; // (ownedId << 32 | formId) -> entry, title
     uint32 _nextTitle = TitlePoolBase;
 };
 

@@ -3903,5 +3903,6 @@ void AddSC_mod_esteria_housing()
     new EsteriaHousingWorld();
     new EsteriaHousingMaps();
     new EsteriaHousingWorldHomes();
+    new EsteriaStockadeExit();
     new worldhome_commandscript();
 }

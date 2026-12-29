@@ -1,4 +1,5 @@
 #include "BattlemonBall.h"
+#include "BattlemonChat.h"
 #include "BattlemonFollower.h"
 #include "BattlemonBattle.h"
 #include "BattlemonMgr.h"
@@ -24,7 +25,7 @@ namespace
 {
 void Tell(Player* player, char const* text)
 {
-    ChatHandler(player->GetSession()).SendSysMessage(text);
+    ChatHandler(player->GetSession()).SendSysMessage(std::string(BATTLEMON_CHAT_TAG) + text);
 }
 }
 
@@ -146,7 +147,7 @@ bool BattlemonMgr::UnsealPokemon(Player* player, Item* item)
     player->DestroyItem(item->GetBagSlot(), item->GetSlot(), true); // item is gone after this line
     player->SaveInventoryAndGoldToDB(trans);
     CommitThen(player, trans, [this, guid](Player* p) { SendOwnedList(p, guid); });
-    ChatHandler(player->GetSession()).PSendSysMessage("{} was released into your collection.", name);
+    ChatHandler(player->GetSession()).PSendSysMessage(BATTLEMON_CHAT_TAG "{} was released into your collection.", name);
     return true;
 }
 

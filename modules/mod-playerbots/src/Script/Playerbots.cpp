@@ -71,6 +71,7 @@ public:
         PLAYERHOOK_ON_AFTER_UPDATE,
         PLAYERHOOK_ON_BEFORE_CRITERIA_PROGRESS,
         PLAYERHOOK_ON_BEFORE_ACHI_COMPLETE,
+        PLAYERHOOK_CAN_PLAYER_USE_CHAT,
         PLAYERHOOK_CAN_PLAYER_USE_PRIVATE_CHAT,
         PLAYERHOOK_CAN_PLAYER_USE_GROUP_CHAT,
         PLAYERHOOK_CAN_PLAYER_USE_GUILD_CHAT,
@@ -168,8 +169,22 @@ public:
         }
     }
 
-    bool OnPlayerCanUseChat(Player* player, uint32 type, uint32 /*lang*/, std::string& msg, Player* receiver) override
+    // Say, yell and emote text: bots stay silent. Real players driving themselves (self bots) are not bot sessions.
+    bool OnPlayerCanUseChat(Player* player, uint32 /*type*/, uint32 /*lang*/, std::string& /*msg*/) override
     {
+        return !player->GetSession()->IsBot();
+    }
+
+    bool OnPlayerCanUseChat(Player* player, uint32 type, uint32 lang, std::string& msg, Player* receiver) override
+    {
+        // A bot whispers only to its owner.
+        if (player->GetSession()->IsBot() && lang != LANG_ADDON)
+        {
+            PlayerbotAI* const senderAI = PlayerbotsMgr::instance().GetPlayerbotAI(player);
+            if (!senderAI || senderAI->GetMaster() != receiver)
+                return false;
+        }
+
         if (type != CHAT_MSG_WHISPER)
         {
             return true;

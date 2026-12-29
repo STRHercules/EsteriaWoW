@@ -14,6 +14,7 @@ namespace Acore::Crime
 constexpr std::uint16_t MurderPoints = 10;
 constexpr std::uint16_t TheftPoints = 3;
 constexpr std::uint16_t AttemptPoints = 1;
+constexpr std::uint16_t EscapePoints = 30; // enough on its own to be pursued
 
 enum class Response
 {

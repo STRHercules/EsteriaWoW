@@ -1,4 +1,5 @@
 #include "BattlemonBall.h"
+#include "BattlemonChat.h"
 #include "BattlemonMgr.h"
 
 #include "Bag.h"
@@ -24,7 +25,7 @@ namespace
 void Tell(Player* player, std::string const& text)
 {
     if (player && player->GetSession())
-        ChatHandler(player->GetSession()).SendSysMessage(text);
+        ChatHandler(player->GetSession()).SendSysMessage(BATTLEMON_CHAT_TAG + text);
 }
 
 template <typename F>

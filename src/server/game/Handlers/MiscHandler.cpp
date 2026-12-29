@@ -757,11 +757,13 @@ void WorldSession::HandleResurrectResponseOpcode(WorldPacket& recv_data)
 
 void WorldSession::HandleAreaTriggerOpcode(WorldPacket& recv_data)
 {
-    if (GetPlayer()->InCityCustody())
-        return;
-
     uint32 triggerId;
     recv_data >> triggerId;
+
+    // A prisoner can only try to pick the way out of the Stockades.
+    constexpr uint32 StockadeExit = 503;
+    if (GetPlayer()->InCityCustody() && (triggerId != StockadeExit || !GetPlayer()->CityPrisonBlock()))
+        return;
 
     LOG_DEBUG("network", "CMSG_AREATRIGGER. Trigger ID: {}", triggerId);
 
@@ -795,6 +797,9 @@ void WorldSession::HandleAreaTriggerOpcode(WorldPacket& recv_data)
 
     // Skip areatrigger scripts for GMs unless debug areatriggers is enabled
     if ((!player->IsGameMaster() || player->isDebugAreaTriggers) && sScriptMgr->OnAreaTrigger(player, atEntry))
+        return;
+
+    if (player->InCityCustody())
         return;
 
     if (player->IsAlive())

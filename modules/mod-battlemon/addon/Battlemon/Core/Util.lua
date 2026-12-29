@@ -17,6 +17,7 @@ function Battlemon.After(delay, fn)
 end
 
 function Battlemon.Print(msg)
+    if Battlemon.Off() then return end
     DEFAULT_CHAT_FRAME:AddMessage("|cffc45a9aBattlemon|r: " .. tostring(msg))
 end
 

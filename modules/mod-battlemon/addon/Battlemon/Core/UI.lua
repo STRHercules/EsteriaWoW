@@ -79,6 +79,8 @@ end
 function Battlemon.MakeWindow(globalName, w, h)
     local f = CreateFrame("Frame", globalName, UIParent)
     f.bmName = globalName
+    Battlemon.windows = Battlemon.windows or {}
+    table.insert(Battlemon.windows, f)
     f:SetSize(w, h)
     f:SetPoint("CENTER")
     f:SetFrameStrata("DIALOG")

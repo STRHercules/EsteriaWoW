@@ -802,7 +802,18 @@
         uint64 expires, pressed = 0;
         uint32 limit = 0, breaks = 0, attempts = 0;
         bool entering = false;
+        bool prison = false; // the Stockades exit instead of a home
     };
+
+    // How forgiving a lock is. "near" lists how far off each hint still shows, with the turn it allows.
+    struct LockRules
+    {
+        uint32 open, attempts, breaks, grace, seconds, cooldown;
+        std::vector<std::pair<uint32, uint32>> near;
+    };
+    LockRules const HomeLock{ 6, 24, 3, 650, 60, 60, { { 15, 80 }, { 32, 55 }, { 60, 35 } } };
+    // Six tries and one vague hint: even perfect play gets out about half the time.
+    LockRules const PrisonLock{ 2, 6, 2, 450, 45, 180, { { 10, 55 } } };
     std::unordered_map<ObjectGuid, DoorPick> s_doorPicks;
     std::unordered_map<ObjectGuid, uint64> s_pickCooldown;
 
@@ -856,17 +867,19 @@
         return nullptr;
     }
 
-    // Only count usable stacks in the backpack and equipped bags. The entry-based
-    // inventory APIs also count or consume digital storage.
+    // House doors only count usable stacks in the backpack and equipped bags. The entry-based
+    // inventory APIs also count or consume digital storage, which prisoners may use too.
     struct CarriedPicks
     {
         Item* stack = nullptr;
         uint32 count = 0;
     };
 
-    CarriedPicks FindLockpicks(Player* player)
+    CarriedPicks FindLockpicks(Player* player, bool prison)
     {
         CarriedPicks result;
+        if (prison)
+            result.count = player->GetDigitalInventory().Count(Acore::WorldPvp::FenceLockpick.entry);
         auto include = [&](Item* item)
         {
             if (item && item->GetEntry() == Acore::WorldPvp::FenceLockpick.entry &&
@@ -889,12 +902,25 @@
 
     constexpr char NeedPick[] = "Carry a lockpick from the Underbelly Fence in Dalaran.";
 
-    void OfferPick(Player* player, GameObject* go, WorldHome const& h, House const& house)
+    constexpr uint32 STOCKADE_EXIT = 503;
+
+    char const* PrisonDenial(Player* player)
+    {
+        if (!sWorld->getBoolConfig(CONFIG_ESTERIA_CITY_WATCH_ARRESTS) || !Acore::WorldPvp::CanUseBountyEscrow() ||
+            !player->CanEscapeCity())
+            return "You cannot break out right now.";
+        AreaTrigger const* exit = sObjectMgr->GetAreaTrigger(STOCKADE_EXIT);
+        if (!exit || !player->IsInAreaTriggerRadius(exit, 3.0f))
+            return "Stay by the exit to work on its lock.";
+        return nullptr;
+    }
+
+    void OfferPick(Player* player, DoorPick challenge, char const* denial)
     {
         ChatHandler chat(player->GetSession());
-        if (char const* reason = DoorDenial(player, go, h, house))
+        if (denial)
         {
-            chat.SendNotification(reason);
+            chat.SendNotification(denial);
             return;
         }
         ObjectGuid const guid = player->GetGUID();
@@ -902,24 +928,29 @@
         auto cooldown = s_pickCooldown.find(guid);
         if (cooldown != s_pickCooldown.end() && cooldown->second > now)
         {
-            chat.SendNotification("Give the lock a minute before trying again.");
+            chat.PSendSysMessage("You can try this again in {} seconds.", (cooldown->second - now + 999) / 1000);
             return;
         }
 
-        CarriedPicks const picks = FindLockpicks(player);
+        CarriedPicks const picks = FindLockpicks(player, challenge.prison);
         if (!picks.count)
         {
             chat.SendNotification(NeedPick);
             return;
         }
         auto it = s_doorPicks.find(guid);
-        if (it == s_doorPicks.end() || it->second.expires <= now || it->second.door != go->GetGUID())
-            it = s_doorPicks.insert_or_assign(guid, DoorPick{go->GetGUID(), h.account, h.house,
-                urand(1, 999999999), urand(10, 170), now + 60000}).first;
+        if (it == s_doorPicks.end() || it->second.expires <= now || it->second.door != challenge.door ||
+            it->second.prison != challenge.prison)
+        {
+            challenge.nonce = urand(1, 999999999);
+            challenge.target = urand(10, 170);
+            challenge.expires = now + (challenge.prison ? PrisonLock : HomeLock).seconds * 1000;
+            it = s_doorPicks.insert_or_assign(guid, challenge).first;
+        }
         DoorPick const& pick = it->second;
         if (!pick.entering && !pick.pressed)
-            SendCommerce(player, Acore::StringFormat("pick\topen\t{}\t{}\t{}", pick.nonce, picks.count,
-                (pick.expires - now) / 1000));
+            SendCommerce(player, Acore::StringFormat("pick\topen\t{}\t{}\t{}\t{}", pick.nonce, picks.count,
+                (pick.expires - now) / 1000, uint32(pick.prison)));
     }
 
     void HandlePick(Player* player, Fields const& f)
@@ -929,6 +960,7 @@
         if (f.size() < 3 || it == s_doorPicks.end() || it->second.nonce != Num(f, 2) || it->second.entering)
             return;
         DoorPick& pick = it->second;
+        LockRules const& rules = pick.prison ? PrisonLock : HomeLock;
         uint64 const now = GameTime::GetGameTimeMS().count();
         auto home = s_worldHomes.find(pick.owner);
         auto house = s_houses.find(pick.house);
@@ -937,15 +969,17 @@
             s_doorPicks.erase(guid);
             SendCommerce(player, "pick\tclose");
         };
-        if (now >= pick.expires || home == s_worldHomes.end() || house == s_houses.end() || !player->IsInWorld())
+        if (now >= pick.expires || !player->IsInWorld() ||
+            (!pick.prison && (home == s_worldHomes.end() || house == s_houses.end())))
             return close();
-        if (char const* reason = DoorDenial(player, player->GetMap()->GetGameObject(pick.door), home->second, house->second))
+        if (char const* reason = pick.prison ? PrisonDenial(player) :
+            DoorDenial(player, player->GetMap()->GetGameObject(pick.door), home->second, house->second))
         {
             ChatHandler(player->GetSession()).SendNotification(reason);
             return close();
         }
 
-        CarriedPicks picks = FindLockpicks(player);
+        CarriedPicks picks = FindLockpicks(player, pick.prison);
         if (!picks.count || player->GetDigitalInventory().Failed())
         {
             ChatHandler(player->GetSession()).SendNotification(NeedPick);
@@ -956,13 +990,17 @@
             uint32 const angle = Num(f, 3); // 1..181, zero means malformed
             if (!angle || angle > 181)
                 return;
-            if (++pick.attempts > 24)
+            if (++pick.attempts > rules.attempts)
             {
-                s_pickCooldown[guid] = now + 60000;
+                s_pickCooldown[guid] = now + rules.cooldown * 1000;
+                ChatHandler(player->GetSession()).SendNotification("The lock has jammed. Try again later.");
                 return close();
             }
             uint32 const error = uint32(std::abs(int(angle - 1) - int(pick.target)));
-            pick.limit = error <= 6 ? 100 : error <= 15 ? 80 : error <= 32 ? 55 : error <= 60 ? 35 : 15;
+            pick.limit = error <= rules.open ? 100 : 15;
+            for (auto hint = rules.near.rbegin(); pick.limit != 100 && hint != rules.near.rend(); ++hint)
+                if (error <= hint->first)
+                    pick.limit = hint->second;
             pick.pressed = now;
             SendCommerce(player, Acore::StringFormat("pick\tturn\t{}\t{}", pick.nonce, pick.limit));
             return;
@@ -973,10 +1011,13 @@
         pick.pressed = 0;
         if (pick.limit != 100 || held < 1000)
         {
-            if (pick.limit < 100 && held >= pick.limit * 10 + 650)
+            if (pick.limit < 100 && held >= pick.limit * 10 + rules.grace)
             {
-                uint32 remaining = 1;
-                player->DestroyItemCount(picks.stack, remaining, true);
+                uint32 remaining = picks.stack ? 1 : 0;
+                if (picks.stack)
+                    player->DestroyItemCount(picks.stack, remaining, true);
+                else
+                    player->DestroyItemCount(Acore::WorldPvp::FenceLockpick.entry, 1, true);
                 if (remaining)
                     return close();
                 auto trans = CharacterDatabase.BeginTransaction();
@@ -987,10 +1028,10 @@
                     return close();
                 }
                 --picks.count;
-                if (++pick.breaks >= 3)
+                if (++pick.breaks >= rules.breaks)
                 {
-                    s_pickCooldown[guid] = now + 60000;
-                    ChatHandler(player->GetSession()).SendNotification("Three lockpicks broken. Try again in a minute.");
+                    s_pickCooldown[guid] = now + rules.cooldown * 1000;
+                    ChatHandler(player->GetSession()).SendNotification("Too many lockpicks broken. Try again later.");
                     return close();
                 }
                 if (!picks.count)
@@ -1004,6 +1045,13 @@
         }
 
         // Only the server knows the solution. Consume the challenge before initiating a transfer.
+        if (pick.prison)
+        {
+            close();
+            if (!player->EscapeCityCase())
+                LOG_ERROR("module", "housing: {} picked the Stockades exit but was not released", guid.ToString());
+            return;
+        }
         if (!player->RecordCityCharge(Player::CityCharge::BreakingAndEntering))
             return close();
         pick.entering = true;
@@ -1046,7 +1094,8 @@
             else if (MayEnter(player, house->second))
                 EnterHouse(player, house->second);
             else
-                OfferPick(player, go, h->second, house->second);
+                OfferPick(player, DoorPick{ go->GetGUID(), h->second.account, h->second.house },
+                    DoorDenial(player, go, h->second, house->second));
             return true;
         }
         return ApartmentDoor(player, go);
@@ -1782,6 +1831,25 @@
             WorldHomeTick();
         }
     }
+
+    // The way out of the Stockades. A prisoner carrying a lockpick can try it; anyone else just walks out.
+    class EsteriaStockadeExit : public AreaTriggerScript
+    {
+    public:
+        EsteriaStockadeExit() : AreaTriggerScript("at_esteria_stockade_exit") { }
+
+        bool OnTrigger(Player* player, AreaTrigger const* /*trigger*/) override
+        {
+            if (!player->InCityCustody())
+                return false;
+
+            std::lock_guard<std::recursive_mutex> guard(s_lock);
+            DoorPick challenge{};
+            challenge.prison = true;
+            OfferPick(player, challenge, PrisonDenial(player));
+            return true;
+        }
+    };
 
     // On login: a word if the home is locked or the coffer can't cover the next week.
     class EsteriaHousingWorldHomes : public PlayerScript

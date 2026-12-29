@@ -149,6 +149,10 @@ AccountOpResult AccountMgr::DeleteAccount(uint32 accountId)
     stmt->SetData(0, accountId);
     CharacterDatabase.Execute(stmt);
 
+    stmt = CharacterDatabase.GetPreparedStatement(CHAR_DEL_ACCOUNT_REPUTATION);
+    stmt->SetData(0, accountId);
+    CharacterDatabase.Execute(stmt);
+
     stmt = CharacterDatabase.GetPreparedStatement(CHAR_DEL_CHARACTER_BAN);
     stmt->SetData(0, accountId);
     CharacterDatabase.Execute(stmt);

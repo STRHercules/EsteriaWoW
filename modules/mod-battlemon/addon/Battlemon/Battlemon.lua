@@ -4,7 +4,7 @@ local function slash(msg)
     msg = string.lower(string.gsub(msg or "", "^%s*(.-)%s*$", "%1"))
     local cmd = string.match(msg, "^(%S*)") or ""
 
-    if cmd == "" or cmd == "open" then
+    if cmd == "" or cmd == "open" or Battlemon.Off() then
         Battlemon.ShowHub()
         return
     end
@@ -152,10 +152,12 @@ eventFrame:SetScript("OnEvent", function(_, event, name)
             Battlemon.Print(string.format("Loaded %d Pokémon. Click the Pikachu on the minimap, or type |cffffff00/bm|r.", species))
         end
         step("minimap button", Battlemon.CreateMinimapButton)
+        Battlemon.ApplyEnabled()
     elseif event == "PLAYER_LOGIN" then
         -- Retry: some UI replacements create the Minimap after ADDON_LOADED.
         if not Battlemon.minimapButton then
             step("minimap button", Battlemon.CreateMinimapButton)
+            Battlemon.ApplyEnabled()
         end
         if #(Battlemon.SpeciesList or {}) == 0 then
             step("data load", Battlemon.LoadData)

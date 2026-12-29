@@ -680,7 +680,7 @@ bool WorldSession::ProcessMovementInfo(MovementInfo& movementInfo, Unit* mover, 
     {
         Position const& pos = movementInfo.pos;
         if (movementInfo.HasMovementFlag(MOVEMENTFLAG_ONTRANSPORT | MOVEMENTFLAG_FLYING) ||
-            pos.GetPositionX() < 48.0f || pos.GetPositionX() > 215.0f || std::abs(pos.GetPositionY()) > 165.0f ||
+            pos.GetPositionX() < 38.0f || pos.GetPositionX() > 215.0f || std::abs(pos.GetPositionY()) > 165.0f ||
             pos.GetPositionZ() < -45.0f || pos.GetPositionZ() > -5.0f)
             return false;
     }

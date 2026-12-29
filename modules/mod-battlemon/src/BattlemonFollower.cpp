@@ -1,4 +1,5 @@
 #include "BattlemonFollower.h"
+#include "BattlemonChat.h"
 #include "BattlemonTuning.h"
 #include "BattlemonMgr.h"
 #include "BattlemonModelCatalog.h"
@@ -29,7 +30,7 @@ constexpr float MAX_DISTANCE = 60.0f; // further than this the follower is lost;
 
 void Tell(Player* player, std::string const& text)
 {
-    ChatHandler(player->GetSession()).SendSysMessage(text);
+    ChatHandler(player->GetSession()).SendSysMessage(BATTLEMON_CHAT_TAG + text);
 }
 }
 
@@ -206,7 +207,7 @@ void BattlemonFollower::LoadTitles()
             uint32 const entry = f[0].Get<uint32>();
             if (!IsTitleEntry(entry))
                 continue;
-            _titles[(uint64(f[1].Get<uint32>()) << 32) | f[2].Get<uint32>()] = entry;
+            _titles[(uint64(f[1].Get<uint32>()) << 32) | f[2].Get<uint32>()] = { entry, f[4].Get<std::string>() };
             _nextTitle = std::max(_nextTitle, entry + 1);
             if (NameTemplate(entry, f[3].Get<std::string>(), f[4].Get<std::string>()))
                 ++named;
@@ -220,24 +221,25 @@ uint32 BattlemonFollower::TitledEntry(Player* player, uint32 ownedId, uint32 for
     uint64 const key = (uint64(ownedId) << 32) | formId;
     BattlemonForm const* form = sBattlemonMgr->GetBattlemonForm(formId);
     std::lock_guard<std::mutex> lock(_titleLock);
-    if (auto it = _titles.find(key); it != _titles.end())
-        return it->second;
+    std::string const title = player->GetName() + "'s Follower";
+    if (auto it = _titles.find(key); it != _titles.end() && it->second.second == title)
+        return it->second.first;
     if (!form || _nextTitle >= TitlePoolBase + TitlePoolSize)
     {
         LOG_WARN("module", "Battlemon: follower title pool is full; Pokemon {} follows untitled", ownedId);
         return 0;
     }
     uint32 const entry = _nextTitle;
-    std::string const title = player->GetName() + "'s Follower";
     if (!NameTemplate(entry, form->name, title))
         return 0;
     ++_nextTitle;
-    _titles[key] = entry;
+    _titles[key] = { entry, title };
     std::string name = form->name;
     std::string escapedTitle = title;
     WorldDatabase.EscapeString(name);
     WorldDatabase.EscapeString(escapedTitle);
-    WorldDatabase.Execute("INSERT INTO battlemon_follower_title (entry, owned_id, form_id, owner_guid, name, title) "
+    // REPLACE drops the previous owner's row for this Pokemon (unique owned_id + form_id).
+    WorldDatabase.Execute("REPLACE INTO battlemon_follower_title (entry, owned_id, form_id, owner_guid, name, title) "
                           "VALUES ({}, {}, {}, {}, '{}', '{}')", entry, ownedId, formId, player->GetGUID().GetCounter(),
                           name, escapedTitle);
     return entry;
