@@ -3,6 +3,7 @@
 #include "BattlemonTrainerProgression.h"
 #include "BattlemonBattles.h"
 #include "BattlemonDoublesRules.h"
+#include "BattlemonPhaseRules.h"
 #include "BattlemonProgress.h"
 #include "BattlemonEffectCatalog.h"
 #include "BattlemonNativeEffects.h"
@@ -2208,14 +2209,8 @@ void BattlemonBattles::ShowSceneN(Player* owner, std::array<BattlemonBattler con
                 if (!seat.player.IsEmpty() && n < scene.participants.size())
                     scene.participants[n++] = seat.player;
         }
-        // ANYWHERE means visible in every phase, not ownership of every phase bit.
-        // In particular, a GM observer must not exhaust the entire battle phase pool.
         uint32 occupied = PHASEMASK_NORMAL;
-        auto reserve = [&occupied](uint32 mask)
-        {
-            if (mask != PHASEMASK_ANYWHERE)
-                occupied |= mask;
-        };
+        auto reserve = [&occupied](uint32 mask) { BattlemonPhaseRules::Reserve(occupied, mask); };
         for (auto const& spawn : sObjectMgr->GetAllCreatureData())
             if (spawn.second.mapid == scene.map)
                 reserve(spawn.second.phaseMask);
@@ -2228,12 +2223,7 @@ void BattlemonBattles::ShowSceneN(Player* owner, std::array<BattlemonBattler con
         for (auto const& reference : owner->GetMap()->GetPlayers())
             if (Player* player = reference.GetSource())
                 reserve(player->GetPhaseMask());
-        for (uint32 bit = 0x40000000; bit >= 0x00010000; bit >>= 1)
-            if (!(occupied & bit))
-            {
-                scene.phase = bit;
-                break;
-            }
+        scene.phase = BattlemonPhaseRules::Pick(occupied);
         if (!scene.phase)
         {
             Send(owner, "NOTICE\tNo private battle phase is available. Battle cancelled.");
