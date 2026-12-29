@@ -1,3 +1,4 @@
+-- History: what was run on live by hand. A new install gets the result from data/sql/db-world/updates/islands.
 -- Graveyards and spirit healers on the Western Sea's islands (map 1461). Apply by hand, then restart the worldserver.
 -- Positions: CoA's own (game_graveyard 9900301, WorldSafeLocs 6069/6070) shifted like tools/make_islands.py shifts the
 -- islands, plus one in the area named Gharna Graveyard. Without zone links the dead go to the default graveyards.

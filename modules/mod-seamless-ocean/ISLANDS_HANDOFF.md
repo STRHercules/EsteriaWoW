@@ -102,7 +102,7 @@ has been measured yet. Likely choices for the user: different positions, more se
   ocean there and no rule hands anyone to map 0 for them; map 0 keeps them server-side.
 - Islands moved to 1461 tiles Fading 49,2; Azzarfaire 53,29; Experience 53,38; Risen 53,46; Karma 47,60 (shore
   46-48 x 59-61). Spawns, Fading's waypoint paths, graveyards, teleports and characters on them move with
-  `tools/move_islands_sql.py` (`data/sql/db-world/seamless_islands_move.sql`, undo beside it).
+  `tools/move_islands_sql.py` (`tools/seamless_islands_move.sql`, undo beside it).
 - Client exe: `oceanMaps` default (wowdecomp `CWorldSceneRender.cpp`) lists 1466-1471 (shipped with the exe below).
 - Retail places load natively (user: no retroporting). wowdecomp `CascSource` reads a `places=` registry
   (`host;wdtFileDataID;dx;dy;index;x0;y0;x1;y1`) and serves each place's own split tiles under the sea's tile names,
@@ -550,9 +550,9 @@ This module's SQL was applied by hand; Live does not auto-apply updates.
 
 | File | What | Undo |
 |---|---|---|
-| `data/sql/db-world/seamless_islands_graveyards.sql` | graveyards 6069, 6070, 6099, 6100; healers 9840050-53 | no undo file |
+| `tools/seamless_islands_graveyards.sql` | graveyards 6069, 6070, 6099, 6100; healers 9840050-53 | no undo file |
 | `tools/fading_island_creatures.sql` | 772 Fading Island creatures, guids 9841000-9841771 | `fading_island_creatures_undo.sql` |
-| `data/sql/db-world/seamless_islands_graveyards_2.sql` | graveyards 1803, 1854-1857 moved, 6101 new; healers 9840054-58; healer 9700903 moved | `tools/seamless_islands_graveyards_2_undo.sql` |
+| `tools/seamless_islands_graveyards_2.sql` | graveyards 1803, 1854-1857 moved, 6101 new; healers 9840054-58; healer 9700903 moved | `tools/seamless_islands_graveyards_2_undo.sql` |
 | `<stage>/seamless_islands_tele.sql` | teleports; safe to rerun | `seamless_islands_tele_rollback.sql`, **all five islands at once** |
 
 Startup logs "wrong spawn mask 1 ... map 1461" once per spawn there. It is a warning; the creatures still load.

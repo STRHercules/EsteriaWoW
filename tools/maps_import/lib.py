@@ -19,7 +19,7 @@ except Exception:  # noqa: BLE001
     pass
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "Tools"))
+sys.path.insert(0, str(REPO / "tools"))
 import cars_mount_pack as cmp  # noqa: E402  (reuses the project's StormLib wrapper)
 
 # The DLL beside the client, or the one in a wowdecomp checkout next to this repo.

@@ -1,3 +1,4 @@
+-- History: what was run on live by hand. A new install gets the result from data/sql/db-world/updates/islands.
 -- Graveyards and spirit healers of Risen Depths, Experience Island and The City of Karma, now in the Western Sea (map
 -- 1461). Apply by hand, then restart the worldserver. Undo: tools/seamless_islands_graveyards_2_undo.sql.
 -- Positions: each island's own, shifted like tools/make_islands.py shifts the islands. Experience Island had no

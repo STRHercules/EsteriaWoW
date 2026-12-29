@@ -23,7 +23,7 @@ from typing import NamedTuple
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
-sys.path.insert(0, str(REPO / "Tools" / "maps_import"))
+sys.path.insert(0, str(REPO / "tools" / "maps_import"))
 import lib  # noqa: E402
 
 RETIRED_MAP_ID = 1460  # first test map; its leftover server grids are removed on install

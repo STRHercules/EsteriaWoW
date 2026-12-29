@@ -17,6 +17,7 @@ shortcut: heights come from the ForeverServer repack's grids (build 1.60.1.70124
 now reads 1.60.1.71346); read MCVT from the packed originals instead if the terrain ever differs between the two.
 """
 import glob
+import os
 import re
 import struct
 import sys
@@ -24,7 +25,7 @@ from collections import deque
 
 import numpy as np
 
-GRIDS = "C:/ForeverServer/data/maps/2991_*.map"  # TrinityCore grids <map>_<y>_<x>.map; rows y, columns x
+GRIDS = os.environ.get("ESTERIA_FOREVER_GRIDS", "C:/ForeverServer/data/maps/2991_*.map")  # TrinityCore grids <map>_<y>_<x>.map; rows y, columns x
 X0, Y0, NX, NY = 25, 22, 9, 8                     # Zephras Isle's WDT tiles
 # CUT 120: below it the box holds flat filler plates (20-110 yd) and a straight-edged slope on the west; the island's
 # walls are near vertical, so its cliffs go straight into the sea (2026-12-14, picked from renders at 20 / 60 / 120).

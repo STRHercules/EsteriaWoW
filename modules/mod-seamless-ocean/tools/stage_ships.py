@@ -23,6 +23,7 @@ seamless_ships_game.sql (world) and db-characters/seamless_ships_game.sql.
 from __future__ import annotations
 
 import hashlib
+import os
 import shutil
 import struct
 import subprocess
@@ -46,8 +47,8 @@ ARCHIVE = "Patch-" + "Z" * 32 + "SeamlessShips.MPQ"
 SQL_FILE = HERE.parent / "data/sql/db-world/seamless_ships_dbc.sql"
 MASK = registry_tool.NAME_MASK
 MINUS_ONE = 0xFFFFFFFF
-CASC_VENDOR = r"C:\Users\Zach\.claude\skills\wow-retroport\scripts\bundle\vendor"
-RETAIL_INSTALL = r"T:\World of Warcraft"
+CASC_VENDOR = str(m.REPO / "RaceGuide/sources/Converter")
+RETAIL_INSTALL = os.environ.get("ESTERIA_RETAIL", r"T:\World of Warcraft")
 
 # ------------------------------------------------------------------------------------------------ ids
 # Keep in step with src/SeamlessShips.cpp / SeamlessShips.h.

@@ -1,3 +1,4 @@
+-- History: what was run on live by hand. A new install gets the result from data/sql/db-world/updates/islands.
 -- Fading Island's creatures (CoA map 907) on the Western Sea (map 1461), where make_islands.py put the island.
 -- Run by hand against the world database, with CoA's world dump loaded as `coa_live_world`; then restart the worldserver.
 -- Offsets are make_islands.py's ISLANDS[0]. The spirit healer (6491) is in seamless_islands_graveyards.sql.

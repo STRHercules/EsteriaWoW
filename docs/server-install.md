@@ -150,9 +150,11 @@ pointing to the exact official v20.0 `Data.zip`; the same checksum is required.
 
 The stock terrain package has no maps for the ten sea maps (`1461-1468`, `1470`, `1471`) or the landmasses in
 them (Pandaria, Broken Isles, Zandalar, Draenor, Zephras Isle and the rest). Without them the world still starts,
-but creatures there have no ground, collision or pathing. You build them from your own Esteria client, which already
-holds the original terrain in its `SeamlessPlaces` and `SeamlessZephras` MPQs. No Retail install or download is
-needed, and the client is only read. Never share the resulting files: they are made from game data.
+but creatures there have no ground, collision or pathing. The NPCs, objects and quests themselves come with the
+database import ([what each island has](../modules/mod-seamless-ocean/ISLANDS_DATA.md)). You build the maps
+from your own Esteria client, which already holds the original terrain in its `SeamlessPlaces` and `SeamlessZephras`
+MPQs. No Retail install or download is needed, and the client is only read. Never share the resulting files: they are
+made from game data.
 
 This part runs on Windows and needs Python 3.11 or newer with NumPy (`python -m pip install numpy`), Docker Desktop,
 Visual Studio 2022 with the C++ workload, CMake, and an up-to-date Esteria client.

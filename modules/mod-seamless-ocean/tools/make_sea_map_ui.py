@@ -18,6 +18,7 @@ shortcut: no doodads, buildings or baked shadows in rendered tiles; render those
 from __future__ import annotations
 
 import io
+import os
 import struct
 import sys
 from pathlib import Path
@@ -59,7 +60,8 @@ TRS = "Textures\\Minimap\\md5translate.trs"
 OUT_DIR = "Esteria"  # our images: Textures\Minimap\Esteria\<map dir>\mapX_YY.blp
 CONTINENTS = {0: "Azeroth", 1: "Kalimdor", 571: "Northrend"}
 # Cataclysm area ids are missing from the client's AreaTable; this copy has them (field 2 = parent).
-AREA_TABLE = Path(r"G:\EsteriaTransfers\Kalibros-OpenAzeroth-20261031\metadata\dbc\AreaTable.dbc")
+AREA_TABLE = Path(os.environ.get(
+    "ESTERIA_AREA_TABLE", r"G:\EsteriaTransfers\Kalibros-OpenAzeroth-20261031\metadata\dbc\AreaTable.dbc"))
 UNDERWATER_ZONE = 5146  # Vashj'ir: drawn as seabed, the way players see it, not as open water
 STEP = mo.CHUNK / 8.0  # yards between outer height vertices
 MAGMA, SLIME = (205, 90, 30), (90, 140, 40)

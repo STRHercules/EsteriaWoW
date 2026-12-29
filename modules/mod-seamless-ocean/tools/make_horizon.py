@@ -13,6 +13,7 @@ kept. Writes one patch sorting after every sea patch. Run with WoW closed.
 """
 from __future__ import annotations
 
+import os
 import shutil
 import struct
 import sys
@@ -26,7 +27,7 @@ import make_ocean_maps as mo  # noqa: E402
 from make_places import ALL, FOREVER, rects  # noqa: E402
 import place_server  # noqa: E402
 
-WORK = Path(r"G:\RetroportWork\great-sea\horizon")  # the probe's prepared tiles
+WORK = Path(os.environ.get("ESTERIA_SEA_WORK", r"G:\RetroportWork\great-sea"), "horizon")  # the probe's prepared tiles
 PATCH = mo.base.CLIENT_DATA / ("Patch-" + "Z" * 32 + "SeamlessHorizon.MPQ")  # after every Z*31 sea patch
 
 

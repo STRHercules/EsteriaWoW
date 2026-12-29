@@ -1,4 +1,4 @@
--- Undoes data/sql/db-world/seamless_islands_graveyards_2.sql: graveyards go back to the standalone maps.
+-- Undoes seamless_islands_graveyards_2.sql: graveyards go back to the standalone maps.
 UPDATE `game_graveyard` SET `Map` = 1430, `x` = -903.531, `y` = 32.3347, `z` = -140 WHERE `ID` = 1854;
 UPDATE `game_graveyard` SET `Map` = 1430, `x` = -661.079, `y` = -527.589, `z` = 1 WHERE `ID` = 1855;
 UPDATE `game_graveyard` SET `Map` = 1430, `x` = 143.787, `y` = -415.238, `z` = -65 WHERE `ID` = 1856;

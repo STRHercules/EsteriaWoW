@@ -33,7 +33,9 @@ from __future__ import annotations
 import collections
 import csv
 import io
+import gzip
 import json
+import os
 import struct
 import sys
 import types
@@ -53,9 +55,9 @@ from make_places import ALL, FOREVER, GARRISON_AREAS, GARRISON_FRAME, GARRISON_M
 from make_test_map import CLIENT_DATA, lib  # noqa: E402
 
 PATCH = CLIENT_DATA / ("Patch-" + "Z" * 40 + "WorldMapAreas.MPQ")  # sorts before ...WorldMapArt.MPQ
-REF = Path(r"G:\garrison-build\ref")
-RETAIL = r"T:\World of Warcraft"
-CASC = r"C:\Users\Zach\.claude\skills\wow-retroport\scripts\bundle\vendor"  # wotlkconv CascStorage
+REF = Path(os.environ.get("ESTERIA_WAGO_TABLES", r"G:\garrison-build\ref"))  # wago_<table>.csv
+RETAIL = os.environ.get("ESTERIA_RETAIL", r"T:\World of Warcraft")
+CASC = str(HERE.parents[2] / "RaceGuide/sources/Converter")  # wotlkconv CascStorage
 TRS = ui.TRS
 TILE = mo.TILE
 SEA_AREA = 214  # The Great Sea: template for new areas
@@ -64,7 +66,7 @@ MAP_OF_WDT = {805681: 870, 957721: 1220, 1436413: 1642, 1433921: 1643, 3694921: 
               1819921: 1879, 1832179: 1892, 1821844: 1883, 1821204: 1882, 1702779: 1813, 1838370: 1893,
               1841511: 1897, 1845569: 1898, 842315: 1116, **{r["wdt"]: r["map"] for r in ROUND2}}
 SEAS = {s.map_id: s for s in mo.SEAS}
-FOREVER_MAPS = Path(r"G:\RetroportWork\great-sea\zephras\maps")  # place_server.py forever-maps
+FOREVER_MAPS = Path(os.environ.get("ESTERIA_SEA_WORK", r"G:\RetroportWork\great-sea"), "zephras/maps")  # place_server.py forever-maps
 KARMA = next(i for i in mi.ISLANDS if i.map_id == 1412)
 
 
@@ -160,10 +162,10 @@ def point_trs(trs: bytes, want: dict[str, str]) -> tuple[bytes, int, int]:
 # ---------------------------------------------------------------- areas
 
 def tile_areas() -> dict[tuple[int, int], list[int]]:
-    """Global tile -> its 256 chunk area IDs, from the places' Retail root ADTs (cached by wowdecomp
-    build/great-sea-measure/render_preview.py)."""
-    cache = Path(r"R:\Users\Zach\Documents\GitHub\wowdecomp\build\great-sea-measure\retail_areas.json")
-    return {tuple(map(int, k.split(","))): v for k, v in json.loads(cache.read_text()).items()}
+    """Global tile -> its 256 chunk area IDs, from the places' Retail root ADTs (MCNK area IDs, read once from
+    Retail 12.1.5)."""
+    areas = json.loads(gzip.decompress((HERE / "retail_areas.json.gz").read_bytes()))
+    return {tuple(map(int, k.split(","))): v for k, v in areas.items()}
 
 
 def place_areas(tiles: dict) -> dict[int, tuple[int, int]]:
