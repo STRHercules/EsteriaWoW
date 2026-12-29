@@ -724,6 +724,19 @@ public:
             }
         }
 
+        // Someone alive, near and not frozen themselves
+        bool CanBeBroken() const
+        {
+            bool found = false;
+            me->GetMap()->DoForAllPlayers([&](Player* player)
+            {
+                if (player->IsAlive() && !player->IsGameMaster() && !player->HasAura(SPELL_ICE_TOMB_DAMAGE) &&
+                    player->IsWithinDistInMap(me, 150.0f))
+                    found = true;
+            });
+            return found;
+        }
+
         void UpdateAI(uint32 diff) override
         {
             if (!_trappedPlayerGUID)
@@ -749,7 +762,11 @@ public:
                 if (_asphyxiationTimer <= diff)
                 {
                     _asphyxiationTimer = 0;
-                    if (Player* player = ObjectAccessor::GetPlayer(*me, _trappedPlayerGUID))
+                    // With nobody left to break it (a solo player), the tomb cracks by itself instead of suffocating
+                    // them, late enough to still shelter them from the last frost bomb
+                    if (!CanBeBroken())
+                        me->DespawnOrUnsummon(4s);
+                    else if (Player* player = ObjectAccessor::GetPlayer(*me, _trappedPlayerGUID))
                     {
                         player->RemoveAurasDueToSpell(SPELL_ICE_TOMB_UNTARGETABLE);
                         player->CastSpell(player, SPELL_ASPHYXIATION, true);

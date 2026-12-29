@@ -858,7 +858,14 @@
             case ColTrainer:
                 if (Profession const* p = npc ? ProfessionOf(v.p->decorId) : nullptr)
                     if (auto t = s_trainers.find(p->skill); t != s_trainers.end())
+                    {
+                        // The client drops a trainer list it did not ask for unless its gossip is with that trainer. Closing
+                        // the gossip afterwards keeps a late gossip text from opening over the training window.
+                        ClearGossipMenuFor(player);
+                        SendGossipMenuFor(player, DEFAULT_GOSSIP_MESSAGE, npc->GetGUID());
                         t->second->SendSpells(npc, player, session->GetSessionDbLocaleIndex());
+                        CloseGossipMenuFor(player);
+                    }
                 return true;
             default:
                 return false;

@@ -278,6 +278,7 @@ public:
     void CallAssistance(Unit* target = nullptr);
     void SetNoCallForHelp(bool val) { m_alreadyCallForHelp = val; }
     void SetNoCallAssistance(bool val) { m_AlreadyCallAssistance = val; }
+    [[nodiscard]] bool HasCalledAssistance() const { return m_AlreadyCallAssistance; }
     void SetNoSearchAssistance(bool val) { m_AlreadySearchedAssistance = val; }
     bool HasSearchedAssistance() { return m_AlreadySearchedAssistance; }
     bool CanAssistTo(Unit const* u, Unit const* enemy, bool checkfaction = true) const;

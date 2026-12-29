@@ -8,6 +8,7 @@
 #include "ChatHelper.h"
 #include "Event.h"
 #include "ItemUsageValue.h"
+#include "LastMovementValue.h"
 #include "Playerbots.h"
 #include "ServerFacade.h"
 
@@ -128,6 +129,21 @@ bool CastCustomSpellAction::Execute(Event event)
         msg << "Unknown spell " << text;
         botAI->TellError(msg.str());
         return false;
+    }
+
+    // A spell that takes no target (a summon) must not fail on the range or sight of whatever the master has selected
+    if (!spellInfo->GetExplicitTargetMask())
+        target = bot;
+
+    // The master asked for this cast: stand up and stop following for it instead of refusing
+    if (!bot->IsStandState())
+        bot->SetStandState(UNIT_STAND_STATE_STAND);
+
+    if (bot->isMoving() && (spellInfo->IsChanneled() || spellInfo->CalcCastTime(bot)))
+    {
+        AI_VALUE(LastMovement&, "last movement").clear();
+        bot->GetMotionMaster()->Clear(false);
+        bot->StopMoving();
     }
 
     if (target != bot && !bot->HasInArc(CAST_ANGLE_IN_FRONT, target, sPlayerbotAIConfig.sightDistance))

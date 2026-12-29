@@ -4285,9 +4285,11 @@ uint32 ClasslessMgr::StripUnearnedSpells(Player* player)
     {
         if (earned.count(spellId) || !player->HasSpell(spellId))
             return;
-        // A temporary spell is on loan from an aura, which would only lend it again.
+        // A temporary spell is on loan from an aura, which would only lend it again. The free-with-the-line
+        // spells are temporary too (learnSkillRewardedSpells), and those are exactly what this takes back.
         auto known = player->GetSpellMap().find(spellId);
-        if (known != player->GetSpellMap().end() && known->second->State == PLAYERSPELL_TEMPORARY)
+        if (known != player->GetSpellMap().end() && known->second->State == PLAYERSPELL_TEMPORARY
+            && !_skillLearnedClassSpells.count(spellId))
             return;
         player->removeSpell(spellId, SPEC_MASK_ALL, false);
         ++removed;
