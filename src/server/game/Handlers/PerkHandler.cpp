@@ -198,7 +198,7 @@ void Player::SetEsteriaTraits(EsteriaTraits::Selection const& selection, uint8 a
     UpdateMaxHealth();
     UpdateMaxPower(POWER_MANA);
     UpdateArmor();
-    if (Pet* pet = GetPet())
+    for (Pet* pet : GetPets())
     {
         pet->UpdateMaxHealth();
         pet->UpdateSpeed(MOVE_RUN, true);

@@ -404,7 +404,7 @@ void Minion::setDeathState(DeathState s, bool despawn)
         if (Unit* owner = GetOwner())
             if (owner->IsPlayer() && owner->GetMinionGUID() == GetGUID())
                 for (Unit::ControlSet::const_iterator itr = owner->m_Controlled.begin(); itr != owner->m_Controlled.end(); ++itr)
-                    if ((*itr)->IsAlive() && (*itr)->GetEntry() == GetEntry())
+                    if ((*itr)->IsAlive() && (*itr)->GetEntry() == GetEntry() && !(*itr)->IsPet())
                     {
                         owner->SetMinionGUID((*itr)->GetGUID());
                         owner->SetPetGUID((*itr)->GetGUID());

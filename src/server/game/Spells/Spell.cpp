@@ -1835,6 +1835,11 @@ void Spell::SelectImplicitCasterObjectTargets(SpellEffIndex effIndex, SpellImpli
             target = m_caster->GetGuardianPet();
             if (!target)
                 target = m_caster->GetCharm();
+            // Esteria: Mend Pet, Bestial Wrath and the like reach the second pet too.
+            if (Player* player = m_caster->ToPlayer())
+                if (Pet* second = player->GetSecondPet(); second && second->IsAlive() && m_spellInfo->IsPositive() &&
+                    m_spellInfo->Effects[effIndex].IsAura() && !m_spellInfo->HasAura(SPELL_AURA_MOD_POSSESS_PET))
+                    AddUnitTarget(second, 1 << effIndex);
             break;
         case TARGET_UNIT_SUMMONER:
             if (m_caster->IsSummon())
@@ -3503,7 +3508,10 @@ SpellCastResult Spell::prepare(SpellCastTargets const* targets, AuraEffect const
     }
 
     // Fill aura scaling information
-    if (sScriptMgr->CanScalingEverything(this) || m_caster->IsTotem() || (m_caster->IsControlledByPlayer() && !m_spellInfo->IsPassive() && m_spellInfo->SpellLevel && !m_spellInfo->IsChanneled() && !HasTriggeredCastFlag(TRIGGERED_IGNORE_AURA_SCALING)))
+    if (sScriptMgr->CanScalingEverything(this) || m_caster->IsTotem() ||
+        (m_caster->IsControlledByPlayer() && !m_spellInfo->IsPassive() && m_spellInfo->SpellLevel &&
+        !m_spellInfo->IsChanneled() && !m_spellInfo->HasAttribute(SPELL_ATTR2_ALLOW_LOW_LEVEL_BUFF) &&
+        !HasTriggeredCastFlag(TRIGGERED_IGNORE_AURA_SCALING)))
     {
         for (uint8 i = 0; i < MAX_SPELL_EFFECTS; ++i)
         {
@@ -6468,7 +6476,8 @@ SpellCastResult Spell::CheckCast(bool strict, uint32* /*param1*/, uint32* /*para
                     Creature* pet = unitCaster->GetGuardianPet();
                     if (pet)
                     {
-                        if (pet->IsAlive())
+                        Player* playerCaster = m_caster->ToPlayer();
+                        if (pet->IsAlive() && !(playerCaster && playerCaster->CanReviveSecondPet()))
                         {
                             return SPELL_FAILED_ALREADY_HAVE_SUMMON;
                         }
@@ -6476,7 +6485,7 @@ SpellCastResult Spell::CheckCast(bool strict, uint32* /*param1*/, uint32* /*para
                     else if (Player* playerCaster = m_caster->ToPlayer())
                     {
                         PetStable& petStable = playerCaster->GetOrInitPetStable();
-                        if (!petStable.CurrentPet && petStable.UnslottedPets.empty())
+                        if (!petStable.CurrentPet && !petStable.GetUnslottedHunterPet())
                         {
                             return SPELL_FAILED_NO_PET;
                         }
@@ -6547,7 +6556,7 @@ SpellCastResult Spell::CheckCast(bool strict, uint32* /*param1*/, uint32* /*para
                                 }
 
                                 CreatureTemplate const* creatureInfo = sObjectMgr->GetCreatureTemplate(info.first->CreatureId);
-                                if (!creatureInfo || !creatureInfo->IsTameable(playerCaster->CanTameExoticPets()))
+                                if (!creatureInfo || !creatureInfo->CanBeTamedPet(playerCaster->CanTameExoticPets()))
                                 {
                                     // if problem in exotic pet
                                     if (creatureInfo && creatureInfo->IsTameable(true))

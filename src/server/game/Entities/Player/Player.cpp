@@ -2368,7 +2368,7 @@ void Player::SetGameMaster(bool on)
         SetPlayerFlag(PLAYER_FLAGS_GM);
         SetUnitFlag2(UNIT_FLAG2_ALLOW_CHEAT_SPELLS);
 
-        if (Pet* pet = GetPet())
+        for (Pet* pet : GetPets())
         {
             if (GetSession()->IsGMAccount())
                 pet->SetFaction(FACTION_FRIENDLY);
@@ -2400,7 +2400,7 @@ void Player::SetGameMaster(bool on)
         RemovePlayerFlag(PLAYER_FLAGS_GM);
         RemoveUnitFlag2(UNIT_FLAG2_ALLOW_CHEAT_SPELLS);
 
-        if (Pet* pet = GetPet())
+        for (Pet* pet : GetPets())
             pet->SetFaction(GetFaction());
 
         // restore FFA PvP Server state
@@ -2672,7 +2672,7 @@ void Player::GiveLevel(uint8 level)
     }
 
     // update level to hunter/summon pet
-    if (Pet* pet = GetPet())
+    for (Pet* pet : GetPets())
         pet->SynchronizeLevelWithOwner();
 
     MailLevelReward const* mailReward = sObjectMgr->GetMailLevelReward(level, getRaceMask());
@@ -2891,7 +2891,7 @@ void Player::InitStatsForLevel(bool reapplyMods)
     SetPower(POWER_RUNIC_POWER, 0);
 
     // update level to hunter/summon pet
-    if (Pet* pet = GetPet())
+    for (Pet* pet : GetPets())
         pet->SynchronizeLevelWithOwner();
 }
 
@@ -3890,7 +3890,7 @@ void Player::RemoveArenaSpellCooldowns(bool removeActivePetCooldowns)
 
     // pet cooldowns
     if (removeActivePetCooldowns)
-        if (Pet* pet = GetPet())
+        for (Pet* pet : GetPets())
         {
             // notify player
             for (CreatureSpellCooldowns::const_iterator itr2 = pet->m_CreatureSpellCooldowns.begin(); itr2 != pet->m_CreatureSpellCooldowns.end(); ++itr2)
@@ -3903,7 +3903,7 @@ void Player::RemoveArenaSpellCooldowns(bool removeActivePetCooldowns)
 
 void Player::RemoveActivePetSpellCooldowns()
 {
-    if (Pet* pet = GetPet())
+    for (Pet* pet : GetPets())
     {
         for (auto const& cooldown : pet->m_CreatureSpellCooldowns)
             SendClearCooldown(cooldown.first, pet);
@@ -9555,6 +9555,49 @@ Pet* Player::GetPet() const
     return nullptr;
 }
 
+constexpr uint32 SPELL_SHARED_POWER = 930292; // mod-esteria-pets: on both pets while two are out
+
+Pet* Player::GetSecondPet() const
+{
+    return _secondPetGuid && IsInWorld() ? ObjectAccessor::GetPet(*this, _secondPetGuid) : nullptr;
+}
+
+std::vector<Pet*> Player::GetPets() const
+{
+    std::vector<Pet*> pets;
+    for (Pet* pet : { GetPet(), GetSecondPet() })
+        if (pet)
+            pets.push_back(pet);
+    return pets;
+}
+
+void Player::SummonSecondPet(uint32 healthPct /*= 0*/)
+{
+    Pet* first = GetPet();
+    if (!first || first->getPetType() != HUNTER_PET || GetSecondPet() || !m_petStable || !m_petStable->SecondPet)
+        return;
+
+    // As for Call Pet: a dead one waits for Revive Pet.
+    if (!m_petStable->SecondPet->Health && !healthPct)
+        return;
+
+    Pet* pet = new Pet(this, HUNTER_PET);
+    if (pet->LoadPetFromDB(this, 0, m_petStable->SecondPet->PetNumber, false, healthPct))
+    {
+        _secondPetGuid = pet->GetGUID();
+        for (Pet* out : GetPets())
+            out->AddAura(SPELL_SHARED_POWER, out);
+    }
+    else
+        delete pet;
+}
+
+bool Player::CanReviveSecondPet() const
+{
+    Pet* pet = GetSecondPet();
+    return pet ? !pet->IsAlive() : m_petStable && m_petStable->SecondPet && !m_petStable->SecondPet->Health;
+}
+
 Pet* Player::SummonPet(uint32 entry, float x, float y, float z, float ang, PetType petType, Milliseconds duration /*= 0ms*/, uint32 healthPct /*= 0*/)
 {
     PetStable& petStable = GetOrInitPetStable();
@@ -9692,6 +9735,18 @@ void Player::RemovePet(Pet* pet, PetSaveMode mode, bool returnreagent)
         LOG_DEBUG("entities.pet", "RemovePet {}, {}, {}", pet->GetEntry(), mode, returnreagent);
         if (pet->m_removed)
             return;
+
+        if (!pet->IsSecond())
+        {
+            if (Pet* second = GetSecondPet())
+                RemovePet(second, PET_SAVE_AS_SECOND);
+        }
+        else
+        {
+            if (mode != PET_SAVE_AS_DELETED)
+                mode = PET_SAVE_AS_SECOND;
+            returnreagent = false;
+        }
     }
 
     if (returnreagent && (pet || (m_temporaryUnsummonedPetNumber && (!m_session || !m_session->PlayerLogout()))) && !InBattleground())
@@ -9756,11 +9811,21 @@ void Player::RemovePet(Pet* pet, PetSaveMode mode, bool returnreagent)
             // else if (stable slots) handled in opcode handlers due to required swaps
             // else (current pet) doesnt need to do anything
         }
+        else if (pet->IsSecond() && mode == PET_SAVE_AS_DELETED)
+            m_petStable->SecondPet.reset();
 
         SetMinion(pet, false);
 
         pet->AddObjectToRemoveList();
         pet->m_removed = true;
+
+        if (pet->IsSecond())
+        {
+            _secondPetGuid.Clear();
+            if (Pet* first = GetPet())
+                first->RemoveAurasDueToSpell(SPELL_SHARED_POWER);
+            return;
+        }
 
         if (pet->isControlled())
         {
@@ -17267,6 +17332,8 @@ void Player::_LoadPetStable(uint8 petStableSlots, PreparedQueryResult result)
                 m_petStable->StabledPets[slot - 1] = std::move(petInfo);
             else if (slot == PET_SAVE_NOT_IN_SLOT)
                 m_petStable->UnslottedPets.push_back(std::move(petInfo));
+            else if (slot == PET_SAVE_AS_SECOND)
+                m_petStable->SecondPet = std::move(petInfo);
 
         } while (result->NextRow());
     }

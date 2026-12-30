@@ -1322,6 +1322,13 @@ public:
     [[nodiscard]] PetStable const* GetPetStable() const { return m_petStable.get(); }
 
     [[nodiscard]] Pet* GetPet() const;
+
+    // Esteria: a second tamed pet beside the first (PetStable::SecondPet, chosen in mod-esteria-pets). GetPet, the pet
+    // slot and the pet bar are always the first one's; the second comes with it and leaves with it.
+    [[nodiscard]] Pet* GetSecondPet() const;
+    [[nodiscard]] std::vector<Pet*> GetPets() const;                  // those that are out, the first one first
+    void SummonSecondPet(uint32 healthPct = 0);
+    [[nodiscard]] bool CanReviveSecondPet() const;
     Pet* SummonPet(uint32 entry, float x, float y, float z, float ang, PetType petType, Milliseconds duration = 0ms, uint32 healthPct = 0);
     void RemovePet(Pet* pet, PetSaveMode mode, bool returnreagent = false);
     bool CanPetResurrect();
@@ -3286,6 +3293,7 @@ private:
 
     // Temporary removed pet cache
     uint32 m_temporaryUnsummonedPetNumber;
+    ObjectGuid _secondPetGuid;
     uint32 m_oldpetspell;
 
     AchievementMgr* m_achievementMgr;

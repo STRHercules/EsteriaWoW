@@ -999,7 +999,7 @@ class spell_hun_disengage : public SpellScript
     }
 };
 
-// 1515 - Tame Beast
+// 1515 - Tame Beast, and mod-esteria-pets' spells for the other kinds
 class spell_hun_tame_beast : public SpellScript
 {
     PrepareSpellScript(spell_hun_tame_beast);
@@ -1032,7 +1032,7 @@ class spell_hun_tame_beast : public SpellScript
                 return SPELL_FAILED_DONT_REPORT;
             }
 
-            if (!target->GetCreatureTemplate()->IsTameable(player->CanTameExoticPets()))
+            if (!target->GetCreatureTemplate()->CanBeTamedPet(player->CanTameExoticPets()))
             {
                 player->SendTameFailure(PET_TAME_NOT_TAMEABLE);
                 return SPELL_FAILED_DONT_REPORT;

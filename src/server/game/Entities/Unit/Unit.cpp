@@ -8203,8 +8203,10 @@ void Unit::SetMinion(Minion* minion, bool apply)
             minion->SetUnitFlag(UNIT_FLAG_PLAYER_CONTROLLED);
         }
 
+        bool const second = minion->IsPet() && minion->ToPet()->IsSecond();
+
         // Can only have one pet. If a new one is summoned, dismiss the old one.
-        if (minion->IsGuardianPet())
+        if (minion->IsGuardianPet() && !second)
         {
             if (Guardian* oldPet = GetGuardianPet())
             {
@@ -8231,7 +8233,7 @@ void Unit::SetMinion(Minion* minion, bool apply)
             }
         }
 
-        if (minion->HasUnitTypeMask(UNIT_MASK_CONTROLLABLE_GUARDIAN))
+        if (minion->HasUnitTypeMask(UNIT_MASK_CONTROLLABLE_GUARDIAN) && !second)
         {
             AddGuidValue(UNIT_FIELD_SUMMON, minion->GetGUID());
         }
@@ -8326,7 +8328,8 @@ void Unit::SetMinion(Minion* minion, bool apply)
                     }
                     ASSERT((*itr)->IsCreature());
 
-                    if (!(*itr)->HasUnitTypeMask(UNIT_MASK_CONTROLLABLE_GUARDIAN))
+                    if (!(*itr)->HasUnitTypeMask(UNIT_MASK_CONTROLLABLE_GUARDIAN) ||
+                        ((*itr)->IsPet() && (*itr)->ToPet()->IsSecond()))
                         continue;
 
                     if (AddGuidValue(UNIT_FIELD_SUMMON, (*itr)->GetGUID()))
@@ -8601,6 +8604,11 @@ void Unit::RemoveAllControlled(bool onDeath /*= false*/)
     // possessed pet and vehicle
     if (IsPlayer())
         ToPlayer()->StopCastingCharm();
+
+    // It leaves with the first pet, which must not happen inside the loop.
+    if (IsPlayer())
+        if (Pet* second = ToPlayer()->GetSecondPet())
+            ToPlayer()->RemovePet(second, PET_SAVE_AS_SECOND);
 
     for (auto it = m_Controlled.begin(); it != m_Controlled.end();)
     {
@@ -11066,7 +11074,8 @@ void Unit::Mount(uint32 mount, uint32 VehicleId, uint32 creatureEntry)
             Battleground* bg = ToPlayer()->GetBattleground();
             // don't unsummon pet in arena but SetFlag UNIT_FLAG_STUNNED to disable pet's interface
             if (bg && bg->isArena())
-                pet->SetUnitFlag(UNIT_FLAG_STUNNED);
+                for (Pet* out : player->GetPets())
+                    out->SetUnitFlag(UNIT_FLAG_STUNNED);
             else
                 player->UnsummonPetTemporaryIfAny();
         }
@@ -11130,12 +11139,12 @@ void Unit::Dismount()
     {
         sScriptMgr->AnticheatSetUnderACKmount(player);
 
-        if (Pet* pPet = player->GetPet())
+        for (Pet* pPet : player->GetPets())
         {
             if (pPet->HasUnitFlag(UNIT_FLAG_STUNNED) && !pPet->HasUnitState(UNIT_STATE_STUNNED))
                 pPet->RemoveUnitFlag(UNIT_FLAG_STUNNED);
         }
-        else
+        if (!player->GetPet())
             player->ResummonPetTemporaryUnSummonedIfAny();
 
         // xinef: if we have charmed npc, remove stun also
@@ -11907,6 +11916,11 @@ void Unit::SetSpeed(UnitMoveType mtype, float rate, bool forced)
 
             if (pet && pet->IsCreature() && !pet->IsInCombat() && pet->GetMotionMaster()->GetCurrentMovementGeneratorType() == FOLLOW_MOTION_TYPE)
                 pet->UpdateSpeed(mtype, forced);
+
+            if (Pet* second = ToPlayer()->GetSecondPet())
+                if (!second->IsInCombat() &&
+                    second->GetMotionMaster()->GetCurrentMovementGeneratorType() == FOLLOW_MOTION_TYPE)
+                    second->UpdateSpeed(mtype, forced);
 
             if (Unit* critter = ObjectAccessor::GetUnit(*this, GetCritterGUID()))
                 critter->UpdateSpeed(mtype, forced);
@@ -14308,10 +14322,12 @@ void Unit::AddPetAura(PetAura const* petSpell)
         return;
 
     m_petAuras.insert(petSpell);
-    if (Pet* pet = ToPlayer()->GetPet())
+    std::vector<Pet*> const pets = ToPlayer()->GetPets();
+    for (Pet* pet : pets)
         pet->CastPetAura(petSpell);
-    else if (Unit* charm = GetCharm())
-        charm->CastPetAura(petSpell);
+    if (pets.empty())
+        if (Unit* charm = GetCharm())
+            charm->CastPetAura(petSpell);
 }
 
 void Unit::RemovePetAura(PetAura const* petSpell)
@@ -14320,7 +14336,7 @@ void Unit::RemovePetAura(PetAura const* petSpell)
         return;
 
     m_petAuras.erase(petSpell);
-    if (Pet* pet = ToPlayer()->GetPet())
+    for (Pet* pet : ToPlayer()->GetPets())
         pet->RemoveAurasDueToSpell(petSpell->GetAura(pet->GetEntry()));
     if (Unit* charm = GetCharm())
         charm->RemoveAurasDueToSpell(petSpell->GetAura(charm->GetEntry()));
@@ -14791,9 +14807,9 @@ void Unit::Kill(Unit* killer, Unit* victim, bool durabilityLoss, WeaponAttackTyp
     // selection will get stuck on same target and break pet react state
     if (player)
     {
-        Pet* pet = player->GetPet();
-        if (pet && pet->IsAlive() && pet->isControlled())
-            pet->AI()->KilledUnit(victim);
+        for (Pet* pet : player->GetPets())
+            if (pet->IsAlive() && pet->isControlled())
+                pet->AI()->KilledUnit(victim);
     }
 
     // 10% durability loss on death

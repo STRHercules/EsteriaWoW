@@ -53,6 +53,7 @@ public:
     void setPetType(PetType type) { m_petType = type; }
     bool isControlled() const { return getPetType() == SUMMON_PET || getPetType() == HUNTER_PET; }
     bool isTemporarySummoned() const { return m_duration > 0ms; }
+    bool IsSecond() const { return m_second; }                // see Player::GetSecondPet
 
     bool IsPermanentPetFor(Player* owner) const;              // pet have tab in character windows and set UNIT_FIELD_PETNUMBER
 
@@ -154,6 +155,7 @@ protected:
     Milliseconds m_duration; // time until unsummon (used mostly for summoned guardians and not used for controlled pets)
     uint64  m_auraRaidUpdateMask;
     bool    m_loading;
+    bool    m_second = false;
     Milliseconds m_petRegenTimer; // xinef: used for focus regeneration
 
     std::unique_ptr<DeclinedName> m_declinedname;

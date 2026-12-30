@@ -335,7 +335,7 @@ void WorldSession::HandleMoveTeleportAck(WorldPacket& recvData)
     plMover->SetFallInformation(GameTime::GetGameTime().count(), dest.GetPositionZ());
 
     // xinef: teleport pets if they are not unsummoned
-    if (Pet* pet = plMover->GetPet())
+    for (Pet* pet : plMover->GetPets())
     {
         if (!pet->IsWithinDist3d(plMover, plMover->GetMap()->GetVisibilityRange() - 5.0f))
             pet->NearTeleportTo(plMover->GetPositionX(), plMover->GetPositionY(), plMover->GetPositionZ(), pet->GetOrientation());

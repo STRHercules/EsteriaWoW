@@ -275,6 +275,16 @@ struct CreatureTemplate
         return exotic || (type_flags & CREATURE_TYPE_FLAG_TAMEABLE_EXOTIC) == 0;
     }
 
+    // mod-esteria-pets gives the dragons, demons, undead etc. that can be tamed a pet family of its own. IsTameable
+    // stays beasts only: bots and the Beastmaster pick and convert pets with it.
+    [[nodiscard]] bool IsTameableKind() const
+    {
+        return family >= FIRST_ESTERIA_PET_FAMILY && type != CREATURE_TYPE_BEAST &&
+            (type_flags & CREATURE_TYPE_FLAG_TAMEABLE);
+    }
+
+    [[nodiscard]] bool CanBeTamedPet(bool exotic) const { return IsTameable(exotic) || IsTameableKind(); }
+
     [[nodiscard]] bool HasFlagsExtra (uint32 flag) const { return (flags_extra & flag) != 0; }
 
     void InitializeQueryData();

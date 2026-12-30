@@ -703,7 +703,7 @@ void InstanceScript::DoRemoveAurasDueToSpellOnPlayers(uint32 spell)
     instance->DoForAllPlayers([&](Player* player)
     {
         player->RemoveAurasDueToSpell(spell);
-        if (Pet* pet = player->GetPet())
+        for (Pet* pet : player->GetPets())
             pet->RemoveAurasDueToSpell(spell);
     });
 }

@@ -183,6 +183,9 @@ std::pair<PetStable::PetInfo const*, PetSaveMode> Pet::GetLoadPetInfo(PetStable 
         for (PetStable::PetInfo const& pet : stable.UnslottedPets)
             if (pet.PetNumber == petnumber)
                 return { &pet, PET_SAVE_NOT_IN_SLOT };
+
+        if (stable.SecondPet && stable.SecondPet->PetNumber == petnumber)
+            return { &stable.SecondPet.value(), PET_SAVE_AS_SECOND };
     }
     else if (current)
     {
@@ -202,12 +205,12 @@ std::pair<PetStable::PetInfo const*, PetSaveMode> Pet::GetLoadPetInfo(PetStable 
     }
     else
     {
-        // Any current or other non-stabled pet (for hunter "call pet")
+        // Current or dismissed hunter pet (for hunter "call pet"); a Hero can have dismissed demons as well
         if (stable.CurrentPet)
             return { &stable.CurrentPet.value(), PET_SAVE_AS_CURRENT };
 
-        if (!stable.UnslottedPets.empty())
-            return { &stable.UnslottedPets.front(), PET_SAVE_NOT_IN_SLOT };
+        if (PetStable::PetInfo const* pet = stable.GetUnslottedHunterPet())
+            return { pet, PET_SAVE_NOT_IN_SLOT };
     }
 
     return { nullptr, PET_SAVE_AS_DELETED };
@@ -234,8 +237,13 @@ bool Pet::LoadPetFromDB(Player* owner, uint32 petEntry, uint32 petnumber, bool c
         return false;
 
     // we are loading pet at that moment
-    if (owner->IsSpectator() || owner->GetPet() || !owner->IsInWorld() || !owner->FindMap())
+    m_second = slot == PET_SAVE_AS_SECOND;
+    if (owner->IsSpectator() || (m_second ? owner->GetSecondPet() : owner->GetPet()) || !owner->IsInWorld() ||
+        !owner->FindMap())
         return false;
+
+    if (m_second)
+        SetFollowAngle(-PET_FOLLOW_ANGLE);
 
     bool forceLoadFromDB = false;
     sScriptMgr->OnPlayerBeforeLoadPetFromDB(owner, petEntry, petnumber, current, forceLoadFromDB);
@@ -252,7 +260,7 @@ bool Pet::LoadPetFromDB(Player* owner, uint32 petEntry, uint32 petnumber, bool c
     if (petInfo->Type == HUNTER_PET)
     {
         CreatureTemplate const* creatureInfo = sObjectMgr->GetCreatureTemplate(petInfo->CreatureId);
-        if (!creatureInfo || !creatureInfo->IsTameable(owner->CanTameExoticPets()))
+        if (!creatureInfo || !creatureInfo->CanBeTamedPet(owner->CanTameExoticPets()))
             return false;
     }
 
@@ -410,14 +418,14 @@ bool Pet::LoadPetFromDB(Player* owner, uint32 petEntry, uint32 petnumber, bool c
     map->AddToMap(ToCreature(), true);
 
     //set last used pet number (for use in BG's)
-    if (owner->IsPlayer() && isControlled() && !isTemporarySummoned() && (getPetType() == SUMMON_PET || getPetType() == HUNTER_PET))
+    if (owner->IsPlayer() && isControlled() && !m_second && !isTemporarySummoned() && (getPetType() == SUMMON_PET || getPetType() == HUNTER_PET))
         owner->ToPlayer()->SetLastPetNumber(petInfo->PetNumber);
 
     owner->GetSession()->AddQueryHolderCallback(CharacterDatabase.DelayQueryHolder(std::make_shared<PetLoadQueryHolder>(ownerid, petInfo->PetNumber)))
         .AfterComplete([this, owner, session = owner->GetSession(), isTemporarySummon, current, lastSaveTime = petInfo->LastSaveTime, savedhealth = petInfo->Health, savedmana = petInfo->Mana, healthPct, fullMana]
         (SQLQueryHolderBase const& holder)
     {
-        if (session->GetPlayer() != owner || owner->GetPet() != this)
+        if (session->GetPlayer() != owner || (owner->GetPet() != this && owner->GetSecondPet() != this))
             return;
 
         // passing previous checks ensure that 'this' is still valid
@@ -530,7 +538,7 @@ void Pet::SavePetToDB(PetSaveMode mode)
     _SaveAuras(trans);
 
     // stable and not in slot saves
-    if (mode > PET_SAVE_AS_CURRENT)
+    if (mode > PET_SAVE_AS_CURRENT && mode != PET_SAVE_AS_SECOND)
         RemoveAllAuras();
 
     _SaveSpells(trans);
@@ -549,12 +557,13 @@ void Pet::SavePetToDB(PetSaveMode mode)
         trans->Append(stmt);
 
         // prevent existence another hunter pet in PET_SAVE_AS_CURRENT and PET_SAVE_NOT_IN_SLOT
-        if (getPetType() == HUNTER_PET && (mode == PET_SAVE_AS_CURRENT || mode > PET_SAVE_LAST_STABLE_SLOT))
+        if (getPetType() == HUNTER_PET && (mode == PET_SAVE_AS_CURRENT || mode == PET_SAVE_NOT_IN_SLOT))
         {
             stmt = CharacterDatabase.GetPreparedStatement(CHAR_DEL_CHAR_PET_BY_SLOT);
             stmt->SetData(0, ownerLowGUID);
-            stmt->SetData(1, uint8(PET_SAVE_AS_CURRENT));
-            stmt->SetData(2, uint8(PET_SAVE_LAST_STABLE_SLOT));
+            stmt->SetData(1, uint8(HUNTER_PET));
+            stmt->SetData(2, uint8(PET_SAVE_AS_CURRENT));
+            stmt->SetData(3, uint8(PET_SAVE_NOT_IN_SLOT));
             trans->Append(stmt);
         }
 
@@ -565,6 +574,8 @@ void Pet::SavePetToDB(PetSaveMode mode)
         {
             FillPetInfo(&owner->GetPetStable()->CurrentPet.value());
         }
+        else if (m_second && owner->GetPetStable()->SecondPet)
+            FillPetInfo(&owner->GetPetStable()->SecondPet.value());
 
         stmt = CharacterDatabase.GetPreparedStatement(CHAR_REP_CHAR_PET);
         stmt->SetData(0, m_charmInfo->GetPetNumber());
@@ -681,7 +692,7 @@ void Pet::Update(uint32 diff)
                     return;
                 }
 
-                if (isControlled())
+                if (isControlled() && !m_second)
                 {
                     if (owner->GetPetGUID() != GetGUID())
                     {
@@ -1004,7 +1015,7 @@ bool Pet::CreateBaseAtTamed(CreatureTemplate const* cinfo, Map* map, uint32 phas
     SetUInt32Value(UNIT_FIELD_PETNEXTLEVELEXP, uint32(sObjectMgr->GetXPForLevel(GetLevel() + 1)* sWorld->getRate(RATE_XP_PET_NEXT_LEVEL)));
     ReplaceAllNpcFlags(UNIT_NPC_FLAG_NONE);
 
-    if (cinfo->type == CREATURE_TYPE_BEAST)
+    if (cinfo->type == CREATURE_TYPE_BEAST || cinfo->IsTameableKind())
     {
         SetUInt32Value(UNIT_FIELD_BYTES_0, 0x02020100);
         SetSheath(SHEATH_STATE_MELEE);
@@ -2128,6 +2139,9 @@ void Pet::resetTalentsForAllPetsOf(Player* owner, Pet* onlinePet /*= nullptr*/)
     {
         petIds.insert(petStable->CurrentPet->PetNumber);
     }
+
+    if (petStable->SecondPet)
+        petIds.insert(petStable->SecondPet->PetNumber);
 
     for (Optional<PetStable::PetInfo> const& stabledPet : petStable->StabledPets)
     {

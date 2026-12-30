@@ -426,6 +426,9 @@ public:
                 // so with none the answer is yes.
                 if (!pet || !pet->GetCreatureTemplate())
                     return true;
+                // A tamed pet is a hunter's, whatever kind of creature it is.
+                if (pet->getPetType() == HUNTER_PET)
+                    return playerClass == CLASS_HUNTER;
                 uint32 const creatureType = pet->GetCreatureTemplate()->type;
                 switch (playerClass)
                 {
@@ -472,7 +475,9 @@ public:
         if (!guardian->IsPet())
             return;
 
-        petType = (cinfo->type == CREATURE_TYPE_BEAST) ? HUNTER_PET : SUMMON_PET;
+        // A pet that was tamed knows it, whatever kind of creature it is.
+        petType = cinfo->type == CREATURE_TYPE_BEAST || guardian->ToPet()->getPetType() == HUNTER_PET
+            ? HUNTER_PET : SUMMON_PET;
     }
 
     // Universal resources: every Hero keeps mana, rage AND energy pools alive

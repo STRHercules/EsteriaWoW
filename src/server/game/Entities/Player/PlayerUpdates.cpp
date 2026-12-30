@@ -2228,7 +2228,7 @@ inline void BeforeVisibilityDestroy(T* /*t*/, Player* /*p*/)
 template <>
 inline void BeforeVisibilityDestroy<Creature>(Creature* t, Player* p)
 {
-    if (p->GetPetGUID() == t->GetGUID() && t->IsPet())
+    if (t->IsPet() && (p->GetPetGUID() == t->GetGUID() || p->GetSecondPet() == t))
         ((Pet*) t)->Remove(PET_SAVE_NOT_IN_SLOT, true);
 }
 

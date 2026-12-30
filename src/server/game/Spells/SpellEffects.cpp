@@ -5291,7 +5291,9 @@ void Spell::EffectFeedPet(SpellEffIndex effIndex)
     player->DestroyItemCount(foodItem, count, true);
     /// @todo: fix crash when a spell has two effects, both pointed at the same item target
 
-    m_caster->CastCustomSpell(pet, m_spellInfo->Effects[effIndex].TriggerSpell, &benefit, nullptr, nullptr, true);
+    for (Pet* fed : player->GetPets())
+        if (fed->IsAlive())
+            m_caster->CastCustomSpell(fed, m_spellInfo->Effects[effIndex].TriggerSpell, &benefit, nullptr, nullptr, true);
 }
 
 void Spell::EffectDismissPet(SpellEffIndex effIndex)
@@ -5971,8 +5973,7 @@ void Spell::EffectResurrectPet(SpellEffIndex /*effIndex*/)
         return;
     }
 
-    Pet* pet = player->GetPet();
-    if (!pet)
+    if (!player->GetPet())
     {
         // Position passed to SummonPet is irrelevant with current implementation,
         // pet will be relocated without using these coords in Pet::LoadPetFromDB
@@ -5980,33 +5981,37 @@ void Spell::EffectResurrectPet(SpellEffIndex /*effIndex*/)
         return;
     }
 
-    /// @todo: Better to fail Hunter's "Revive Pet" at cast instead of here when casting ends
-    if (pet->IsAlive())
+    // Out and dead, or left dead when its corpse went away. A living first pet lets this cast through only then.
+    if (!player->GetSecondPet() && player->CanReviveSecondPet())
+        player->SummonSecondPet(damage);
+
+    for (Pet* pet : player->GetPets())
     {
-        return;
+        if (pet->IsAlive())
+            continue;
+
+        // Reposition the pet's corpse before reviving so as not to grab aggro
+        // We can use a different, more accurate version of GetClosePoint() since we have a pet
+        float x, y, z; // Will be used later to reposition the pet if we have one
+        player->GetClosePoint(x, y, z, pet->GetCombatReach(), PET_FOLLOW_DIST, pet->GetFollowAngle());
+        pet->NearTeleportTo(x, y, z, player->GetOrientation());
+        pet->Relocate(x, y, z, player->GetOrientation()); // This is needed so SaveStayPosition() will get the proper coords.
+        pet->ReplaceAllDynamicFlags(UNIT_DYNFLAG_NONE);
+        pet->RemoveUnitFlag(UNIT_FLAG_SKINNABLE);
+        pet->setDeathState(DeathState::Alive);
+        pet->ClearUnitState(uint32(UNIT_STATE_ALL_STATE & ~(UNIT_STATE_POSSESSED))); // xinef: just in case
+        pet->SetHealth(pet->CountPctFromMaxHealth(damage));
+        pet->SetDisplayId(pet->GetNativeDisplayId());
+
+        // xinef: restore movement
+        if (auto ci = pet->GetCharmInfo())
+        {
+            ci->SetIsAtStay(false);
+            ci->SetIsFollowing(false);
+        }
+
+        pet->SavePetToDB(pet->IsSecond() ? PET_SAVE_AS_SECOND : PET_SAVE_AS_CURRENT);
     }
-
-    // Reposition the pet's corpse before reviving so as not to grab aggro
-    // We can use a different, more accurate version of GetClosePoint() since we have a pet
-    float x, y, z; // Will be used later to reposition the pet if we have one
-    player->GetClosePoint(x, y, z, pet->GetCombatReach(), PET_FOLLOW_DIST, pet->GetFollowAngle());
-    pet->NearTeleportTo(x, y, z, player->GetOrientation());
-    pet->Relocate(x, y, z, player->GetOrientation()); // This is needed so SaveStayPosition() will get the proper coords.
-    pet->ReplaceAllDynamicFlags(UNIT_DYNFLAG_NONE);
-    pet->RemoveUnitFlag(UNIT_FLAG_SKINNABLE);
-    pet->setDeathState(DeathState::Alive);
-    pet->ClearUnitState(uint32(UNIT_STATE_ALL_STATE & ~(UNIT_STATE_POSSESSED))); // xinef: just in case
-    pet->SetHealth(pet->CountPctFromMaxHealth(damage));
-    pet->SetDisplayId(pet->GetNativeDisplayId());
-
-    // xinef: restore movement
-    if (auto ci = pet->GetCharmInfo())
-    {
-        ci->SetIsAtStay(false);
-        ci->SetIsFollowing(false);
-    }
-
-    pet->SavePetToDB(PET_SAVE_AS_CURRENT);
 }
 
 void Spell::EffectDestroyAllTotems(SpellEffIndex /*effIndex*/)

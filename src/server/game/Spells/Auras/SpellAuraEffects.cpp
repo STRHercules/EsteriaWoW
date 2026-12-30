@@ -3429,7 +3429,7 @@ void AuraEffect::HandleAuraModPetTalentsPoints(AuraApplication const* aurApp, ui
         return;
 
     // Recalculate pet talent points
-    if (Pet* pet = target->ToPlayer()->GetPet())
+    for (Pet* pet : target->ToPlayer()->GetPets())
         pet->InitTalentForLevel();
 }
 
@@ -5093,6 +5093,8 @@ void AuraEffect::HandleModDamageDone(AuraApplication const* aurApp, uint8 mode, 
 
         if (Guardian* pet = target->ToPlayer()->GetGuardianPet())
             pet->UpdateAttackPowerAndDamage();
+        if (Pet* second = target->ToPlayer()->GetSecondPet())
+            second->UpdateAttackPowerAndDamage();
     }
 }
 

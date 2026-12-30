@@ -2970,7 +2970,8 @@ enum CreatureFamily
     CREATURE_FAMILY_RHINO          = 43,
     CREATURE_FAMILY_WASP           = 44,
     CREATURE_FAMILY_CORE_HOUND     = 45,
-    CREATURE_FAMILY_SPIRIT_BEAST   = 46
+    CREATURE_FAMILY_SPIRIT_BEAST   = 46,
+    FIRST_ESTERIA_PET_FAMILY       = 60  // dragons, demons, undead etc. (mod-esteria-pets, creaturefamily_dbc)
 };
 
 enum CreatureTypeFlags

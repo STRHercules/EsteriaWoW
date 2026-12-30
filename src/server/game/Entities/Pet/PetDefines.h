@@ -43,7 +43,9 @@ enum PetSaveMode : int8
     PET_SAVE_AS_CURRENT         =  0,                        // in current slot (with player)
     PET_SAVE_FIRST_STABLE_SLOT  =  1,
     PET_SAVE_LAST_STABLE_SLOT   =  MAX_PET_STABLES,          // last in DB stable slot index (including), all higher have same meaning as PET_SAVE_NOT_IN_SLOT
-    PET_SAVE_NOT_IN_SLOT        =  100                       // for avoid conflict with stable size grow will use 100
+    PET_SAVE_NOT_IN_SLOT        =  100,                      // for avoid conflict with stable size grow will use 100
+    PET_SAVE_IN_ACCOUNT_BANK    =  101,                      // owner 0, account in account_pet (mod-esteria-pets)
+    PET_SAVE_AS_SECOND          =  102                       // out beside the current hunter pet, see Player::GetSecondPet
 };
 
 enum HappinessState
@@ -236,10 +238,31 @@ public:
     std::array<Optional<PetInfo>, MAX_PET_STABLES> StabledPets;     // PET_SAVE_FIRST_STABLE_SLOT - PET_SAVE_LAST_STABLE_SLOT
     uint32 MaxStabledPets = 0;
     std::vector<PetInfo> UnslottedPets;                             // PET_SAVE_NOT_IN_SLOT
+    Optional<PetInfo> SecondPet;                                    // PET_SAVE_AS_SECOND
 
+    // A Hero can have dismissed demons beside the hunter pet, so look through all of them.
     [[nodiscard]] PetInfo const* GetUnslottedHunterPet() const
     {
-        return UnslottedPets.size() == 1 && UnslottedPets[0].Type == HUNTER_PET ? &UnslottedPets[0] : nullptr;
+        for (PetInfo const& pet : UnslottedPets)
+            if (pet.Type == HUNTER_PET)
+                return &pet;
+
+        return nullptr;
+    }
+
+    Optional<PetInfo> TakeUnslotted(uint32 petNumber)
+    {
+        for (auto itr = UnslottedPets.begin(); itr != UnslottedPets.end(); ++itr)
+        {
+            if (itr->PetNumber != petNumber)
+                continue;
+
+            Optional<PetInfo> pet = std::move(*itr);
+            UnslottedPets.erase(itr);
+            return pet;
+        }
+
+        return std::nullopt;
     }
 };
 

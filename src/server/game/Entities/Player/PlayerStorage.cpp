@@ -7472,8 +7472,8 @@ void Player::SaveToDB(CharacterDatabaseTransaction trans, bool create, bool logo
         _SaveStats(trans);
 
     // save pet (hunter pet level and experience and all type pets health/mana).
-    if (Pet* pet = GetPet())
-        pet->SavePetToDB(PET_SAVE_AS_CURRENT);
+    for (Pet* pet : GetPets())
+        pet->SavePetToDB(pet->IsSecond() ? PET_SAVE_AS_SECOND : PET_SAVE_AS_CURRENT);
 }
 
 // flag data to be saved by UpdateAdditionalSaves a moment after an important change,
