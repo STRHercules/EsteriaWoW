@@ -1800,6 +1800,29 @@ def test_player_panel(h):
 
     h.rt.execute("ClasslessWildcard_API.state.comboPoints = 2; ClasslessWildcard_API.UpdateBarsVisibility()")
     h.check(bars["__shown"] is True and bars.docked is True, "combo points still show, docked under the panel")
+    h.rt.execute("""
+        local function frame(over)
+            local f = CreateFrame("Frame", nil, UIParent)
+            f.GetPoint = function() return "TOP", over end
+            return f
+        end
+        OLDPET = { PetFrame, EsteriaPet2Frame }
+        PetFrame = frame(PlayerFrame); EsteriaPet2Frame = frame(PetFrame)
+        PetFrame:Show(); EsteriaPet2Frame:Hide(); ClasslessWildcard_API.UpdateBarsVisibility()
+    """)
+    h.check(h.rt.eval("ClasslessWildcardBars.__point[2] == PetFrame"), "under the pet frame while a pet is out")
+    h.rt.execute("EsteriaPet2Frame:Show(); ClasslessWildcard_API.UpdateBarsVisibility()")
+    h.check(h.rt.eval("ClasslessWildcardBars.__point[2] == EsteriaPet2Frame"), "under the second pet's frame while two are")
+    h.rt.execute("""
+        OLDPARTY, PARTY = PartyMemberFrame1, true
+        PartyMemberFrame1 = { IsVisible = function() return PARTY end }
+        ClasslessWildcard_API.UpdateBarsVisibility(); BESIDE = ClasslessWildcardBars.__point[4]
+        PARTY = false; ClasslessWildcard_API.UpdateBarsVisibility(); PartyMemberFrame1 = OLDPARTY
+    """)
+    h.check(g.BESIDE == 88 and bars["__point"][4] == 0, "beside the party frames while there are any")
+    h.rt.execute('EsteriaPet2Frame.GetPoint = function() return "CENTER", UIParent end; ClasslessWildcard_API.UpdateBarsVisibility()')
+    h.check(h.rt.eval("ClasslessWildcardBars.__point[2] == PetFrame"), "but not after it once that was moved")
+    h.rt.execute("PetFrame, EsteriaPet2Frame = unpack(OLDPET, 1, 2); ClasslessWildcard_API.UpdateBarsVisibility()")
     h.rt.execute("ClasslessWildcardBars.dragging = nil; ClasslessWildcard_API.BarsDragStart()")
     h.check(bars.dragging is None, "and cannot be dragged off")
     h.rt.execute("ClasslessWildcard_API.state.comboPoints = 0; ClasslessWildcardBars.cpAt = nil")

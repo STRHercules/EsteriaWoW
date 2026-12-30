@@ -9,22 +9,30 @@
  *   ESTPET\tstore\t<id> -> the list again | err\t<reason>
  *   ESTPET\ttake\t<id>  -> the list again | err\t<reason>
  *   ESTPET\tpair\t<id>  -> the list again | err\t<reason>; takes it out as the second pet, beside the first
- *   ESTPET\torder\t<attack|follow|stay|passive|defensive|aggressive or nothing> -> order\t<its stance now>;
- *                          an order for the second pet alone
- *   ESTPET\tsheet\t<id> -> sheet\t<id>\t<spell,...> and genes\t... (PetGenes.cpp)
- * PetGenes.cpp and PetCodex.cpp add theirs; all of them arrive in HandleRequest.
+ *   ESTPET\tbox\t<id>   -> the list again | err\t<reason>; the pet goes into a Pet Crate
+ *   ESTPET\torder\t<attack|follow|stay>, for the second pet alone; it follows the pet bar as well
+ *   ESTPET\tsheet\t<id> -> sheet\t<id>\t<spell,...>, genes\t... (PetGenes.cpp) and history\t... (PetHistory.cpp)
+ *   open                 the player has cast Pet Bank: show the window
+ * PetBar.cpp, PetGenes.cpp, PetCodex.cpp and PetCrate.cpp add theirs; all of them arrive in HandleRequest.
+ *
+ * A boxed pet stays in those two tables, and pet_crate names the item it is in. So the pet exists once whatever happens
+ * to the item: a copy of a crate would be empty, and the pet of a lost one goes back to the account that last held it.
  */
 
 #include "Chat.h"
 #include "DBCStores.h"
 #include "DatabaseEnv.h"
 #include "EsteriaPets.h"
+#include "Item.h"
+#include "ItemIdentity.h"
 #include "ObjectMgr.h"
 #include "Pet.h"
 #include "PetBankRules.h"
 #include "PetRules.h"
 #include "Player.h"
 #include "ScriptMgr.h"
+#include "SpellScript.h"
+#include "SpellScriptLoader.h"
 #include "StringConvert.h"
 #include "Tokenize.h"
 #include "World.h"
@@ -35,6 +43,7 @@
 #include <map>
 #include <mutex>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 constexpr char PREFIX[] = "ESTPET\t";
@@ -68,14 +77,44 @@ namespace
         std::unordered_map<uint32, Progress> reached;   // pets out of the bank that have been in it
     };
 
-    // Loaded when an account first opens the bank and right from then on, since every change goes through here.
+    // Loaded at login and right from then on, since every change goes through here.
     // Requests run on the world thread but query callbacks can run on map threads, hence the lock.
     std::mutex lock;
     std::unordered_map<uint32, AccountPets> accounts;
+    std::unordered_set<uint32> bankOwners;  // accounts that have ever had a pet in the bank, of those that logged in
+
+    // For the ways an item changes hands without being saved, a won auction's mail for one; see OnItemSave.
+    constexpr char CRATES_FOLLOW_HOLDERS[] = "UPDATE account_pet p JOIN pet_crate c ON c.pet_id = p.pet_id "
+        "JOIN item_identity d ON d.id = c.crate JOIN item_instance i ON i.guid = d.item_guid "
+        "JOIN characters o ON o.guid = i.owner_guid SET p.account = o.account WHERE p.account <> o.account";
 
     void Error(Player* player, std::string const& reason)
     {
         Send(player, "err\t" + reason);
+    }
+
+    bool KnowsTame(Player const* player)
+    {
+        return std::any_of(PetRules::TAME.begin(), PetRules::TAME.end(),
+            [player](uint32 spell) { return player->HasSpell(spell); });
+    }
+
+    void UpdateBankSpell(Player* player, bool hasBanked)
+    {
+        bool const has = PetBankRules::HasBank(KnowsTame(player), hasBanked);
+        if (has && !player->HasSpell(PetRules::PET_BANK))
+            player->learnSpell(PetRules::PET_BANK);
+        else if (!has && player->HasSpell(PetRules::PET_BANK))
+            player->removeSpell(PetRules::PET_BANK, SPEC_MASK_ALL, false);
+    }
+
+    // The account has a pet in the bank now. The caller holds the lock.
+    void KeepBank(Player* player)
+    {
+        uint32 const account = player->GetSession()->GetAccountId();
+        if (bankOwners.insert(account).second)
+            CharacterDatabase.Execute("INSERT IGNORE INTO account_pet_bank (account) VALUES ({})", account);
+        UpdateBankSpell(player, true);
     }
 
     // Calls visit(pet, place) for each tamed pet this character has: A active or dismissed, P second, S in the stable.
@@ -173,22 +212,26 @@ namespace
         return pets;
     }
 
-    void LoadAndSendList(Player* player)
+    constexpr char SELECT_PETS[] =
+        "SELECT a.pet_id, a.level, a.experience, p.owner, p.entry, p.modelid, p.Reactstate, p.name, p.renamed, "
+        "p.curhealth, p.curmana, p.curhappiness, p.abdata, p.savetime, p.CreatedBySpell "
+        "FROM account_pet a JOIN character_pet p ON p.id = a.pet_id LEFT JOIN pet_crate c ON c.pet_id = a.pet_id "
+        "WHERE ";
+
+    void LoadAccount(Player* player, bool sendList)
     {
         WorldSession* session = player->GetSession();
         uint32 account = session->GetAccountId();
         session->GetQueryProcessor().AddCallback(CharacterDatabase.AsyncQuery(Acore::StringFormat(
-            "SELECT a.pet_id, a.level, a.experience, p.owner, p.entry, p.modelid, p.Reactstate, p.name, p.renamed, "
-            "p.curhealth, p.curmana, p.curhappiness, p.abdata, p.savetime, p.CreatedBySpell "
-            "FROM account_pet a JOIN character_pet p ON p.id = a.pet_id WHERE a.account = {}", account))
-            .WithCallback([session, account](QueryResult result)
+            "{} a.account = {} AND c.crate IS NULL", SELECT_PETS, account))
+            .WithCallback([session, account, sendList](QueryResult result)
             {
                 std::lock_guard<std::mutex> guard(lock);
                 // A second request may have been answered, and pets moved, while this one was waiting.
                 auto pets = accounts.find(account);
                 if (pets == accounts.end())
                     pets = accounts.emplace(account, ReadAccount(result)).first;
-                if (Player* player = session->GetPlayer())
+                if (Player* player = sendList ? session->GetPlayer() : nullptr)
                     SendList(player, pets->second);
             }));
     }
@@ -220,6 +263,8 @@ namespace
             Pet* pet = player->GetPet();
             if (pet && pet->GetCharmInfo()->GetPetNumber() != number)
                 return false;
+            if (pet)
+                EsteriaPets::SaveHistory(pet);
             player->RemovePet(pet, PET_SAVE_NOT_IN_SLOT); // saves it and moves it to the unslotted pets
             if (player->GetTemporaryUnsummonedPetNumber() == number)
                 player->SetTemporaryUnsummonedPetNumber(0);
@@ -229,7 +274,10 @@ namespace
         if (stable.SecondPet && stable.SecondPet->PetNumber == number)
         {
             if (Pet* pet = player->GetSecondPet())
+            {
+                EsteriaPets::SaveHistory(pet);
                 player->RemovePet(pet, PET_SAVE_AS_SECOND); // saves it
+            }
             info = std::move(stable.SecondPet);
             stable.SecondPet.reset();
         }
@@ -258,6 +306,7 @@ namespace
             number);
         CharacterDatabase.CommitTransaction(trans);
         pets.banked[number] = std::move(*info);
+        KeepBank(player);
         return true;
     }
 
@@ -284,6 +333,8 @@ namespace
         auto found = pets.banked.find(number);
         if (found == pets.banked.end())
             return "That pet is not in the bank.";
+        if (!KnowsTame(player))
+            return "You need to know a Tame ability to take a pet out.";
         // mod-classless-wildcard sends the beast of a Hero without it away within seconds, with no way to call it back.
         if (!player->HasSpell(CALL_PET))
             return "You need to know Call Pet to take a pet out.";
@@ -333,6 +384,29 @@ namespace
         return summoned ? nullptr : "Your pet is with you, but could not appear here. Use Call Pet.";
     }
 
+    char const* Box(Player* player, AccountPets& pets, uint32 number)
+    {
+        ItemPosCountVec dest;
+        if (player->CanStoreNewItem(NULL_BAG, NULL_SLOT, dest, ITEM_PET_CRATE, 1) != EQUIP_ERR_OK)
+            return "You need a free bag slot for the crate.";
+        if (!pets.banked.count(number) && !Store(player, pets, number))
+            return "That pet can't be boxed.";
+        Item* crate = player->StoreNewItem(dest, ITEM_PET_CRATE, true);
+        if (!crate)
+            return "That pet can't be boxed.";
+
+        // The item and the pet's move into it are saved together or not at all.
+        CharacterDatabaseTransaction trans = CharacterDatabase.BeginTransaction();
+        trans->Append("INSERT INTO pet_crate (pet_id, crate) VALUES ({}, {})", number,
+            sItemIdentityMgr->CreateForPetCrate(*crate, trans));
+        trans->Append(EsteriaPets::EnsureHistorySql(player, number));
+        player->SaveInventoryAndGoldToDB(trans);
+        CharacterDatabase.CommitTransaction(trans);
+        pets.banked.erase(number);
+        player->SendNewItem(crate, 1, true, false);
+        return nullptr;
+    }
+
     void SendSheet(Player* player, AccountPets const& pets, uint32 number)
     {
         auto banked = pets.banked.find(number);
@@ -347,6 +421,7 @@ namespace
         WorldSession* session = player->GetSession();
         EsteriaPets::DescribeCreature(player, creature);
         EsteriaPets::SendGenes(player, number);
+        EsteriaPets::SendHistory(player, number);
         session->GetQueryProcessor().AddCallback(CharacterDatabase.AsyncQuery(Acore::StringFormat(
             "SELECT spell FROM pet_spell WHERE guid = {} AND active <> {} ORDER BY spell", number, uint32(ACT_PASSIVE)))
             .WithCallback([session, number](QueryResult result)
@@ -363,28 +438,17 @@ namespace
             }));
     }
 
-    // The pet bar is the first pet's, so the second has its own buttons and /pet2.
+    // /pet2, for macros that send the two pets different ways. The pet bar orders both, see HandlePetAction.
     void Order(Player* player, std::string_view order)
     {
-        static std::unordered_map<std::string_view, std::pair<ActiveStates, uint32>> const orders =
+        static std::unordered_map<std::string_view, uint32> const orders =
         {
-            { "attack",     { ACT_COMMAND,  COMMAND_ATTACK } },
-            { "follow",     { ACT_COMMAND,  COMMAND_FOLLOW } },
-            { "stay",       { ACT_COMMAND,  COMMAND_STAY } },
-            { "passive",    { ACT_REACTION, REACT_PASSIVE } },
-            { "defensive",  { ACT_REACTION, REACT_DEFENSIVE } },
-            { "aggressive", { ACT_REACTION, REACT_AGGRESSIVE } }
+            { "attack", COMMAND_ATTACK }, { "follow", COMMAND_FOLLOW }, { "stay", COMMAND_STAY }
         };
         Pet* pet = player->GetSecondPet();
-        if (!pet)
-            return;
-        if (auto found = orders.find(order); found != orders.end() && pet->IsAlive())
-        {
-            auto const [flag, action] = found->second;
-            player->GetSession()->HandlePetActionHelper(pet, pet->GetGUID(), action, flag, player->GetTarget());
-        }
-        Send(player, pet->HasReactState(REACT_PASSIVE) ? "order\tpassive" :
-            pet->HasReactState(REACT_AGGRESSIVE) ? "order\taggressive" : "order\tdefensive");
+        if (auto found = orders.find(order); found != orders.end() && pet && pet->IsAlive())
+            player->GetSession()->HandlePetActionHelper(pet, pet->GetGUID(), found->second, ACT_COMMAND,
+                player->GetTarget());
     }
 
     void HandleRequest(Player* player, std::string_view body)
@@ -394,7 +458,7 @@ namespace
             return;
         uint32 number = args.size() > 1 ? Acore::StringTo<uint32>(args[1]).value_or(0) : 0;
 
-        if (EsteriaPets::HandleCodexRequest(player, args))
+        if (EsteriaPets::HandleCodexRequest(player, args) || EsteriaPets::HandleBarRequest(player, args))
             return;
         if (args[0] == "train")
             return EsteriaPets::Train(player, number, args.size() > 2 ?
@@ -404,17 +468,25 @@ namespace
 
         if (args[0] == "order")
             return Order(player, args.size() > 1 ? args[1] : "");
+        if (args[0] == "crate")
+            return EsteriaPets::SendCrate(player, number);
 
         std::lock_guard<std::mutex> guard(lock);
         auto pets = accounts.find(player->GetSession()->GetAccountId());
         if (pets == accounts.end())
-            return LoadAndSendList(player);
+            return LoadAccount(player, true);
         if (args[0] == "sheet")
             return SendSheet(player, pets->second, number);
-        if (args[0] == "store" || args[0] == "take" || args[0] == "pair")
+        if (args[0] == "store" || args[0] == "take" || args[0] == "pair" || args[0] == "box")
         {
             char const* refusal = Refusal(player);
-            if (!refusal && args[0] != "store")
+            // A dead first pet put away leaves the living second one out.
+            if (Pet* pet = player->GetPet(); !refusal && (args[0] == "store" || args[0] == "box") && pet &&
+                pet->GetCharmInfo()->GetPetNumber() == number)
+                player->PromoteSecondPet();
+            if (!refusal && args[0] == "box")
+                refusal = Box(player, pets->second, number);
+            else if (!refusal && args[0] != "store")
                 refusal = Take(player, pets->second, number, args[0] == "pair");
             else if (!refusal && !Store(player, pets->second, number))
                 refusal = "That pet can't be stored.";
@@ -425,11 +497,143 @@ namespace
     }
 }
 
+uint32 EsteriaPets::TameIntoBank(Player* player, Creature* creature, uint32 spell)
+{
+    Pet* pet = player->CreateTamedPetFrom(creature, spell, true);
+    if (!pet)
+        return 0;
+    creature->DespawnOrUnsummon();
+    pet->SetOwnerGUID(player->GetGUID()); // or it isn't saved
+    pet->InitTalentForLevel();
+    PetInfo info;
+    pet->FillPetInfo(&info);
+    uint32 const account = player->GetSession()->GetAccountId();
+
+    // Saved with the player as owner first: OnStartup finishes the move should the server stop in between.
+    pet->SavePetToDB(PET_SAVE_IN_ACCOUNT_BANK);
+    CharacterDatabaseTransaction trans = CharacterDatabase.BeginTransaction();
+    trans->Append("REPLACE INTO account_pet (pet_id, account, level, experience) VALUES ({}, {}, {}, {})",
+        info.PetNumber, account, info.Level, info.Experience);
+    trans->Append("UPDATE character_pet SET owner = 0 WHERE id = {}", info.PetNumber);
+    CharacterDatabase.CommitTransaction(trans);
+    pet->CleanupsBeforeDelete();
+    delete pet;
+
+    uint32 const number = info.PetNumber;
+    std::lock_guard<std::mutex> guard(lock);
+    if (auto pets = accounts.find(account); pets != accounts.end())
+        pets->second.banked[number] = std::move(info);
+    KeepBank(player);
+    return number;
+}
+
+void EsteriaPets::Unbox(Player* player, Item* crate)
+{
+    if (char const* refusal = Refusal(player))
+        return ChatHandler(player->GetSession()).SendNotification(refusal);
+    WorldSession* session = player->GetSession();
+    uint32 const id = crate->GetIdentityId();
+    session->GetQueryProcessor().AddCallback(CharacterDatabase.AsyncQuery(Acore::StringFormat("{} c.crate = {}",
+        SELECT_PETS, id)).WithCallback([session, id, guid = crate->GetGUID()](QueryResult result)
+        {
+            // The crate may have gone elsewhere while the answer was on its way.
+            Player* player = session->GetPlayer();
+            Item* crate = player ? player->GetItemByGuid(guid) : nullptr;
+            if (!crate || crate->GetEntry() != ITEM_PET_CRATE || crate->GetIdentityId() != id)
+                return;
+            // Emptied behind the trade window, the other side would pay for nothing. IsInTrade is only set on accept.
+            if (TradeData* trade = player->GetTradeData(); trade && trade->HasItem(guid))
+                return ChatHandler(session).SendNotification("Take the crate out of the trade first.");
+
+            std::lock_guard<std::mutex> guard(lock);
+            uint32 const account = session->GetAccountId();
+            AccountPets inside = ReadAccount(result);
+            CharacterDatabaseTransaction trans = CharacterDatabase.BeginTransaction();
+            for (auto const& [number, pet] : inside.banked)
+            {
+                trans->Append("DELETE FROM pet_crate WHERE pet_id = {} AND crate = {}", number, id);
+                trans->Append("UPDATE account_pet SET account = {} WHERE pet_id = {}", account, number);
+                trans->Append("UPDATE pet_history SET owners = owners + (keeper <> {}), keeper = {} WHERE pet_id = {}",
+                    account, account, number);
+            }
+            player->DestroyItem(crate->GetBagSlot(), crate->GetSlot(), true);
+            player->SaveInventoryAndGoldToDB(trans);
+            CharacterDatabase.CommitTransaction(trans);
+
+            if (inside.banked.empty())
+                return ChatHandler(session).SendSysMessage("The crate was empty.");
+            auto pets = accounts.find(account);
+            for (auto& [number, pet] : inside.banked)
+            {
+                ChatHandler(session).PSendSysMessage("{} is yours now and waits in your Pet Bank.", pet.Name);
+                if (pets != accounts.end())
+                    pets->second.banked[number] = std::move(pet);
+            }
+            KeepBank(player);
+            if (pets != accounts.end())
+                SendList(player, pets->second);
+        }));
+}
+
+// 930293: Pet Bank.
+class spell_esteria_pet_bank : public SpellScript
+{
+    PrepareSpellScript(spell_esteria_pet_bank);
+
+    void Open()
+    {
+        if (Player* player = GetCaster()->ToPlayer())
+            Send(player, "open");
+    }
+
+    void Register() override
+    {
+        AfterCast += SpellCastFn(spell_esteria_pet_bank::Open);
+    }
+};
+
 class esteria_pet_bank_playerscript : public PlayerScript
 {
 public:
     esteria_pet_bank_playerscript() : PlayerScript("esteria_pet_bank_playerscript",
-        { PLAYERHOOK_CAN_PLAYER_USE_PRIVATE_CHAT, PLAYERHOOK_ON_DELETE }) { }
+        { PLAYERHOOK_CAN_PLAYER_USE_PRIVATE_CHAT, PLAYERHOOK_ON_DELETE, PLAYERHOOK_ON_LOGIN,
+          PLAYERHOOK_ON_LEARN_SPELL, PLAYERHOOK_ON_FORGOT_SPELL }) { }
+
+    void OnPlayerLogin(Player* player) override
+    {
+        WorldSession* session = player->GetSession();
+        if (session->IsBot())
+            return;
+        uint32 const account = session->GetAccountId();
+        {
+            std::lock_guard<std::mutex> guard(lock);
+            accounts.erase(account);
+        }
+        LoadAccount(player, false);
+        session->GetQueryProcessor().AddCallback(CharacterDatabase.AsyncQuery(Acore::StringFormat(
+            "SELECT 1 FROM account_pet_bank WHERE account = {}", account))
+            .WithCallback([session, account](QueryResult result)
+            {
+                std::lock_guard<std::mutex> guard(lock);
+                if (result)
+                    bankOwners.insert(account);
+                if (Player* player = session->GetPlayer())
+                    UpdateBankSpell(player, bankOwners.count(account));
+            }));
+    }
+
+    void OnPlayerLearnSpell(Player* player, uint32 spell) override { TameChanged(player, spell); }
+
+    void OnPlayerForgotSpell(Player* player, uint32 spell) override { TameChanged(player, spell); }
+
+    // Not while loading: OnPlayerLogin looks then.
+    static void TameChanged(Player* player, uint32 spell)
+    {
+        if (!PetRules::IsTame(spell) || !player->IsInWorld() || player->GetSession()->IsBot())
+            return;
+        std::lock_guard<std::mutex> guard(lock);
+        UpdateBankSpell(player, bankOwners.count(player->GetSession()->GetAccountId()));
+    }
 
     bool OnPlayerCanUseChat(Player* player, uint32 type, uint32 language, std::string& msg, Player* receiver) override
     {
@@ -455,6 +659,9 @@ public:
             uint32(HUNTER_PET));
         trans->Append("UPDATE character_pet SET owner = 0, slot = {} WHERE owner = {} AND PetType = {}",
             uint32(PET_SAVE_IN_ACCOUNT_BANK), guid.GetCounter(), uint32(HUNTER_PET));
+        trans->Append("INSERT IGNORE INTO account_pet_bank (account) "
+            "SELECT account FROM account_pet WHERE account = {} LIMIT 1", accountId);
+        trans->Append("{} AND i.owner_guid = {}", CRATES_FOLLOW_HOLDERS, guid.GetCounter());
         CharacterDatabase.DirectCommitTransaction(trans);
         accounts.erase(accountId); // read again when the bank is next opened
     }
@@ -465,16 +672,35 @@ class esteria_pet_bank_worldscript : public WorldScript
 public:
     esteria_pet_bank_worldscript() : WorldScript("esteria_pet_bank_worldscript", { WORLDHOOK_ON_STARTUP }) { }
 
-    // Pet ids restart at the highest one in use, so a released pet's row must not wait for the next pet with its id.
     void OnStartup() override
     {
+        // Pet ids restart at the highest one in use, so a released pet's rows must not wait for the next one
         CharacterDatabase.DirectExecute(
             "DELETE a FROM account_pet a LEFT JOIN character_pet p ON p.id = a.pet_id WHERE p.id IS NULL");
+        CharacterDatabase.DirectExecute(
+            "DELETE c FROM pet_crate c LEFT JOIN character_pet p ON p.id = c.pet_id WHERE p.id IS NULL");
+
+        // Tamed into the bank just as the server stopped, see TameIntoBank.
+        CharacterDatabase.DirectExecute("INSERT IGNORE INTO account_pet (pet_id, account, level, experience) "
+            "SELECT p.id, o.account, p.level, p.exp FROM character_pet p JOIN characters o ON o.guid = p.owner "
+            "WHERE p.slot = {}", uint32(PET_SAVE_IN_ACCOUNT_BANK));
+        CharacterDatabase.DirectExecute("UPDATE character_pet p JOIN account_pet a ON a.pet_id = p.id SET p.owner = 0 "
+            "WHERE p.slot = {}", uint32(PET_SAVE_IN_ACCOUNT_BANK));
+
+        // A crate that no longer exists anywhere (its character was deleted, its mail ran out, its guild disbanded)
+        // gives its pet back to the account that last held it. Items in mod-improved-bank have no item_instance row.
+        CharacterDatabase.DirectExecute(CRATES_FOLLOW_HOLDERS);
+        CharacterDatabase.DirectExecute("DELETE c FROM pet_crate c "
+            "LEFT JOIN item_identity i ON i.id = c.crate AND i.item_guid IS NOT NULL "
+            "LEFT JOIN mod_improved_bank b ON b.identityId = c.crate WHERE i.id IS NULL AND b.identityId IS NULL");
+        CharacterDatabase.DirectExecute(
+            "INSERT IGNORE INTO account_pet_bank (account) SELECT DISTINCT account FROM account_pet");
     }
 };
 
 void AddSC_esteria_pet_bank()
 {
+    RegisterSpellScript(spell_esteria_pet_bank);
     new esteria_pet_bank_playerscript();
     new esteria_pet_bank_worldscript();
 }

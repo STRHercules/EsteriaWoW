@@ -423,7 +423,8 @@ void Player::Update(uint32 p_time)
         // GetMap()->GetVisibilityDistance()) && (GetCharmGUID() &&
         // (pet->GetGUID()
         // != GetCharmGUID())))
-        RemovePet(pet, PET_SAVE_NOT_IN_SLOT, true);
+        if (!PromoteSecondPet())
+            RemovePet(pet, PET_SAVE_NOT_IN_SLOT, true);
 
     // pussywizard:
     if (m_hostileReferenceCheckTimer <= p_time)

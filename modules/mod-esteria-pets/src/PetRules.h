@@ -78,6 +78,12 @@ namespace PetRules
     constexpr std::array<std::uint32_t, KINDS> TAME{ 1515, 930200, 930210, 930220, 930230, 930240, 930250 };
     constexpr std::uint32_t BEAST_LORE = 1462;
     constexpr std::uint32_t BONUS_SPELLS[]{ 930290, 930291 };   // three stats each, in the order above
+    constexpr std::uint32_t PET_BANK = 930293;
+
+    constexpr bool IsTame(std::uint32_t spell)
+    {
+        return std::find(TAME.begin(), TAME.end(), spell) != TAME.end();
+    }
 
     constexpr Kind KindOfFamily(std::uint32_t family)
     {

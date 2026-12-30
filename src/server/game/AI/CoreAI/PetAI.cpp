@@ -27,6 +27,7 @@
 #include "SpellAuraEffects.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
+#include "SpellMgr.h"
 #include "Util.h"
 
 int32 PetAI::Permissible(Creature const* creature)
@@ -686,6 +687,21 @@ void PetAI::MovementInform(uint32 moveType, uint32 data)
     }
 }
 
+// Esteria: with their pets out, players can tame another creature, which their pets must not kill meanwhile.
+static bool IsBeingTamedBy(Unit const* target, Unit const* owner)
+{
+    if (!owner || owner->GetGuidValue(UNIT_FIELD_CHANNEL_OBJECT) != target->GetGUID())
+        return false;
+
+    SpellInfo const* channel = sSpellMgr->GetSpellInfo(owner->GetUInt32Value(UNIT_CHANNEL_SPELL));
+    if (channel)
+        for (SpellEffectInfo const& effect : channel->Effects)
+            if (SpellInfo const* triggered = effect.TriggerSpell ? sSpellMgr->GetSpellInfo(effect.TriggerSpell) : nullptr)
+                if (triggered->HasEffect(SPELL_EFFECT_TAMECREATURE))
+                    return true;
+    return false;
+}
+
 bool PetAI::CanAttack(Unit* target, SpellInfo const* spellInfo)
 {
     // Evaluates wether a pet can attack a specific target based on CommandState, ReactState and other flags
@@ -721,6 +737,9 @@ bool PetAI::CanAttack(Unit* target, SpellInfo const* spellInfo)
 
     // Passive - passive pets can attack if told to
     if (me->HasReactState(REACT_PASSIVE))
+        return me->GetCharmInfo()->IsCommandAttack();
+
+    if (IsBeingTamedBy(target, me->GetOwner()))
         return me->GetCharmInfo()->IsCommandAttack();
 
     // CC - mobs under crowd control can be attacked if owner commanded

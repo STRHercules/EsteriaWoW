@@ -2,9 +2,10 @@
 client's tables.
 
   python tools/build_pets.py sql      # writes data/sql/db-world/esteria_pet_*.sql and the addon's codex_data.lua
+  python tools/build_pets.py crates   # writes only the Pet Bank and Pet Crate part, esteria_pet_zz_crates.sql
   python tools/build_pets.py plan     # builds the client's rows in memory and says what install would add
-  python tools/build_pets.py install  # WoW closed: a registry overlay revision with the spells, and
-                                      # Patch-<34 Z>EsteriaPets.MPQ with the pet families and the achievements
+  python tools/build_pets.py install  # WoW closed: a registry overlay revision with the spells and the crate item, and
+                                      # Patch-<34 Z>EsteriaPets.MPQ with the pet families, the achievements and its icon
 
 Needs ESTERIA_CLIENT, like the other modules' tools. Reads the live world database unless ESTERIA_PETS_DB names another
 as container/database. Which looks can be tamed is LOOKS below, picked by hand; everything else follows from it.
@@ -32,6 +33,8 @@ HERE = Path(__file__).resolve().parent
 MODULES = HERE.parents[1]
 for tool in ('mod-seamless-ocean', 'mod-battlemon', 'mod-esteria-skate'):
     sys.path.insert(0, str(MODULES / tool / 'tools'))
+sys.path += [str(MODULES / 'mod-seasonpass/tools'), str(MODULES.parent / 'tools')]
+import dream_path as dp  # noqa: E402
 import make_ship_registry as registry_tool  # noqa: E402
 import make_test_map as m  # noqa: E402
 import stage_skate as skate  # noqa: E402  (reads the achievement tables the client uses today)
@@ -59,7 +62,11 @@ PLURAL = {'Dragon': 'dragon', 'Dragonkin': 'dragonkin', 'Elemental': 'elemental'
           'Demon': 'demon', 'Mechanical': 'machine'}
 BONUSES = 930290, 930291        # the hidden passives behind individual values and training; the client never sees them
 SHARED_POWER, SHARED_PERCENT = 930292, 55     # on both pets while two are out: each deals and withstands this much
+PET_BANK, UNBOX = 930293, 930294
 FIRST, LAST = 930200, 930299
+CRATE = 3450300                 # keep in step with ITEM_PET_CRATE in the core's PetDefines.h; also its display's id
+CRATE_ART = {CRATE: HERE / 'art/pet-crate.webp'}
+ITEM_MISC, PET_ITEM = 15, 2         # item class and subclass
 
 FERAL, MEAT_FISH, ANYTHING = 1, 3, 63
 # family id: name, kind, donor family (abilities, talent tree, talents), icon, food, scale at level 1 and 60
@@ -127,9 +134,9 @@ MILESTONES = [
 ]
 
 # Spell.dbc 3.3.5 field indices
-ATTR, TARGET_TYPE, DURATION, RANGE, EQUIPPED_CLASS = 4, 17, 40, 46, 68
+ATTR, TARGETS, TARGET_TYPE, CAST_TIME, COOLDOWN, DURATION, RANGE, EQUIPPED_CLASS = 4, 16, 17, 28, 29, 40, 46, 68
 EFFECT, DIE, BASE_POINTS, TARGET_A, AURA, MISC, TRIGGER = 71, 74, 80, 86, 95, 110, 116
-ICON, NAME, RANK, DESCRIPTION, TOOLTIP, SCHOOL = 133, 136, 153, 170, 187, 225
+VISUAL, ICON, NAME, RANK, DESCRIPTION, TOOLTIP, FAMILY, SCHOOL = 131, 133, 136, 153, 170, 187, 208, 225
 
 
 # ------------------------------------------------------------------------------------------------------ reading
@@ -278,6 +285,28 @@ def zones(entries: set[int]) -> dict[int, collections.Counter]:
 def spell_icons() -> dict[str, int]:
     table = m.server_dbc('SpellIcon')   # stock icons only, so the client's ids are the same
     return {table.text(r[1]).split('\\')[-1].lower(): r[0] for r in table.rows}
+
+
+def bank_rows(db: lib.Dbc, donors: lib.Dbc) -> list[list[int]]:
+    """Pet Bank and what using a Pet Crate casts. Scripts do the work; these are the cast itself."""
+    rows = []
+    for donor, spell, name, text, cooldown, visual in (
+            (62757, PET_BANK, 'Pet Bank',       # Call Stabled Pet, with the motions of Dismiss Pet
+             'Opens your Pet Bank: every pet of your account, wherever you are.', 25000, 3402),
+            (3365, UNBOX, 'Unbox Pet', 'Opens the crate. The pet inside is yours from then on and moves into your Pet '
+             'Bank with everything it has learned and done.', 0, 180)):    # Opening
+        row = list(donors.get(donor))
+        row[0], row[ATTR] = spell, (row[ATTR] | 0x10000000) & ~0x80     # out of combat; shown in the spell book
+        row[TARGETS] = 0                                                # Opening needs a chest to click on
+        row[CAST_TIME], row[COOLDOWN], row[COOLDOWN + 1], row[DURATION], row[RANGE] = 5, cooldown, 0, 0, 1   # 2 seconds
+        for field in (EFFECT, DIE, BASE_POINTS, TARGET_A, AURA, MISC, TRIGGER):
+            row[field:field + 3] = 0, 0, 0
+        row[EFFECT], row[TARGET_A], row[VISUAL] = 3, 1, visual          # a dummy on the caster
+        row[FAMILY:FAMILY + 4] = 0, 0, 0, 0
+        for field, value in ((NAME, name), (RANK, ''), (DESCRIPTION, text), (TOOLTIP, '')):
+            lib.set_loc(db, row, field, value, MASK)
+        rows.append(row)
+    return rows
 
 
 def spell_rows(db: lib.Dbc, donors: lib.Dbc, icons: dict[str, int], server: bool) -> list[list[int]]:
@@ -429,6 +458,32 @@ UPDATE `creature_template` SET `family` = 0 WHERE `family` BETWEEN {min(FAMILIES
     return ''.join(out)
 
 
+def crates_sql() -> str:
+    spells = m.server_dbc('Spell')
+    cols = m.db_columns('spell_dbc')
+    out = ['-- The Pet Bank ability and Pet Crates (generated by tools/build_pets.py crates). World DB. After '
+           'esteria_pet_kinds.sql,\n-- which clears the script names of all our spells.\n']
+    out += [m.insert_sql('spell_dbc', cols, spells, row) for row in bank_rows(spells, spells)]
+    out.append(f"""
+DELETE FROM `spell_script_names` WHERE `spell_id` IN ({PET_BANK}, {UNBOX}) OR `ScriptName` = 'spell_esteria_feed_pet';
+INSERT INTO `spell_script_names` (`spell_id`, `ScriptName`) VALUES
+({PET_BANK}, 'spell_esteria_pet_bank'),
+({UNBOX}, 'spell_esteria_unbox_pet'),
+(6991, 'spell_esteria_feed_pet');
+
+-- Flag 32: nobody deletes a pet by dropping its crate. No price: the auction house bot and vendors leave it alone.
+DELETE FROM `item_template` WHERE `entry` = {CRATE};
+INSERT INTO `item_template` (`entry`, `class`, `subclass`, `name`, `displayid`, `Quality`, `Flags`, `InventoryType`,
+`ItemLevel`, `stackable`, `maxcount`, `bonding`, `BuyPrice`, `SellPrice`, `spellid_1`, `spelltrigger_1`,
+`spellcharges_1`, `Material`, `description`) VALUES
+({CRATE}, {ITEM_MISC}, {PET_ITEM}, 'Pet Crate', {CRATE}, 4, 32, 0, 1, 1, 0, 0, 0, 0, {UNBOX}, 0, 0, 2, '');
+DELETE FROM `itemdisplayinfo_dbc` WHERE `ID` = {CRATE};
+INSERT INTO `itemdisplayinfo_dbc` (`ID`, `InventoryIcon_1`) VALUES
+({CRATE}, 'EsteriaCrate-{CRATE}');
+""")
+    return ''.join(out)
+
+
 def codex_sql(species: dict[int, list[Creature]]) -> str:
     icons = spell_icons()
     rows = [f'({c.entry}, {s})' for s, members in species.items() for c in members]
@@ -533,9 +588,12 @@ def build_client():
     taken = [i for i in base.ids() if FIRST <= i <= LAST] + [i for i in families.ids() if i in FAMILIES]
     if taken:
         raise SystemExit(f'the client already uses {taken}')
-    spells = spell_rows(table, base, spell_icons(), False)
+    spells = spell_rows(table, base, spell_icons(), False) + bank_rows(table, base)
     table.rows.extend(spells)
-    blobs = {'spell.dbc': table.to_bytes()}
+    items = lib.Dbc((registry / 'item.dbc').read_bytes())
+    items.rows = [r for r in items.rows if r[0] != CRATE] + [[CRATE, ITEM_MISC, PET_ITEM, MINUS_ONE, 2, CRATE, 0, 0]]
+    blobs = {'spell.dbc': table.to_bytes(), 'item.dbc': items.to_bytes(),
+             'itemdisplayinfo.dbc': dp.patch_displays(registry, CRATE_ART)}
     assert all(lib.Dbc(blobs['spell.dbc']).get(r[0]) for r in spells), 'read-back failed'
 
     skate.ARCHIVE = ARCHIVE         # leaves an earlier one of ours out of the search
@@ -546,7 +604,8 @@ def build_client():
                for name, rows in ours.items()}
     families.rows.extend(family_rows(families))
     archive['DBFilesClient\\CreatureFamily.dbc'] = families.to_bytes()
-    revision = 'pets-' + hashlib.sha256(blobs['spell.dbc']).hexdigest()[:12]
+    archive.update(dp.icon_files(CRATE_ART))
+    revision = 'pets-' + hashlib.sha256(b''.join(blobs.values())).hexdigest()[:12]
     print(f'registry {registry.name} -> {revision}: {len(spells)} spells; {ARCHIVE}: {len(FAMILIES)} pet families, '
           f'{len(MILESTONES)} achievements')
     return registry, config, blobs, archive, revision
@@ -579,8 +638,12 @@ def install(registry, config, blobs, archive, revision) -> None:
 
 
 def main() -> None:
-    if len(sys.argv) != 2 or sys.argv[1] not in ('sql', 'plan', 'install'):
+    if len(sys.argv) != 2 or sys.argv[1] not in ('sql', 'crates', 'plan', 'install'):
         raise SystemExit(__doc__)
+    if sys.argv[1] in ('sql', 'crates'):
+        (SQL / 'esteria_pet_zz_crates.sql').write_text(crates_sql(), encoding='utf-8', newline='\n')
+    if sys.argv[1] == 'crates':
+        return
     if sys.argv[1] == 'sql':
         return write_files()
     built = build_client()

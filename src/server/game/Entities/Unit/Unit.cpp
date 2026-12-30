@@ -14372,7 +14372,7 @@ bool Unit::IsPetAura(Aura const* aura)
     return false;
 }
 
-Pet* Unit::CreateTamedPetFrom(Creature* creatureTarget, uint32 spell_id)
+Pet* Unit::CreateTamedPetFrom(Creature* creatureTarget, uint32 spell_id, bool forBank)
 {
     if (!IsPlayer())
         return nullptr;
@@ -14387,7 +14387,7 @@ Pet* Unit::CreateTamedPetFrom(Creature* creatureTarget, uint32 spell_id)
 
     uint8 level = creatureTarget->GetLevel() + 5 < GetLevel() ? (GetLevel() - 5) : creatureTarget->GetLevel();
 
-    if (!InitTamedPet(pet, level, spell_id))
+    if (!InitTamedPet(pet, level, spell_id, forBank))
     {
         delete pet;
         return nullptr;
@@ -14416,11 +14416,11 @@ Pet* Unit::CreateTamedPetFrom(uint32 creatureEntry, uint32 spell_id)
     return pet;
 }
 
-bool Unit::InitTamedPet(Pet* pet, uint8 level, uint32 spell_id)
+bool Unit::InitTamedPet(Pet* pet, uint8 level, uint32 spell_id, bool forBank)
 {
     Player* player = ToPlayer();
     PetStable& petStable = player->GetOrInitPetStable();
-    if (petStable.CurrentPet || petStable.GetUnslottedHunterPet())
+    if (!forBank && (petStable.CurrentPet || petStable.GetUnslottedHunterPet()))
         return false;
 
     pet->SetCreatorGUID(GetGUID());
@@ -14440,7 +14440,8 @@ bool Unit::InitTamedPet(Pet* pet, uint8 level, uint32 spell_id)
     // this enables pet details window (Shift+P)
     pet->InitPetCreateSpells();
     pet->SetFullHealth();
-    pet->FillPetInfo(&petStable.CurrentPet.emplace());
+    if (!forBank)
+        pet->FillPetInfo(&petStable.CurrentPet.emplace());
     return true;
 }
 

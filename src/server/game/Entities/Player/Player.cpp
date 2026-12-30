@@ -1145,6 +1145,7 @@ void Player::setDeathState(DeathState s, bool /*despawn = false*/)
 
         clearResurrectRequestData();
 
+        PromoteSecondPet(); // so that Call Pet finds the living one
         //FIXME: is pet dismissed at dying or releasing spirit? if second, add setDeathState(DeathState::Dead) to HandleRepopRequestOpcode and define pet unsummon here with (s == DEAD)
         RemovePet(nullptr, PET_SAVE_NOT_IN_SLOT, true);
 
@@ -9585,6 +9586,7 @@ void Player::SummonSecondPet(uint32 healthPct /*= 0*/)
     if (pet->LoadPetFromDB(this, 0, m_petStable->SecondPet->PetNumber, false, healthPct))
     {
         _secondPetGuid = pet->GetGUID();
+        pet->SetReactState(first->GetReactState()); // one combat style for both, see HandlePetAction
         for (Pet* out : GetPets())
             out->AddAura(SPELL_SHARED_POWER, out);
     }
@@ -9596,6 +9598,26 @@ bool Player::CanReviveSecondPet() const
 {
     Pet* pet = GetSecondPet();
     return pet ? !pet->IsAlive() : m_petStable && m_petStable->SecondPet && !m_petStable->SecondPet->Health;
+}
+
+bool Player::PromoteSecondPet()
+{
+    Pet* first = GetPet();
+    Pet* second = GetSecondPet();
+    if (!first || first->IsAlive() || !second || !second->IsAlive() || !m_petStable->CurrentPet || !m_petStable->SecondPet)
+        return false;
+
+    second->SetSecond(false);
+    _secondPetGuid.Clear();                     // or it would leave with the first
+    RemovePet(first, PET_SAVE_AS_SECOND);       // Revive Pet brings it back as the second
+    std::swap(m_petStable->CurrentPet, m_petStable->SecondPet);
+
+    SetPetGUID(second->GetGUID());
+    SetMinionGUID(second->GetGUID());
+    second->RemoveAurasDueToSpell(SPELL_SHARED_POWER);
+    second->SavePetToDB(PET_SAVE_AS_CURRENT);
+    PetSpellInitialize();
+    return true;
 }
 
 Pet* Player::SummonPet(uint32 entry, float x, float y, float z, float ang, PetType petType, Milliseconds duration /*= 0ms*/, uint32 healthPct /*= 0*/)

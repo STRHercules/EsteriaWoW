@@ -32,8 +32,6 @@ namespace
     using namespace PetRules;
 
     constexpr char KEY[] = "EsteriaPetGenes";
-    constexpr char COLUMNS[] = "health, attack, armor, resistance, speed, recovery, trained_health, trained_attack, "
-        "trained_armor, trained_resistance, trained_speed, trained_recovery, effort";
 
     // On a pet that is out, where it is what counts until the pet is dismissed, and on wild creatures once rolled.
     struct PetGenes : DataMap::Base
@@ -68,20 +66,21 @@ namespace
 
     void Save(uint32 number, Genes const& genes)
     {
-        CharacterDatabase.Execute("REPLACE INTO pet_genes (pet_id, {}) VALUES ({}, {}, {}, {})", COLUMNS, number,
+        CharacterDatabase.Execute("REPLACE INTO pet_genes (pet_id, health, attack, armor, resistance, speed, recovery, "
+            "trained_health, trained_attack, trained_armor, trained_resistance, trained_speed, trained_recovery, "
+            "effort) VALUES ({}, {}, {}, {})", number,
             Joined([&](uint32 stat) { return genes.values[stat]; }),
             Joined([&](uint32 stat) { return genes.trained[stat]; }), genes.effort);
     }
 
-    Genes Read(uint32 number, QueryResult result)
+    Genes Read(uint32 number, Field* fields)
     {
         Genes genes;
-        if (!result)
+        if (!fields || fields[0].IsNull())
         {
             genes.values = RollValues(number);
             return genes;
         }
-        Field* fields = result->Fetch();
         for (uint32 stat = 0; stat < STATS; ++stat)
         {
             genes.values[stat] = std::min<uint8>(BEST_VALUE, fields[stat].Get<uint8>());
@@ -96,23 +95,15 @@ namespace
     void Load(WorldSession* session, uint32 number, Use use)
     {
         session->GetQueryProcessor().AddCallback(CharacterDatabase.AsyncQuery(Acore::StringFormat(
-            "SELECT {} FROM pet_genes WHERE pet_id = {}", COLUMNS, number))
+            "SELECT {} FROM pet_genes g WHERE g.pet_id = {}", EsteriaPets::GENES_COLUMNS, number))
             .WithCallback([session, number, use](QueryResult result)
             {
                 if (Player* player = session->GetPlayer())
-                    use(player, Read(number, result));
+                    use(player, Read(number, result ? result->Fetch() : nullptr));
             }));
     }
 
-    // The tamed pet with this number, if this player has it out. 0 is the first pet, whichever that is.
-    Pet* Out(Player* player, uint32 number)
-    {
-        for (Pet* pet : player->GetPets())
-            if (pet->getPetType() == HUNTER_PET && pet->GetCharmInfo() &&
-                (number ? pet->GetCharmInfo()->GetPetNumber() == number : !pet->IsSecond()))
-                return pet;
-        return nullptr;
-    }
+    using EsteriaPets::Out;
 
     void ApplyBonuses(Pet* pet, Genes const& genes)
     {
@@ -153,13 +144,18 @@ namespace
         }
     }
 
+    std::string Text(Genes const& genes)
+    {
+        return Acore::StringFormat("{}\t{}\t{}", Joined([&](uint32 stat) { return genes.values[stat]; }),
+            Joined([&](uint32 stat) { return genes.trained[stat]; }),
+            Joined([&](uint32 stat) { return Percent(genes, stat); }));
+    }
+
     void SendGenes(Player* player, uint32 number, Genes const& genes, bool out)
     {
         uint32 const earned = Earned(genes.effort);
-        EsteriaPets::Send(player, Acore::StringFormat("genes\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}", number,
-            Joined([&](uint32 stat) { return genes.values[stat]; }),
-            Joined([&](uint32 stat) { return genes.trained[stat]; }),
-            Joined([&](uint32 stat) { return Percent(genes, stat); }), genes.effort, earned,
+        EsteriaPets::Send(player, Acore::StringFormat("genes\t{}\t{}\t{}\t{}\t{}\t{}", number, Text(genes),
+            genes.effort, earned,
             earned < MAX_RANKS ? EffortFor(earned + 1) : 0, out ? 1 : 0));
     }
 
@@ -177,8 +173,8 @@ namespace
         Save(number, genes);
         if (Earned(genes.effort) > before)
         {
-            ChatHandler(player->GetSession()).PSendSysMessage("{} has learned enough to train a stat. Type /pets.",
-                pet->GetName());
+            ChatHandler(player->GetSession()).PSendSysMessage(
+                "{} has learned enough to train a stat. Open your Pet Bank.", pet->GetName());
             SendGenes(player, number, genes, true);
         }
     }
@@ -192,6 +188,24 @@ namespace
         for (Pet* pet : player->GetPets())
             GainEffort(player, pet, victim);
     }
+}
+
+char const* const EsteriaPets::GENES_COLUMNS = "g.health, g.attack, g.armor, g.resistance, g.speed, g.recovery, "
+    "g.trained_health, g.trained_attack, g.trained_armor, g.trained_resistance, g.trained_speed, g.trained_recovery, "
+    "g.effort";
+
+std::string EsteriaPets::GenesText(uint32 petNumber, Field* fields)
+{
+    return Text(Read(petNumber, fields));
+}
+
+Pet* EsteriaPets::Out(Player* player, uint32 petNumber)
+{
+    for (Pet* pet : player->GetPets())
+        if (pet->getPetType() == HUNTER_PET && pet->GetCharmInfo() &&
+            (petNumber ? pet->GetCharmInfo()->GetPetNumber() == petNumber : !pet->IsSecond()))
+            return pet;
+    return nullptr;
 }
 
 void EsteriaPets::SendGenes(Player* player, uint32 petNumber)
@@ -268,7 +282,8 @@ class spell_esteria_tame : public SpellScript
     }
 };
 
-// 13481 and 930201, 930211 ...: what the taming ends in. The new pet gets the wild creature's values.
+// 13481 and 930201, 930211 ...: what the taming ends in. The new pet gets the wild creature's values. The core tames it
+// for those without a pet; for everyone else the new one goes into the bank.
 class spell_esteria_tame_done : public SpellScript
 {
     PrepareSpellScript(spell_esteria_tame_done);
@@ -276,22 +291,44 @@ class spell_esteria_tame_done : public SpellScript
     void Remember(SpellMissInfo /*missInfo*/)
     {
         Creature* target = GetHitCreature();
-        if (!target || GetCaster()->GetPetGUID())
+        Player* player = GetCaster()->ToPlayer();
+        if (!target || !player || player->GetSession()->IsBot())
             return;
+        PetStable const* stable = player->GetPetStable();
+        _intoBank = player->GetPetGUID() || (stable && (stable->CurrentPet || stable->GetUnslottedHunterPet()));
         _entry = target->GetEntry();
         _genes.values = WildGenes(target).values;
     }
 
     void Inherit()
     {
-        Player* player = GetCaster()->ToPlayer();
-        Pet* pet = player ? Out(player, 0) : nullptr;
-        if (!pet || !_entry || pet->GetEntry() != _entry || player->GetSession()->IsBot())
+        if (!_entry)
             return;
-        pet->LoadTemplateImmunities(0); // as when it is called later; the wild creature may have had some
-        Keep(pet, _genes);
-        Save(pet->GetCharmInfo()->GetPetNumber(), _genes);
-        ApplyBonuses(pet, _genes);
+        Player* player = GetCaster()->ToPlayer();
+        uint32 number = 0;
+        if (_intoBank)
+        {
+            Creature* target = GetHitCreature();
+            if (!target || !target->IsAlive() || !player->IsClass(CLASS_HUNTER, CLASS_CONTEXT_PET))
+                return;
+            std::string const name = target->GetName();
+            number = EsteriaPets::TameIntoBank(player, target, GetSpellInfo()->Id);
+            if (!number)
+                return;
+            ChatHandler(player->GetSession()).PSendSysMessage("{} is tamed and waits in your Pet Bank.", name);
+        }
+        else
+        {
+            Pet* pet = Out(player, 0);
+            if (!pet || pet->GetEntry() != _entry)
+                return;
+            pet->LoadTemplateImmunities(0); // as when it is called later; the wild creature may have had some
+            Keep(pet, _genes);
+            ApplyBonuses(pet, _genes);
+            number = pet->GetCharmInfo()->GetPetNumber();
+        }
+        Save(number, _genes);
+        EsteriaPets::StartHistory(player, number);
         EsteriaPets::Record(player, _entry);
     }
 
@@ -302,6 +339,7 @@ class spell_esteria_tame_done : public SpellScript
     }
 
     uint32 _entry = 0;
+    bool _intoBank = false;
     Genes _genes;
 };
 
@@ -374,6 +412,7 @@ public:
             {
                 player->SummonSecondPet();
                 LoadBonuses(player);
+                EsteriaPets::TrackHistory(player);
             }, 1ms);
     }
 

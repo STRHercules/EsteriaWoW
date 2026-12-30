@@ -48,6 +48,9 @@ enum PetSaveMode : int8
     PET_SAVE_AS_SECOND          =  102                       // out beside the current hunter pet, see Player::GetSecondPet
 };
 
+// mod-esteria-pets' Pet Crate: an item whose identity (ItemIdentity.h) pet_crate links to the tamed pet inside.
+constexpr uint32 ITEM_PET_CRATE = 3450300;
+
 enum HappinessState
 {
     UNHAPPY                     = 1,

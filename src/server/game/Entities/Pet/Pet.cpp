@@ -237,13 +237,10 @@ bool Pet::LoadPetFromDB(Player* owner, uint32 petEntry, uint32 petnumber, bool c
         return false;
 
     // we are loading pet at that moment
-    m_second = slot == PET_SAVE_AS_SECOND;
+    SetSecond(slot == PET_SAVE_AS_SECOND);
     if (owner->IsSpectator() || (m_second ? owner->GetSecondPet() : owner->GetPet()) || !owner->IsInWorld() ||
         !owner->FindMap())
         return false;
-
-    if (m_second)
-        SetFollowAngle(-PET_FOLLOW_ANGLE);
 
     bool forceLoadFromDB = false;
     sScriptMgr->OnPlayerBeforeLoadPetFromDB(owner, petEntry, petnumber, current, forceLoadFromDB);
@@ -676,7 +673,8 @@ void Pet::Update(uint32 diff)
             {
                 if (getPetType() != HUNTER_PET || m_corpseRemoveTime <= GameTime::GetGameTime().count())
                 {
-                    Remove(PET_SAVE_NOT_IN_SLOT);               //hunters' pets never get removed because of death, NEVER!
+                    if (!GetOwner()->PromoteSecondPet())
+                        Remove(PET_SAVE_NOT_IN_SLOT);           //hunters' pets never get removed because of death, NEVER!
                     return;
                 }
                 break;
@@ -887,6 +885,12 @@ HappinessState Pet::GetHappinessState()
         return HAPPY;
     else
         return CONTENT;
+}
+
+void Pet::SetSecond(bool second)
+{
+    m_second = second;
+    SetFollowAngle(second ? -PET_FOLLOW_ANGLE : PET_FOLLOW_ANGLE);
 }
 
 void Pet::Remove(PetSaveMode mode, bool returnreagent)

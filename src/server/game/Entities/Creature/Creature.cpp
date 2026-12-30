@@ -1951,7 +1951,8 @@ bool Creature::IsAlwaysDetectableFor(WorldObject const* seer) const
 
 bool Creature::CanStartAttack(Unit const* who, bool force) const
 {
-    if (IsCivilian())
+    // Esteria: a tamed one obeys its owner's Aggressive stance
+    if (IsCivilian() && !IsPet())
         return false;
 
     // This set of checks is should be done only for creatures

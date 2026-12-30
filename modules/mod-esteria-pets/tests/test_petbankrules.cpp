@@ -26,5 +26,11 @@ int main()
     CHECK(Further({ 20, 900 }, { 21, 0 }).level == 21);
     CHECK(Further({ 20, 100 }, { 20, 900 }).experience == 900);
 
+    // The Pet Bank ability comes with the first Tame, and once a pet was banked no unlearning takes it away.
+    CHECK(!HasBank(false, false));
+    CHECK(HasBank(true, false));
+    CHECK(HasBank(true, true));
+    CHECK(HasBank(false, true));
+
     std::puts("pet bank rules: all checks passed");
 }

@@ -25,6 +25,10 @@ namespace PetBankRules
     {
         return reached.level > holderLevel ? Progress{ holderLevel, 0 } : reached;
     }
+
+    // Who has the Pet Bank ability. Whoever knows a Tame ability does, and once an account has had a pet in the bank
+    // its characters keep it for good.
+    constexpr bool HasBank(bool knowsTame, bool hasBanked) { return knowsTame || hasBanked; }
 }
 
 #endif

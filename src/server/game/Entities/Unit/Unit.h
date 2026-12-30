@@ -1920,9 +1920,10 @@ public:
     [[nodiscard]] Minion* GetFirstMinion() const;
     [[nodiscard]] Creature* GetCompanionPet() const;
 
-    Pet* CreateTamedPetFrom(Creature* creatureTarget, uint32 spell_id = 0);
+    // forBank: beside the pets the player has already, for a caller that stores it instead of bringing it into the world
+    Pet* CreateTamedPetFrom(Creature* creatureTarget, uint32 spell_id = 0, bool forBank = false);
     Pet* CreateTamedPetFrom(uint32 creatureEntry, uint32 spell_id = 0);
-    bool InitTamedPet(Pet* pet, uint8 level, uint32 spell_id);
+    bool InitTamedPet(Pet* pet, uint8 level, uint32 spell_id, bool forBank = false);
 
     void SetMinion(Minion* minion, bool apply);
     void GetAllMinionsByEntry(std::list<Creature*>& Minions, uint32 entry);

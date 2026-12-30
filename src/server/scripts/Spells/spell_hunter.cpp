@@ -1038,8 +1038,9 @@ class spell_hun_tame_beast : public SpellScript
                 return SPELL_FAILED_DONT_REPORT;
             }
 
+            // Esteria: players may have pets already, mod-esteria-pets puts the new one into the account's bank
             PetStable const* petStable = player->GetPetStable();
-            if (petStable)
+            if (petStable && player->GetSession()->IsBot())
             {
                 if (petStable->CurrentPet)
                     return SPELL_FAILED_ALREADY_HAVE_SUMMON;
@@ -1072,8 +1073,20 @@ class spell_hun_tame_beast : public SpellScript
         return SPELL_CAST_OK;
     }
 
+    // PetAI keeps the player's pets off the creature from here on.
+    void CallOffPets()
+    {
+        for (Pet* pet : GetCaster()->ToPlayer()->GetPets())
+            if (pet->GetVictim() && pet->GetVictim() == GetExplTargetUnit())
+            {
+                pet->AttackStop();
+                pet->ClearInPetCombat();
+            }
+    }
+
     void Register() override
     {
+        OnCast += SpellCastFn(spell_hun_tame_beast::CallOffPets);
         OnCheckCast += SpellCheckCastFn(spell_hun_tame_beast::CheckCast);
     }
 };

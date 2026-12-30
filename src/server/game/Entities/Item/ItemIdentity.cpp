@@ -21,6 +21,7 @@
 #include "Item.h"
 #include "ItemHistoryRules.h"
 #include "Log.h"
+#include "PetDefines.h"
 #include "Player.h"
 #include "SharedDefines.h"
 #include "Timer.h"
@@ -185,6 +186,20 @@ void ItemIdentityMgr::Create(Item& item, ItemIdentity identity, bool isMade)
     CharacterDatabase.Execute(BuildSave(identity));
 }
 
+uint32 ItemIdentityMgr::CreateForPetCrate(Item& crate, CharacterDatabaseTransaction trans)
+{
+    ItemIdentity identity;
+    identity.ItemGuid = crate.GetGUID().GetCounter();
+    identity.ItemEntry = crate.GetEntry();
+    std::unique_lock guard(_lock);
+    identity.Id = _nextId++;
+    _byItem[identity.ItemGuid] = identity.Id;
+    _identities[identity.Id] = identity;
+    crate.SetIdentityId(identity.Id);
+    trans->Append(BuildSave(identity));
+    return identity.Id;
+}
+
 void ItemIdentityMgr::SetLabel(Item const& item, ItemLabel label)
 {
     std::unique_lock guard(_lock);
@@ -288,6 +303,12 @@ void ItemIdentityMgr::OnItemSave(Item const& item, CharacterDatabaseTransaction 
         return;
 
     ItemIdentity& identity = itr->second;
+
+    // The pet in a crate belongs to whoever last held the crate: that is who gets it back if the crate is ever lost.
+    if (identity.ItemEntry == ITEM_PET_CRATE && owner)
+        trans->Append("UPDATE account_pet p JOIN pet_crate c ON c.pet_id = p.pet_id JOIN characters o ON o.guid = {} "
+            "SET p.account = o.account WHERE c.crate = {}", owner, id);
+
     bool const moved = identity.ItemGuid != itemGuid;
     bool const handedOver = owner && identity.CreatorGuid && owner != identity.CreatorGuid &&
         !(identity.Flags & ITEM_IDENTITY_CHANGED_HANDS);

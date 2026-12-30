@@ -9,7 +9,7 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 cxx = shutil.which('g++') or shutil.which('clang++')
-for name in ('test_petbankrules', 'test_petrules'):
+for name in ('test_petbankrules', 'test_pethistoryrules', 'test_petrules'):
     src = os.path.join(ROOT, 'tests', name + '.cpp')
     out = os.path.join(tempfile.mkdtemp(), name + '.exe')
     if cxx:

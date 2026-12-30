@@ -54,6 +54,7 @@ public:
     bool isControlled() const { return getPetType() == SUMMON_PET || getPetType() == HUNTER_PET; }
     bool isTemporarySummoned() const { return m_duration > 0ms; }
     bool IsSecond() const { return m_second; }                // see Player::GetSecondPet
+    void SetSecond(bool second);
 
     bool IsPermanentPetFor(Player* owner) const;              // pet have tab in character windows and set UNIT_FIELD_PETNUMBER
 

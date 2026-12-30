@@ -3457,15 +3457,22 @@ end
 -- points, so it hangs under the panel without a box and cannot be dragged off.
 function CW.DockBars(docked)
     -- A pet frame in its usual spot under the player frame is where this would hang: go below it instead.
-    local pet = docked and PetFrame and PetFrame:IsShown() and select(2, PetFrame:GetPoint(1)) == PlayerFrame or false
-    if (barsFrame.docked or false) == docked and (barsFrame.belowPet or false) == pet then return end
-    barsFrame.docked, barsFrame.belowPet = docked, pet
+    local pet = docked and PetFrame and PetFrame:IsShown() and select(2, PetFrame:GetPoint(1)) == PlayerFrame and PetFrame or false
+    -- A second pet's frame (EsteriaPets) hangs under the first one's until it is moved.
+    if pet and EsteriaPet2Frame and EsteriaPet2Frame:IsShown() and select(2, EsteriaPet2Frame:GetPoint(1)) == PetFrame then
+        pet = EsteriaPet2Frame
+    end
+    -- That low the party frames would be in the way: stay to the right of them.
+    local beside = pet and pet ~= PetFrame and PartyMemberFrame1 and PartyMemberFrame1:IsVisible() and true or false
+    if (barsFrame.docked or false) == docked and (barsFrame.belowPet or false) == pet
+        and (barsFrame.besideParty or false) == beside then return end
+    barsFrame.docked, barsFrame.belowPet, barsFrame.besideParty = docked, pet, beside
     barsFrame:SetBackdropColor(1, 1, 1, docked and 0 or 1)
     barsFrame:SetBackdropBorderColor(1, 1, 1, docked and 0 or 1)
     if docked then
         barsFrame:ClearAllPoints()
         if pet then
-            barsFrame:SetPoint("TOPLEFT", PetFrame, "BOTTOMLEFT", 0, 0)
+            barsFrame:SetPoint("TOPLEFT", pet, "BOTTOMLEFT", beside and 88 or 0, 0)
         else
             barsFrame:SetPoint("TOPLEFT", PlayerFrameHealthBar or PlayerFrame, "BOTTOMLEFT", -BARS.PAD, -12)
         end

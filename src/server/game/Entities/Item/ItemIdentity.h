@@ -101,6 +101,9 @@ public:
     // Gives an epic or better item its identity the first time it does something worth remembering.
     void CreateForDeed(Item& item);
 
+    // Gives a Pet Crate the ID its pet is stored under. No maker and no date: the crate's own tooltip says it all.
+    uint32 CreateForPetCrate(Item& crate, CharacterDatabaseTransaction trans);
+
     void SetLabel(Item const& item, ItemLabel label);
 
     // A title, engraving or effect the owner has earned, 0 for none.

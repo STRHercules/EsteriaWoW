@@ -82,6 +82,12 @@ void WorldSession::HandlePetAction(WorldPacket& recvData)
         return;
     }
 
+    // Esteria: the second tamed pet obeys the first one's commands and stance, even while the first is dead. Spells are
+    // each pet's own.
+    if (Pet* second = _player->GetSecondPet(); second && pet == _player->GetPet() && second->IsAlive() &&
+        (flag == ACT_REACTION || (flag == ACT_COMMAND && spellId != COMMAND_ABANDON)))
+        HandlePetActionHelper(second, second->GetGUID(), spellId, flag, guid2);
+
     if (!pet->IsAlive())
     {
         // xinef: allow dissmis dead pets
@@ -109,7 +115,7 @@ void WorldSession::HandlePetAction(WorldPacket& recvData)
         for (Unit::ControlSet::iterator itr = GetPlayer()->m_Controlled.begin(); itr != GetPlayer()->m_Controlled.end(); ++itr)
         {
             // xinef: allow to dissmis dead pets
-            // Esteria: a tamed pet obeys only its own orders, see Player::GetSecondPet
+            // Esteria: the second tamed pet has had its orders above
             if ((*itr)->GetEntry() == pet->GetEntry() && (*itr == pet || !(*itr)->IsPet()) && ((*itr)->IsAlive() || (flag == ACT_COMMAND && spellId == COMMAND_ABANDON)))
                 controlled.push_back(*itr);
             // xinef: mirror image blizzard
@@ -139,6 +145,12 @@ void WorldSession::HandlePetStopAttack(WorldPackets::Pet::PetStopAttack& packet)
     {
         LOG_ERROR("network.opcode", "HandlePetStopAttack: Pet {} isn't a pet or charmed creature of player {}", packet.PetGUID.ToString(), GetPlayer()->GetName());
         return;
+    }
+
+    if (Pet* second = _player->GetSecondPet(); second && pet == _player->GetPet() && second->IsAlive())
+    {
+        second->AttackStop();
+        second->ClearInPetCombat();
     }
 
     if (!pet->IsAlive())
