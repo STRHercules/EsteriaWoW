@@ -420,26 +420,6 @@ Explore adapting **Legion Artifact Weapons** into Esteria's level-80 and classle
 
 > **Exploratory port:** Retail Artifact data and mechanics are not assumed to work unchanged in a customized 3.3.5a client.
 
-### Account-wide Progression
-
-- Make **all reputation account-wide**.
-
-- **Crime exception to evaluate explicitly:** Active wanted levels, warrants, heat, suspicion and prison sentences should be character-scoped rather than shared or tradeable by default. Keep criminal reputation as a separate long-term progression ledger; decide whether it is character/account-wide and whether any underworld progression can be transferred. Never let tradable reputation tokens clear legal charges or create duplicate criminal unlocks.
-
-### Tradable Reputation Tokens
-
-Allow players to **withdraw earned reputation** into an itemized token that can be traded, mailed, or sold and then redeemed by another player.
-
-- Token creation removes the specified reputation amount from the creator; redemption credits that same amount to the recipient for the designated faction.
-- Show faction, reputation amount, restrictions, and creator information in the token's tooltip.
-- Prevent players from withdrawing below permitted standing floors, creating negative or invalid faction standing, or granting rep with ineligible factions.
-- Creation and redemption must be **atomic** to prevent duplicated reputation when transactions, mail, or character transfers fail.
-- **Important interaction with account-wide reputation:** Define whether withdrawal/redeeming changes a shared account ledger or a character ledger. The source account must lose the credited amount exactly once; its alternate characters must not retain a duplicated balance.
-- Decide whether reputation rank gates, achievements, and unlocks are recalculated when standing falls after a withdrawal.
-- Allow players to now continue to grow their reputation passed the maximum to bank 'extra' reputation.
-
-> The intent is **real transfer of earned reputation**, not creation of free reputation or cosmetic token copies.
-
 ### Tome of Knowledge
 
 - An item that grants bonus experience on use. Optional variant that offers limited time exp boost.
@@ -1438,63 +1418,6 @@ Let a player **take over the role of an eligible NPC** and become the actual int
 ---
 
 ## 9. Hunter & Warlock Pets
-
-### Expanded Tameable Families
-
-- Add taming for:
-  - Demons.
-  - Dragons.
-  - Dragonkin.
-  - Elementals.
-  - Undead.
-  - Mechanical creatures.
-- **Possibilities to explore:** Humanoids and giants.
-- Allow users with beast pets to **ride their pets**.
-- Support **multiple simultaneously active pets**; see [Combat Pet UI, Remote Storage & Multi-Pet Teams](#combat-pet-ui-remote-storage--multi-pet-teams).
-
-### Expanded Pet Storage
-
-- Uncap combat-pet storage, with remote access and persistent identities.
-- Replace the default Stable Master interface with a **Pokémon-style pet bank**; see [Combat Pet UI, Remote Storage & Multi-Pet Teams](#combat-pet-ui-remote-storage--multi-pet-teams).
-
-### Combat Pet Genetics — Individual Values, Effort & Breeding
-
-Extend tameable **combat pets** with a Pokémon-inspired **IV/EV-style development system**, independently of the separate Battlemon collectible Pokémon game.
-
-- Give every tameable NPC species/family defined **base stats** and each eligible wild NPC its **own individualized starting stat spread and inherited/rolled values** when spawned or tamed.
-- Track effort/training gains from eligible combat and activities, with explicit caps and rules for how they affect stat growth.
-- Include a **breeding system** so players can pair compatible pets and gradually pursue ideal stat combinations across generations.
-- Determine eligible pet families, breeding cooldowns, offspring inheritance, rarity, and how many new pets can be generated to prevent overproduction.
-- Keep clear differences between a creature's **species base stats**, its individual values, trained values, talents, and temporary buffs.
-- Provide a fair route for players who prefer a favorite pet's appearance to remain useful without forcing endless competitive breeding.
-
-### Combat Pet UI, Remote Storage & Multi-Pet Teams
-
-- Replace or expand the default Pet/Stable interface with a richer **pet character sheet** showing 3D previews, individual/base/trained stats, family, traits, learned abilities, talents, bonding, and breeding information.
-- Make combat-pet **storage effectively unlimited**, accessible remotely through an account/character-appropriate storage interface rather than requiring repeated Stable Master visits.
-- Allow a character to **summon multiple active combat pets simultaneously** and mix eligible families, such as **Beast + Dragonkin**, under class/archetype and balance rules.
-- Give players clear squad controls for target assignment, follow/stay, attack/defend, formations, and dismissal, with an easy way to manage individual pets.
-- Allow stored or selected pets to **roam around player housing** as non-destructive ambient occupants, using safe movement boundaries and a configurable display limit.
-- Preserve persistent pet identity, stats, and inventories across death, stabling, breeding, relocation, or logout; do not silently replace a unique pet with its generic NPC template.
-
-> **Interaction with existing concepts:** The Pet Codex describes discoverable tameable species; this system tracks **owned individual pets**. Both should link to one another without conflating individual combat-pet genetics with the separate Battlemon IV/EV rules.
-
-### Pet Codex / Pokédex
-
-- Unlock the Codex UI when a character learns a taming ability.
-- Show a comprehensive catalog of creatures tameable by that character's available pet families.
-- Each creature entry should support:
-  - 3D model preview.
-  - Spawn location.
-  - Level.
-  - Other relevant creature data.
-- Require **Beast Lore**, **Dragon Lore**, etc. on a target to record its information.
-- Track unrecorded tameable creatures on the minimap.
-- Award milestones for taming discoveries, including:
-  - Companion pets.
-  - Mounts.
-  - Cosmetics.
-- Distribute milestone rewards through achievements and mail.
 
 ### Necromancy — A Dedicated Crafting & Summoning Profession
 
