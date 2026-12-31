@@ -48,7 +48,8 @@ def text(data, off):
 def check_spells():
     target = table(234, [{0: 1, 136: "Stock"}], b"")
     source = table(234, [{0: 7, 136: "Pad"},
-                         {0: 500996, 136: "Brutal Swing", 153: "Rank 2", 131: 1000064, 70: 131072, 133: 52943}], b"")
+                         {0: 500996, 136: "Brutal Swing", 153: "Rank 2", 131: 1000064, 70: 131072, 133: 52943,
+                          50: 5175, 222: 5}], b"")
     kept, _n = coa.append_spells(target, source, [500996], {500996})
     assert cell(kept, 1, 131) == 1000064 and cell(kept, 1, 133) == 52943, "unmapped ids are kept"
     out, added = coa.append_spells(target, source, [500996], {500996}, {1000064: 0}, {52943: 990001})
@@ -59,6 +60,7 @@ def check_spells():
     assert cell(out, 1, 131) == 0, "a visual left off is cleared"
     assert cell(out, 1, 133) == 990001, "a moved icon follows"
     assert cell(out, 1, 70) == 0, "contradicted slot mask cleared"
+    assert cell(out, 1, 50) == cell(out, 1, 222) == 0, "no class relic is asked for"
     try:
         coa.append_spells(out, source, [500996])
         raise AssertionError("an existing id was overwritten")

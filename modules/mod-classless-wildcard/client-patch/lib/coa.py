@@ -12,6 +12,7 @@ patch changes one of the tables it carries; otherwise it hides that change.
 import os
 import struct
 
+from .dbc import SPELL_TOTEM_COLUMNS
 from .elemental import _add_string, _ids, _join, _split
 from .mpq import MPQArchive
 
@@ -153,6 +154,9 @@ def append_spells(target: bytes, source: bytes, spell_ids, clear_equip_slot=(), 
                     struct.pack_into("<I", row, col * 4, mapping[old])
         if sid in clear_equip_slot:
             struct.pack_into("<I", row, SPELL_EQUIP_INV * 4, 0)
+        # Class relics no Hero is handed; install.py has already cleared the target's own rows.
+        for col in SPELL_TOTEM_COLUMNS:
+            struct.pack_into("<I", row, col * 4, 0)
         records += row
         count += 1
         added += 1

@@ -1191,6 +1191,10 @@ bool SpellInfo::ComputeIsStackableWithRanks() const
     if (IsAbilityLearnedWithProfession())
         return false;
 
+    // The client gives every known rank its own stance bar button, so only the highest may stay active.
+    if (SpellEntry const* entry = sSpellStore.LookupEntry(Id); entry && entry->StanceBarOrder > 0)
+        return false;
+
     // All stance spells. if any better way, change it.
     for (uint8 i = 0; i < MAX_SPELL_EFFECTS; ++i)
     {
