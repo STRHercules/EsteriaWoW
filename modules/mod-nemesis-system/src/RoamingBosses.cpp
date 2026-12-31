@@ -1,6 +1,7 @@
 // Roaming beasts and bosses: six named hostile creatures that appear at the spawn points of ordinary wildlife, roam
 // between those points and pay everyone who fought them. The roster is in the world table `roaming_boss`.
 
+#include "Chat.h"
 #include "Config.h"
 #include "CreatureScript.h"
 #include "DBCStores.h"
@@ -18,6 +19,7 @@
 #include "ScriptedCreature.h"
 #include "TemporarySummon.h"
 #include "WorldScript.h"
+#include "WorldSession.h"
 #include "WorldSessionMgr.h"
 
 #include <algorithm>
@@ -46,6 +48,7 @@ namespace
 
     uint32 constexpr POINT_ROAM = 1;
     uint32 constexpr CHECK_INTERVAL = 10 * IN_MILLISECONDS;
+    uint32 constexpr MARKER_INTERVAL = 3 * IN_MILLISECONDS; // the EsteriaRoaming addon drops a skull after 10 s of silence
     uint32 constexpr LIFETIME = 3 * HOUR * IN_MILLISECONDS;
 
     struct RoamingBoss
@@ -76,6 +79,36 @@ namespace
     {
         AreaTableEntry const* zone = sAreaTableStore.LookupEntry(object->GetZoneId());
         return zone ? zone->area_name[0] : "the wilds";
+    }
+
+    Creature* FindBoss(Slot const& slot)
+    {
+        Map* map = slot.guid ? sMapMgr->FindBaseMap(slot.mapId) : nullptr;
+        Creature* boss = map ? map->GetCreature(slot.guid) : nullptr;
+        return boss && boss->IsAlive() ? boss : nullptr;
+    }
+
+    // Tells the EsteriaRoaming addon of everyone in the boss's zone where it is, for the map and minimap skulls.
+    void SendMarkers()
+    {
+        for (Slot const& slot : Slots)
+        {
+            Creature* boss = FindBoss(slot);
+            if (!boss)
+                continue;
+
+            std::string const message = Acore::StringFormat("ERB\t{}\t{}\t{:.0f}\t{:.0f}\t{:.0f}\t{}\t{}", boss->GetEntry(),
+                boss->GetMapId(), boss->GetPositionX(), boss->GetPositionY(), boss->GetPositionZ(), boss->GetLevel(), boss->GetName());
+            boss->GetMap()->DoForAllPlayers([&](Player* player)
+            {
+                if (player->GetSession()->IsBot() || player->GetZoneId() != boss->GetZoneId() || !player->InSamePhase(boss))
+                    return;
+
+                WorldPacket data;
+                ChatHandler::BuildChatPacket(data, CHAT_MSG_WHISPER, LANG_ADDON, player, player, message);
+                player->SendDirectMessage(&data);
+            });
+        }
     }
 
     void GiveItem(Player* player, uint32 item, uint32 count)
@@ -279,6 +312,13 @@ public:
 
     void OnUpdate(uint32 diff) override
     {
+        _markerTimer += diff;
+        if (_markerTimer >= MARKER_INTERVAL)
+        {
+            _markerTimer = 0;
+            SendMarkers();
+        }
+
         _timer += diff;
         if (_timer < CHECK_INTERVAL)
             return;
@@ -293,9 +333,7 @@ public:
         {
             if (slot.guid)
             {
-                Map* map = sMapMgr->FindBaseMap(slot.mapId);
-                Creature* boss = map ? map->GetCreature(slot.guid) : nullptr;
-                if (boss && boss->IsAlive())
+                if (FindBoss(slot))
                     continue;
 
                 slot.guid.Clear();
@@ -344,6 +382,7 @@ private:
     }
 
     uint32 _timer = 0;
+    uint32 _markerTimer = 0;
 };
 
 void AddSC_roaming_bosses()

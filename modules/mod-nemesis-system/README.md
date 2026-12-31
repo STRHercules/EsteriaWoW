@@ -117,6 +117,9 @@ Six named hostile creatures are alive at a time, four solo beasts and two bosses
 places in all), roams between them, and is announced when it appears and when it dies. A slain one is replaced by another
 after 30 to 60 minutes; one nobody fights leaves after three hours.
 
+Players in its zone see it as a live skull on the world map and minimap. The server sends its position every three
+seconds as an `ERB` addon message; the client addon `EsteriaRoaming` (wowdecomp repository) draws it.
+
 Everyone who fought it and their nearby group get 5 to 10 Dreamshards, a 5% chance of a Dream Crate and a 1% chance of a
 Dream token, unless it is grey to them. Its corpse has a chance of zone-level gear and recipes. The server log has a `.go`
 command for each one that appears. `RoamingBosses.Enable = 0` stops new ones.
