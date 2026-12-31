@@ -568,6 +568,9 @@ bool BattlemonOverworld::TryMorphCritter(Creature* creature)
         return false;
     if (!creature->IsCritter() || creature->GetScriptId() || creature->IsTrigger())
         return false;
+    // A player's own summons (Bloodworms) and companions are not wildlife
+    if (TempSummon const* summon = creature->ToTempSummon(); summon && summon->GetSummonerGUID().IsPlayer())
+        return false;
     Map const* map = creature->GetMap();
     if (!map || map->Instanceable())
         return false;

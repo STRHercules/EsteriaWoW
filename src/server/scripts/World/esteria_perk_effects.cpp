@@ -47,7 +47,6 @@ namespace
 {
     namespace Perk = EsteriaPerkFx::Id;
 
-    constexpr uint32 SPELL_FIND_TREASURE = 2481; // the dwarf racial's chest tracking, used for Keen Eye
     constexpr uint32 SPELL_HEARTHSTONE = 8690;
 constexpr uint32 SPELL_HOUSE_HEARTH = 9500102, HOUSE_HEARTH_ITEM = 9500200; // mod-esteria-housing
     constexpr uint32 SPELL_ATTR2_FOOD = 0x20000000; // SPELL_ATTR2_FOOD_BUFF, not named in this fork
@@ -720,11 +719,12 @@ uint32 hearthPending = 0;     // ms until which a fresh Hearthstone cooldown may
             State& state = it->second;
             state.nextTick = now + IN_MILLISECONDS;
 
-            bool const eye = player->GetEsteriaPerkRank(Perk::KeenEye) > 0;
-            if (eye && !player->HasAura(SPELL_FIND_TREASURE))
-                player->AddAura(SPELL_FIND_TREASURE, player);
-            else if (!eye && player->HasAura(SPELL_FIND_TREASURE))
-                player->RemoveAurasDueToSpell(SPELL_FIND_TREASURE);
+            // Set the tracking bit itself: a tracking aura would push out the one the player chose.
+            constexpr uint32 trackTreasure = 1 << (LOCKTYPE_TREASURE - 1);
+            if (player->GetEsteriaPerkRank(Perk::KeenEye) > 0)
+                player->SetFlag(PLAYER_TRACK_RESOURCES, trackTreasure);
+            else if (!player->HasAuraTypeWithMiscvalue(SPELL_AURA_TRACK_RESOURCES, LOCKTYPE_TREASURE))
+                player->RemoveFlag(PLAYER_TRACK_RESOURCES, trackTreasure);
 
             if (state.secondWindTicks && now >= state.secondWindNext)
             {

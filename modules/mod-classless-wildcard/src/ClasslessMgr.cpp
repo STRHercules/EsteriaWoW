@@ -4028,6 +4028,10 @@ void ClasslessMgr::DismissOrphanedSummons(Player* player)
                 return;
         needed = cfg.callPetSpell;   // name the spell they would actually need
     }
+    else if (needed == 52150)        // the lasting ghoul, summoned by a hidden spell of Raise Dead
+        needed = 46584;
+    else if (needed == 70908)        // the same for Summon Water Elemental with Glyph of Eternal Water
+        needed = 31687;
     if (!needed || player->HasSpell(needed))
         return;
 
