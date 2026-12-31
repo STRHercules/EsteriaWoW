@@ -1203,6 +1203,10 @@ void WorldSession::HandlePlayerLoginFromDB(LoginQueryHolder const& holder)
     // "GetAccountId() == db stored account id" checked in LoadFromDB (prevent login not own character using cheating tools)
     if (!pCurrChar->LoadFromDB(playerGuid, holder))
     {
+        // A late failure leaves auras applied, and ~Unit asserts on those. Early ones have no guid to clean up.
+        if (pCurrChar->GetGUID())
+            pCurrChar->CleanupsBeforeDelete();
+
         SetPlayer(nullptr);
         KickPlayer("WorldSession::HandlePlayerLogin Player::LoadFromDB failed"); // disconnect client, player no set to session and it will not deleted or saved at kick
         delete pCurrChar; // delete it manually
