@@ -487,6 +487,9 @@ bool DigitalInventory::Store(Item* item)
         if (_owner.GetItemCount(item->GetEntry()) + item->GetCount() > limit)
             return false;
     item->SetOwnerGUID(_scope == Bank ? ObjectGuid::Empty : _owner.GetGUID());
+    // Items from mail or a ship arrive unchanged, and SaveToDB skips those: the new owner would be lost.
+    if (item->GetState() != ITEM_NEW)
+        item->FSetState(ITEM_CHANGED);
     item->SetSlot(NULL_SLOT);
     item->SetContainer(nullptr);
     _items.emplace(item->GetGUID().GetCounter(), StoredItem{item});
