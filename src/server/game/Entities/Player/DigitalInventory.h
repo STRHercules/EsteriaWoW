@@ -44,8 +44,14 @@ public:
     void ScheduleDeposit() { _scan = true; }
     // An item that just reached the bags stays there long enough to be dragged, equipped or confirmed.
     void HoldInBags(Item const* item);
+    // An item being used or targeted by a cast must keep its slot until that is done.
+    void Pin(Item const* item);
     // Bags are only a staging area: frees one carried slot by moving a depositable item (never `keep`) into storage.
-    bool MakeRoom(Item const* keep = nullptr, bool anyItem = false);
+    bool MakeRoom(Item const* keep = nullptr);
+    // Limited-lifetime items keep counting down, and expire, while stored.
+    void UpdateDurations(uint32 seconds, bool realTimeOnly);
+    bool Active() const { return _active; }
+    bool NearlyFull() const { return _items.size() * 5 >= size_t(_capacity) * 4; }
     uint32 Count(uint32 entry, Item const* skip = nullptr) const;
     uint32 CountLimit(uint32 category, Item const* skip) const;
     bool HasTool(uint32 category) const;
@@ -78,7 +84,7 @@ private:
 
     bool CanDeposit(Item const* item) const;
     bool DepositItem(Item* item);
-    Item* WithdrawItem(uint32 guid);
+    Item* WithdrawItem(uint32 guid, bool makeRoom = true);
     bool CanAct() const;
     std::set<uint32> ActionItems() const;
     void Changed();
@@ -116,6 +122,7 @@ private:
     bool _loaded = false;
     bool _active = false;
     bool _dirty = false;
+    bool _timersDirty = false;
     bool _scan = false;
     bool _resend = false;
     bool _failed = false;

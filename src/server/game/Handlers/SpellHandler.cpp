@@ -195,6 +195,9 @@ void WorldSession::HandleUseItemOpcode(WorldPacket& recvPacket)
     targets.Read(recvPacket, pUser);
     HandleClientCastFlags(recvPacket, castFlags, targets);
 
+    // Item scripts give rewards and then destroy the item by its slot, so it may not be moved into storage meanwhile.
+    pUser->GetDigitalInventory().Pin(pItem);
+
     // Note: If script stop casting it must send appropriate data to client to prevent stuck item in gray state.
     if (!sScriptMgr->OnItemUse(pUser, pItem, targets))
     {

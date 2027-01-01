@@ -1159,7 +1159,7 @@ InventoryResult Player::CanStoreItem(uint8 bag, uint8 slot, ItemPosCountVec& des
     // Esteria storage is the real inventory: when the bags are full, move bag items into it until this fits.
     // Room-making changes storage, not the asking caller's view, so the const contract still holds for callers.
     DigitalInventory& storage = const_cast<DigitalInventory&>(_digitalInventory);
-    for (uint8 attempt = 0; result == EQUIP_ERR_INVENTORY_FULL && bag == NULL_BAG && attempt < 8
+    for (uint8 attempt = 0; result == EQUIP_ERR_INVENTORY_FULL && (bag == NULL_BAG || slot == NULL_SLOT) && attempt < 8
         && storage.MakeRoom(pItem); ++attempt)
     {
         dest.clear();
@@ -1607,6 +1607,16 @@ InventoryResult Player::CanStoreItemInBags(uint8 bag, uint8 slot, ItemPosCountVe
 
 //////////////////////////////////////////////////////////////////////////
 InventoryResult Player::CanStoreItems(Item** items, int count, uint32* itemLimitedByLimitCategory) const
+{
+    InventoryResult result = CanStoreItemsInBags(items, count, itemLimitedByLimitCategory);
+    // Same rule as CanStoreItem: full bags hand items to Esteria storage until everything fits.
+    DigitalInventory& storage = const_cast<DigitalInventory&>(_digitalInventory);
+    for (int attempt = 0; result == EQUIP_ERR_BAG_FULL && attempt < count && storage.MakeRoom(); ++attempt)
+        result = CanStoreItemsInBags(items, count, itemLimitedByLimitCategory);
+    return result;
+}
+
+InventoryResult Player::CanStoreItemsInBags(Item** items, int count, uint32* itemLimitedByLimitCategory) const
 {
     Item* item2;
 
@@ -4292,6 +4302,8 @@ void Player::RemoveTradeableItem(Item* item)
 
 void Player::UpdateItemDuration(uint32 time, bool realtimeonly)
 {
+    _digitalInventory.UpdateDurations(time, realtimeonly);
+
     if (m_itemDuration.empty())
         return;
 

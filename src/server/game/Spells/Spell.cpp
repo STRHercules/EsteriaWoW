@@ -5711,6 +5711,12 @@ void Spell::HandleEffects(Unit* pUnitTarget, Item* pItemTarget, GameObject* pGOT
 
 SpellCastResult Spell::CheckCast(bool strict, uint32* /*param1*/, uint32* /*param2*/)
 {
+    // The checks below may move carried items into storage to make room, never the ones this cast works with.
+    if (Player* player = m_caster->ToPlayer(); player && !IsTriggered())
+        for (Item const* item : { m_CastItem, m_targets.GetItemTarget() })
+            if (item)
+                player->GetDigitalInventory().Pin(item);
+
     if (Player const* player = m_caster->ToPlayer(); player && player->InCityCustody() && !IsTriggered())
         return SPELL_FAILED_NOT_HERE;
 
@@ -7512,7 +7518,8 @@ SpellCastResult Spell::CheckItems(uint32* param1, uint32* param2)
                     // SPELL_EFFECT_CREATE_ITEM_2 differs from SPELL_EFFECT_CREATE_ITEM in that it picks the random item to create from a pool of potential items,
                     // so we need to make sure there is at least one free space in the player's inventory
                     if (m_spellInfo->Effects[i].Effect == SPELL_EFFECT_CREATE_ITEM_2)
-                        if (target->ToPlayer()->GetFreeInventorySpace() == 0)
+                        if (target->ToPlayer()->GetFreeInventorySpace() == 0
+                            && !target->ToPlayer()->GetDigitalInventory().MakeRoom())
                         {
                             player->SendEquipError(EQUIP_ERR_INVENTORY_FULL, nullptr, nullptr, m_spellInfo->Effects[i].ItemType);
                             return SPELL_FAILED_DONT_REPORT;
@@ -7557,7 +7564,7 @@ SpellCastResult Spell::CheckItems(uint32* param1, uint32* param2)
             }
             case SPELL_EFFECT_CREATE_RANDOM_ITEM:
             {
-                if (player->GetFreeInventorySpace() == 0)
+                if (player->GetFreeInventorySpace() == 0 && !player->GetDigitalInventory().MakeRoom())
                 {
                     player->SendEquipError(EQUIP_ERR_INVENTORY_FULL, nullptr, nullptr, m_spellInfo->Effects[i].ItemType);
                     return SPELL_FAILED_DONT_REPORT;

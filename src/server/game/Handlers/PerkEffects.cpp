@@ -174,9 +174,11 @@ namespace EsteriaPerkFx
     {
         bool InHousingMap(Player const* player) { return HousingMapProbe && HousingMapProbe(player->GetMapId()); }
 
-        // Bags at least 80% full (backpack and equipped bags).
+        // Inventory at least 80% full: Esteria storage, or the bags for a client without it.
         bool BagsNearlyFull(Player const* player)
         {
+            if (player->GetDigitalInventory().Active())
+                return player->GetDigitalInventory().NearlyFull();
             uint32 capacity = INVENTORY_SLOT_ITEM_END - INVENTORY_SLOT_ITEM_START;
             for (uint8 i = INVENTORY_SLOT_BAG_START; i < INVENTORY_SLOT_BAG_END; ++i)
                 if (Bag* bag = player->GetBagByPos(i))

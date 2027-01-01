@@ -16,9 +16,12 @@
 #include "ObjectMgr.h"
 #include "Opcodes.h"
 #include "Player.h"
+#include "ScriptMgr.h"
 #include "Spell.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
+#include "TradeData.h"
+#include "Util.h"
 #include "WorldPacket.h"
 #include "WorldPvpEar.h"
 #include "WorldSession.h"
@@ -98,6 +101,7 @@ namespace
             || a->GetGuidValue(ITEM_FIELD_CREATOR) != b->GetGuidValue(ITEM_FIELD_CREATOR)
             || a->GetGuidValue(ITEM_FIELD_GIFTCREATOR) != b->GetGuidValue(ITEM_FIELD_GIFTCREATOR)
             || a->GetUInt32Value(ITEM_FIELD_DURABILITY) != b->GetUInt32Value(ITEM_FIELD_DURABILITY)
+            || a->GetUInt32Value(ITEM_FIELD_DURATION) != b->GetUInt32Value(ITEM_FIELD_DURATION)
             || a->GetText() != b->GetText())
             return false;
 
@@ -123,7 +127,7 @@ namespace
             << item->GetItemRandomPropertyId() << ':' << item->GetItemSuffixFactor() << ':'
             << item->GetGuidValue(ITEM_FIELD_CREATOR).GetRawValue() << ':'
             << item->GetGuidValue(ITEM_FIELD_GIFTCREATOR).GetRawValue() << ':'
-            << item->GetUInt32Value(ITEM_FIELD_DURABILITY) << ':';
+            << item->GetUInt32Value(ITEM_FIELD_DURABILITY) << ':' << item->GetUInt32Value(ITEM_FIELD_DURATION) << ':';
         for (uint8 i = 0; i < MAX_ITEM_PROTO_SPELLS; ++i)
             key << item->GetSpellCharges(i) << ':';
         for (uint8 i = 0; i < MAX_ENCHANTMENT_SLOT; ++i)
@@ -282,6 +286,9 @@ bool DigitalInventory::DepositFrom(uint32 guid)
     auto src = carried._items.find(guid);
     if (src == carried._items.end())
         return DepositItem(_owner.GetItemByGuid(ObjectGuid::Create<HighGuid::Item>(guid)));
+    // Nothing counts an account bank item's timer down while its account is offline.
+    if (src->second.item->GetTemplate()->Duration)
+        return false;
     StoredItem moved = src->second;
     carried._items.erase(src);
     carried._removedStorage.push_back(guid);
@@ -378,13 +385,48 @@ std::set<uint32> DigitalInventory::ActionItems() const
     return entries;
 }
 
-bool DigitalInventory::MakeRoom(Item const* keep, bool anyItem)
+void DigitalInventory::Pin(Item const* item)
+{
+    if (_active)
+        _pinned[item->GetGUID().GetCounter()] = CarriedHoldTime;
+}
+
+void DigitalInventory::UpdateDurations(uint32 seconds, bool realTimeOnly)
+{
+    if (!_loaded || _failed)
+        return;
+    std::vector<uint32> expired;
+    for (auto const& [guid, stored] : _items)
+    {
+        Item* item = stored.item;
+        uint32 const left = item->GetUInt32Value(ITEM_FIELD_DURATION);
+        if (!left || (realTimeOnly && !item->GetTemplate()->HasFlagCu(ITEM_FLAGS_CU_DURATION_REAL_TIME)))
+            continue;
+        if (left <= seconds)
+        {
+            expired.push_back(guid);
+            continue;
+        }
+        item->SetUInt32Value(ITEM_FIELD_DURATION, left - seconds);
+        if (item->GetState() != ITEM_NEW)
+            item->FSetState(ITEM_CHANGED);
+        // Written by the next ordinary save; _dirty would force a synchronous save every second.
+        _timersDirty = true;
+    }
+    for (uint32 guid : expired)
+        if (auto itr = _items.find(guid); itr != _items.end())
+        {
+            sScriptMgr->OnItemExpire(&_owner, itr->second.item->GetTemplate());
+            Destroy(guid);
+        }
+}
+
+bool DigitalInventory::MakeRoom(Item const* keep)
 {
     if (_scope != Carried || !Enabled || !_active || !_loaded || _failed || _items.size() >= _capacity)
         return false;
     std::set<uint32> actionItems = ActionItems();
-    // Spell::CheckCast asks for bag space before the spell becomes current, so usable items stay unless the caller
-    // knows no bag item is being cast; the regular sweep picks them up a moment later.
+    // Usable items go only when nothing plainer can, and action bar items last: their buttons need a carried stack.
     auto usable = [](Item const* item)
     {
         for (auto const& spell : item->GetTemplate()->Spells)
@@ -392,30 +434,39 @@ bool DigitalInventory::MakeRoom(Item const* keep, bool anyItem)
                 return true;
         return false;
     };
-    auto tryDeposit = [&](Item* item)
+    Item* best = nullptr;
+    uint8 bestRank = 0;
+    auto consider = [&](Item* item)
     {
-        return item && item != keep && (anyItem || !usable(item))
-            && !_pinned.count(item->GetGUID().GetCounter()) && !actionItems.count(item->GetEntry())
-            && DepositItem(item);
+        if (!item || item == keep || _pinned.count(item->GetGUID().GetCounter()) || !CanDeposit(item))
+            return;
+        uint8 const rank = actionItems.count(item->GetEntry()) ? 2 : usable(item) ? 1 : 0;
+        if (!best || rank < bestRank)
+        {
+            best = item;
+            bestRank = rank;
+        }
     };
     for (uint8 slot = INVENTORY_SLOT_ITEM_START; slot < INVENTORY_SLOT_ITEM_END; ++slot)
-        if (tryDeposit(_owner.GetItemByPos(INVENTORY_SLOT_BAG_0, slot)))
-            return true;
+        consider(_owner.GetItemByPos(INVENTORY_SLOT_BAG_0, slot));
     for (uint8 bag = INVENTORY_SLOT_BAG_START; bag < INVENTORY_SLOT_BAG_END; ++bag)
         if (Bag* container = _owner.GetBagByPos(bag))
             for (uint32 slot = 0; slot < container->GetBagSize(); ++slot)
-                if (tryDeposit(container->GetItemByPos(slot)))
-                    return true;
-    return false;
+                consider(container->GetItemByPos(slot));
+    return DepositItem(best);
 }
 
 bool DigitalInventory::CanDeposit(Item const* item) const
 {
     if (!item || item->GetOwnerGUID() != _owner.GetGUID() || item->IsNotEmptyBag() || item->IsInTrade()
         || item->IsRefundable() || item->IsBOPTradable() || item->IsWrapped() || item->m_lootGenerated
-        || item->IsCurrencyToken() || item->GetTemplate()->Duration || item->IsConjuredConsumable()
-        || item->GetTemplate()->Map || item->GetTemplate()->Area || item->GetTemplate()->HolidayId
+        || item->IsCurrencyToken() || (_scope == Bank && item->GetTemplate()->Duration)
+        || item->IsConjuredConsumable() || item->GetTemplate()->Map || item->GetTemplate()->Area
+        || item->GetTemplate()->HolidayId
         || item->GetGUID() == _owner.GetLootGUID() || item->GetEntry() == Acore::WorldPvp::EarTrophyItem)
+        return false;
+    // A trade names its items by GUID and looks them up in the bags: moving one would silently empty its trade slot.
+    if (TradeData const* trade = _owner.GetTradeData(); trade && trade->HasItem(item->GetGUID()))
         return false;
     for (uint8 i = 0; i < MAX_ENCHANTMENT_SLOT; ++i)
         if (item->GetEnchantmentDuration(EnchantmentSlot(i)))
@@ -476,7 +527,7 @@ bool DigitalInventory::Store(Item* item)
 {
     // Same item rules as a bag deposit, minus the slot check: this item was never in a slot.
     if (!item || !_loaded || _failed || _items.size() >= _capacity || item->IsNotEmptyBag() || item->IsCurrencyToken()
-        || item->GetTemplate()->Duration || item->IsConjuredConsumable() || item->GetTemplate()->Map
+        || (_scope == Bank && item->GetTemplate()->Duration) || item->IsConjuredConsumable() || item->GetTemplate()->Map
         || item->GetTemplate()->Area || item->GetTemplate()->HolidayId)
         return false;
     for (auto const& spell : item->GetTemplate()->Spells)
@@ -497,7 +548,7 @@ bool DigitalInventory::Store(Item* item)
     return true;
 }
 
-Item* DigitalInventory::WithdrawItem(uint32 guid)
+Item* DigitalInventory::WithdrawItem(uint32 guid, bool makeRoom)
 {
     auto itr = _items.find(guid);
     if (itr == _items.end())
@@ -534,10 +585,11 @@ Item* DigitalInventory::WithdrawItem(uint32 guid)
         return false;
     };
     // Full bags: move something else into storage, then use the slot it freed.
-    bool found = findSlot() || (MakeRoom(source, true) && findSlot());
+    bool found = findSlot() || (makeRoom && MakeRoom(source) && findSlot());
     if (!found)
     {
-        _owner.SendEquipError(EQUIP_ERR_INVENTORY_FULL, item);
+        if (makeRoom)
+            _owner.SendEquipError(EQUIP_ERR_INVENTORY_FULL, item);
         if (partial)
             delete item;
         return nullptr;
@@ -714,7 +766,7 @@ void DigitalInventory::MergeStacks(bool manual)
 
 void DigitalInventory::Save(CharacterDatabaseTransaction trans)
 {
-    if (!_loaded || !_dirty || _failed)
+    if (!_loaded || (!_dirty && !_timersDirty) || _failed)
         return;
     for (uint32 guid : _removedInventory)
         Item::DeleteFromInventoryDB(trans, guid);
@@ -757,6 +809,7 @@ void DigitalInventory::Save(CharacterDatabaseTransaction trans)
     _removedInventory.clear();
     _removedStorage.clear();
     _dirty = false;
+    _timersDirty = false;
 }
 
 bool DigitalInventory::Persist(CharacterDatabaseTransaction trans)
@@ -1034,8 +1087,8 @@ void DigitalInventory::Update(uint32 diff)
             return false;
         }) != 0;
     };
-    expire(_pinned);
-    if (expire(_fresh))
+    bool const released = expire(_pinned);
+    if (expire(_fresh) || released)
         _scan = true;
     // Any change saved elsewhere (mail, loot, the player save) still has to reach an open window.
     if (!_dirty && (_resend || _revision != _sentRevision))
@@ -1054,7 +1107,8 @@ void DigitalInventory::Update(uint32 diff)
         for (auto const& [guid, stored] : _items)
             if (stored.item->GetEntry() == entry)
             {
-                WithdrawItem(guid);
+                // Only into a free slot: making room could push another action item out, back and forth forever.
+                WithdrawItem(guid, false);
                 break;
             }
     }
@@ -1172,12 +1226,17 @@ void DigitalInventory::Send(uint32 request, uint8 status, std::string const& mes
         std::string icon = "INV_Misc_QuestionMark";
         if (auto const* display = sItemDisplayInfoStore.LookupEntry(item->GetTemplate()->DisplayInfoID))
             icon = display->inventoryIcon;
+        // The stored item's tooltip comes from its link, which cannot carry the time left.
+        uint32 const left = row.digital ? item->GetUInt32Value(ITEM_FIELD_DURATION) : 0;
+        std::string tag = row.tag;
+        if (tag.empty() && left)
+            tag = secsToTimeString(left >= MINUTE ? left - left % MINUTE : left, true) + " left";
         packet << uint32(item->GetGUID().GetCounter()) << item->GetEntry() << item->GetCount()
             << uint8(row.digital) << item->GetBagSlot() << item->GetSlot() << uint8(item->GetTemplate()->Quality)
             << uint8(row.favorite) << uint8(Category(item)) << uint8(item->GetTemplate()->InventoryType)
             << uint8(item->IsSoulBound())
             << item->GetUInt32Value(ITEM_FIELD_DURABILITY) << item->GetUInt32Value(ITEM_FIELD_MAXDURABILITY)
-            << Link(item, _owner.GetLevel()) << item->GetTemplate()->Name1 << icon << uint8(row.split) << row.tag;
+            << Link(item, _owner.GetLevel()) << item->GetTemplate()->Name1 << icon << uint8(row.split) << tag;
     }
     // A compact count index makes crafting and quest counts independent of the visible page.
     std::map<uint32, std::pair<uint32, uint32>> totals;

@@ -145,6 +145,7 @@ void WorldSession::HandleGossipSelectOptionOpcode(WorldPacket& recv_data)
             //LOG_DEBUG("network", "WORLD: HandleGossipSelectOptionOpcode - {} not found.", guid.ToString());
             return;
         }
+        _player->GetDigitalInventory().Pin(item);
     }
     else if (guid.IsPlayer())
     {

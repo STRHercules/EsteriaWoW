@@ -1416,6 +1416,7 @@ public:
         return CanStoreItem(bag, slot, dest, pItem->GetEntry(), count, pItem, swap, nullptr);
     }
     InventoryResult CanStoreItems(Item** items, int count, uint32* itemLimitedByLimitCategory) const;
+    InventoryResult CanStoreItemsInBags(Item** items, int count, uint32* itemLimitedByLimitCategory) const;
     InventoryResult CanEquipNewItem(uint8 slot, uint16& dest, uint32 item, bool swap) const;
     InventoryResult CanEquipItem(uint8 slot, uint16& dest, Item* pItem, bool swap, bool not_loading = true) const;
 

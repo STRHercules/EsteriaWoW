@@ -184,6 +184,9 @@ void WorldSession::HandleAutoEquipItemOpcode(WorldPackets::Item::AutoEquipItem& 
         return;
     }
 
+    // Finding a slot for the replaced item may move others into storage, never the one being equipped.
+    _player->GetDigitalInventory().Pin(pSrcItem);
+
     Item* pDstItem = _player->GetItemByPos(dest);
 
     // Remove item enchantments for now and restore it later
