@@ -166,13 +166,34 @@ def read_table(archives, table):
     return data
 
 
+# {first spell: [(rank spell, level)]}: top ranks AscensionSpellProgressionData.h lacks, because CoA sells them from its
+# class trainer (mod-spellbook's SpellbookTrainerData.h). That table also lists Wasp Form (805141) as an upgrade of
+# Venomwing Form; it is a flying form of its own, not a rank, so it stays out.
+TRAINER_ONLY_RANKS = {
+    504282: [(504135, 66), (504136, 72)],   # Crimson Tide
+    575039: [(575052, 62)],                 # Silverstream
+    575040: [(575044, 68)],                 # Devotion of Radiance
+    707671: [(707677, 68)],                 # Power Wuju
+    800852: [(300866, 65)],                 # Devotion of Grace
+    801106: [(803753, 76)],                 # Runic Tattoos: Fire
+    801905: [(572891, 62), (572161, 70)],   # Firefall
+    802684: [(575027, 66)],                 # Emergency Heal
+    803658: [(803664, 61)],                 # Mana Module
+    803748: [(803763, 76)],                 # Runic Tattoos: Arcane
+    807037: [(572337, 68)],                 # Malefic Wrath
+    807834: [(807839, 70)],                 # Runic Tattoos: Frost
+}
+
+
 def load_progression(core):
-    """{first spell: [(rank spell, level), ...]} from AscensionSpellProgressionData.h."""
+    """{first spell: [(rank spell, level), ...]} from AscensionSpellProgressionData.h and TRAINER_ONLY_RANKS."""
     text = open(os.path.join(core, "src", "server", "coa", "AscensionSpellProgressionData.h"),
                 encoding="utf-8").read()
     chains = {}
     for cls, first, spell, level in re.findall(r"\{\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+)\s*\}", text):
         chains.setdefault(int(first), []).append((int(spell), int(level)))
+    for first, extra in TRAINER_ONLY_RANKS.items():
+        chains[first] += [r for r in extra if r not in chains[first]]
     for ranks in chains.values():
         ranks.sort(key=lambda r: r[1])
     return chains
