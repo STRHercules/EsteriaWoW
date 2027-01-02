@@ -88,12 +88,14 @@ class NewHull(NamedTuple):
     layout: str      # sloop: 5 passengers, cannons in seats 6-7; galleon: deck in seat 1, cannons in seats 2-7
     zoom: tuple[float, float, float]  # camera on entering, closest, farthest (yd), every seat of the hull
     deck_vehicle: int = 0
+    helm: tuple[float, float, float] | None = None  # set for a model that faces astern: its helm, other seats turn
 
 
 HULLS = [
     NewHull(914620, 9610009, 3630001, 1.8, "sloop", (35.0, 8.0, 100.0)),
     NewHull(914621, 9610010, 3630002, 1.8, "sloop", (35.0, 8.0, 100.0)),
-    NewHull(914622, 9610011, 3630003, 0.9, "galleon", (60.0, 15.0, 160.0), 914624),  # deck 9610026
+    NewHull(914622, 9610011, 3630003, 0.9, "galleon", (60.0, 15.0, 160.0), 914624,  # deck 9610026
+            (-19.0, 0.0, 6.62)),
     NewHull(914623, 9610012, 3630004, 0.9, "galleon", (60.0, 15.0, 160.0), 914625),  # deck 9610027
 ]
 
@@ -398,6 +400,8 @@ def vehicle_rows(veh: lib.Dbc, seat: lib.Dbc, shapes: dict[int, Shape], *, arts=
     for hull in hulls:
         art = arts[hull.art]
         offsets, deck_offsets = layout_fn(art, shapes[art.display], hull.layout)
+        if hull.helm:  # the deck's own seats lie the same either way round
+            offsets = [hull.helm] + [(-x, y, z) for x, y, z in offsets[1:]]
         helm = list(passenger)
         for i in (1, 41, 44, 45):  # Flags (CAN_CONTROL...), VehicleAbilityDisplay, UiSkin, FlagsB
             helm[i] = driver[i]

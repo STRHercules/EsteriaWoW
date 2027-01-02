@@ -79,6 +79,8 @@ def generate(client):
             ceiling = FLEET[entry][-1]
         else:
             ceiling = ceilings[entry - 9610001]
+            if entry == 9610011:  # its model faces astern (ShipArt.h)
+                t = t * [-1, -1, 1]
         keep = (t[:, :, 2].min(axis=1) >= -.25) & (t[:, :, 2].max(axis=1) <= ceiling)
         if not native:
             keep &= a > (.075 if entry in (9610011, 9610071) else .005)

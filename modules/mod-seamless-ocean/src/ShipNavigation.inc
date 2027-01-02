@@ -22,7 +22,7 @@ WaterHull Footprint(uint32 entry)
         case 9610008: return { -28, 53, 13 };
         case 9610009: return { -12, 14, 4 };
         case 9610010: return { -13, 12, 4 };
-        case 9610011: return { -24, 23, 8 };
+        case 9610011: return { -23, 24, 8 };
         case 9610012: return { -25, 26, 8 };
         case 9610060: return { -3.5f, 5, 2 };
         case 9610061: return { -7, 7, 2.3f };
