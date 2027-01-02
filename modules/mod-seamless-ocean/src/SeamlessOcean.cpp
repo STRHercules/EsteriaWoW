@@ -31,7 +31,10 @@
 #include "Vehicle.h"
 #include "WorldPacket.h"
 #include "WorldScript.h"
+#include "WorldSessionMgr.h"
+#include "WorldState.h"
 #include <algorithm>
+#include <chrono>
 #include <functional>
 #include <iterator>
 #include <mutex>
@@ -46,7 +49,8 @@ namespace
     {
         Stream   = 0, // destination tiles differ: stream them in without blocking
         Adopt    = 1, // destination tiles are identical: keep the parsed ones
-        Relocate = 2  // no teleport follows: the server moved the player already (Map::SeamlessTransfer)
+        Relocate = 2, // no teleport follows: the server moved the player already (Map::SeamlessTransfer)
+        Sea      = 3  // no transfer at all: the clock and the settings every client makes its waves from
     };
 
     // Relocate also carries the shift (dx, dy) the server applied: the client moves itself and the `keep` objects
@@ -66,6 +70,70 @@ namespace
             data << dx << dy;
 
         player->SendDirectMessage(&data);
+    }
+
+    enum class SeaWeather : uint8
+    {
+        Auto      = 0, // follows the storms
+        Calm      = 1,
+        Rough     = 2,
+        Storm     = 3,
+        Hurricane = 4
+    };
+
+    constexpr char const* SeaWeatherNames[] = { "auto", "calm", "rough", "storm", "hurricane" };
+    constexpr uint32 SeaWorldState = 20100;
+    constexpr uint32 SeaMaxSize = 300;
+    constexpr uint32 SeaMaxRoller = 200;
+    constexpr uint32 SeaSendIntervalMs = 10000;
+
+    // The waves of the whole realm (.waves). Clients compute them from the clock, the place and these alone, so that
+    // all of them see the same sea and the same ships on it. Main thread only.
+    struct SeaSettings
+    {
+        bool on = true;
+        uint32 size = 100;   // percent
+        uint32 roller = 100; // percent: the tall breaking wave
+        SeaWeather weather = SeaWeather::Auto;
+
+        // One 32-bit world state, as the database keeps them. The top bit tells it from a realm that has none yet.
+        [[nodiscard]] uint32 Pack() const
+        {
+            return 0x80000000 | (on ? 1 : 0) | size << 1 | roller << 10 | uint32(weather) << 18;
+        }
+
+        void Unpack(uint32 packed)
+        {
+            if (!(packed & 0x80000000))
+                return;
+
+            on = packed & 1;
+            size = std::min((packed >> 1) & 0x1FF, SeaMaxSize);
+            roller = std::min((packed >> 10) & 0xFF, SeaMaxRoller);
+            weather = SeaWeather(std::min((packed >> 18) & 0x7, uint32(SeaWeather::Hurricane)));
+        }
+    };
+
+    SeaSettings Sea;
+
+    WorldPacket SeaPacket()
+    {
+        using namespace std::chrono;
+        WorldPacket data(SMSG_ESTERIA_SEAMLESS_TRANSFER, 4 + 1 + 1 + 8 + 4 + 4 + 1);
+        data << uint32(0);
+        data << uint8(SwapMode::Sea);
+        data << uint8(0);
+        data << uint64(duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count());
+        data << float(Sea.on ? Sea.size / 100.0f : 0.0f);
+        data << float(Sea.roller / 100.0f);
+        data << uint8(Sea.weather);
+        return data;
+    }
+
+    void SendSea()
+    {
+        WorldPacket data = SeaPacket();
+        sWorldSessionMgr->SendGlobalMessage(&data);
     }
 
     // keep: objects the client should not take out of range because the new map sends them again under the same
@@ -642,7 +710,14 @@ class SeamlessOceanPlayerScript : public PlayerScript
 {
 public:
     SeamlessOceanPlayerScript() : PlayerScript("SeamlessOceanPlayerScript",
-        { PLAYERHOOK_ON_MAP_CHANGED, PLAYERHOOK_ON_UPDATE, PLAYERHOOK_ON_LOGOUT, PLAYERHOOK_ON_BEFORE_TELEPORT }) { }
+        { PLAYERHOOK_ON_MAP_CHANGED, PLAYERHOOK_ON_UPDATE, PLAYERHOOK_ON_LOGOUT, PLAYERHOOK_ON_BEFORE_TELEPORT,
+          PLAYERHOOK_ON_LOGIN }) { }
+
+    void OnPlayerLogin(Player* player) override
+    {
+        WorldPacket data = SeaPacket();
+        player->SendDirectMessage(&data);
+    }
 
     void OnPlayerLogout(Player* player) override
     {
@@ -807,12 +882,96 @@ public:
             { "board", HandleBoardCommand, SEC_GAMEMASTER, Console::No }
         };
 
+        static ChatCommandTable wavesTable =
+        {
+            { "on",      HandleWavesOnCommand,      SEC_GAMEMASTER, Console::Yes },
+            { "off",     HandleWavesOffCommand,     SEC_GAMEMASTER, Console::Yes },
+            { "size",    HandleWavesSizeCommand,    SEC_GAMEMASTER, Console::Yes },
+            { "roller",  HandleWavesRollerCommand,  SEC_GAMEMASTER, Console::Yes },
+            { "weather", HandleWavesWeatherCommand, SEC_GAMEMASTER, Console::Yes },
+            { "reset",   HandleWavesResetCommand,   SEC_GAMEMASTER, Console::Yes },
+            { "",        HandleWavesCommand,        SEC_GAMEMASTER, Console::Yes }
+        };
+
         static ChatCommandTable commandTable =
         {
-            { "seamless", seamlessTable }
+            { "seamless", seamlessTable },
+            { "waves",    wavesTable }
         };
 
         return commandTable;
+    }
+
+    // .waves — the realm's waves as they are set. Every change is saved and reaches all players at once.
+    static bool HandleWavesCommand(ChatHandler* handler)
+    {
+        handler->PSendSysMessage("Waves for the whole realm: {}, size {:.2f}, roller {:.2f}, weather {}.",
+            Sea.on ? "on" : "off", Sea.size / 100.0f, Sea.roller / 100.0f, SeaWeatherNames[uint8(Sea.weather)]);
+        handler->SendSysMessage("Change with .waves on | off | size 0-3 | roller 0-2 | "
+            "weather auto/calm/rough/storm/hurricane | reset");
+        return true;
+    }
+
+    static bool ApplySea(ChatHandler* handler)
+    {
+        sWorldState->setWorldState(SeaWorldState, Sea.Pack());
+        SendSea();
+        return HandleWavesCommand(handler);
+    }
+
+    static bool HandleWavesOnCommand(ChatHandler* handler)
+    {
+        Sea.on = true;
+        return ApplySea(handler);
+    }
+
+    static bool HandleWavesOffCommand(ChatHandler* handler)
+    {
+        Sea.on = false;
+        return ApplySea(handler);
+    }
+
+    static bool HandleWavesResetCommand(ChatHandler* handler)
+    {
+        Sea = SeaSettings();
+        return ApplySea(handler);
+    }
+
+    static bool SetSeaPercent(ChatHandler* handler, float value, uint32 most, uint32& percent)
+    {
+        if (!(value >= 0.0f && value * 100.0f <= most))
+        {
+            handler->SendErrorMessage("Give a number from 0 to {}.", most / 100);
+            return false;
+        }
+
+        percent = uint32(std::lround(value * 100.0f));
+        return ApplySea(handler);
+    }
+
+    static bool HandleWavesSizeCommand(ChatHandler* handler, float size)
+    {
+        return SetSeaPercent(handler, size, SeaMaxSize, Sea.size);
+    }
+
+    static bool HandleWavesRollerCommand(ChatHandler* handler, float roller)
+    {
+        return SetSeaPercent(handler, roller, SeaMaxRoller, Sea.roller);
+    }
+
+    static bool HandleWavesWeatherCommand(ChatHandler* handler, std::string name)
+    {
+        for (uint8 i = 0; i < std::size(SeaWeatherNames); ++i)
+        {
+            if (name == SeaWeatherNames[i])
+            {
+                Sea.weather = SeaWeather(i);
+                return ApplySea(handler);
+            }
+        }
+
+        handler->SendErrorMessage("Weather is auto, calm, rough, storm or hurricane.");
+        return false;
     }
 
     // .seamless go <mapId> [adopt|stream] — moves the GM to the same coordinates on another map
@@ -918,12 +1077,22 @@ public:
     void OnStartup() override
     {
         LoadBoundaries();
+        Sea.Unpack(uint32(sWorldState->getWorldState(SeaWorldState)));
     }
 
     // Runs after MapMgr::Update has waited for every map thread.
     void OnUpdate(uint32 diff) override
     {
         ProcessRelocations();
+
+        // Again and again, as one late packet would leave that player's waves behind the others'.
+        _seaElapsed += diff;
+        if (_seaElapsed >= SeaSendIntervalMs)
+        {
+            _seaElapsed = 0;
+            SendSea();
+        }
+
         _elapsed += diff;
         if (_elapsed < IN_MILLISECONDS)
             return;
@@ -1019,6 +1188,7 @@ public:
 
 private:
     uint32 _elapsed = 0;
+    uint32 _seaElapsed = 0;
 };
 
 void AddSeamlessOceanScripts()
